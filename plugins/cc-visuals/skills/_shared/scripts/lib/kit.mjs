@@ -105,7 +105,7 @@ export async function loadKit(kitDir, projectDir) {
     });
 
   const logos = {};
-  for (const [name, logo] of entries("logos", json.logos)) {
+  for (const [name, logo] of json.logos === undefined ? [] : entries("logos", json.logos)) {
     if (!isText(logo.alt)) fail(`logos.${name}.alt`, "an alternative text is required");
     logos[name] = { alt: logo.alt, file: file(`logos.${name}.file`, logo.file, IMAGES) };
   }

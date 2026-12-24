@@ -58,13 +58,13 @@ Check a kit with the tool command from the SKILL.md: `validate --kit <dir> --pro
 }
 ```
 
-All values above are examples. Everything is required except `icons`.
+All values above are examples. Everything is required except `logos` and `icons`.
 
 - `version`: raise it whenever the look changes. Every finished post records it.
 - `margin`: distance in px that text keeps from every edge of the canvas.
 - `minDistance`: distance in px that visible letters keep from shapes and box edges. A label that sits on a connector needs a small value, around 12.
 - `fonts`: one entry per file. The fonts must cover the script of every language the project posts in; a character that is missing stops the export. `weight` is one number, or a range for a variable font. `license` records what the user said about the font. Never download or copy a commercial font.
-- `logos`: any number of named variants, for example one for dark and one for light surfaces.
+- `logos`: any number of named variants, for example one for dark and one for light surfaces. Leave it out when there is no logo; never make one up. The name can stand in the frame as text.
 - `icons`: a folder with one SVG per icon. A page uses `<i data-icon="name"></i>`.
 - `worlds`: named color sets. Each one assigns roles to tokens, separately for bold and quiet frames. Required roles are `surface`, `text`, `muted`, `accent`, `on-accent` and `line`; add more when a frame needs them. A value is always a reference to a color token, never a color.
 - `frames`: `role` is `bold` (single image, cover, statement, closing) or `quiet` (detail page). `titleSteps` are title sizes from large to small; the tool takes the first that fits.

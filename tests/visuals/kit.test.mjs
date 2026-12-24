@@ -92,3 +92,10 @@ test("a folder without a kit is a clear error", async () => {
   const dir = tempDir();
   assert.deepEqual((await loadKit(dir, dir)).errors.map((e) => e.field), ["kit.json"]);
 });
+
+test("a kit without a logo is valid", async () => {
+  const withoutLogo = { "frames/poster.html": (s) => s.replace(/<img[^>]*>/, ""), "frames/sheet.html": (s) => s.replace(/<img[^>]*>/, "") };
+  const { kit, errors } = await brokenKit("harbor", (k) => delete k.logos, withoutLogo);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(kit.logos, {});
+});
