@@ -75,6 +75,23 @@ Paths are relative to the kit folder and may point to files elsewhere in the pro
 
 Supported types are `color`, `dimension`, `fontFamily`, `fontWeight`, `number` and `typography`, with references such as `{color.night}`. Other types stay in the file and are ignored. Colors in sRGB, HSL, OKLab and OKLCH are converted; any other color space needs a `hex` value. Every token reaches the CSS as a custom property: `color.night` becomes `--color-night`.
 
+```json
+{
+  "color": {
+    "$type": "color",
+    "night": {
+      "$value": { "colorSpace": "srgb", "components": [0.1, 0.1, 0.2] }
+    },
+    "text": { "$value": "{color.night}" }
+  },
+  "space": {
+    "edge": { "$type": "dimension", "$value": { "value": 80, "unit": "px" } }
+  }
+}
+```
+
+If the project already has a DTCG file, `tokens` in `kit.json` points to it.
+
 `import-tokens <tokens.json> --out <file>` converts the token file of a Claude design system. It lists what it could not convert under `ignored`; settle those with the user.
 
 ## Frames

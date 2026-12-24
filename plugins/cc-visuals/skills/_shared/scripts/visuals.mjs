@@ -12,6 +12,7 @@ import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
 import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
+import { sideBySide } from "./lib/side-by-side.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
 class UsageError extends Error {}
@@ -24,6 +25,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
+  side-by-side <image>... --out <file> [--data <dir>]
 `;
 
 const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
@@ -144,6 +146,22 @@ const commands = {
       }
     },
   },
+  "side-by-side": {
+    positionals: Infinity,
+    options: { out: { type: "string" } },
+    async run({ values, positionals: images }) {
+      if (!images.length || !values.out) throw new UsageError("side-by-side needs images and --out <file>");
+      for (const image of images) if (!existsSync(image)) throw new UsageError(`${image} does not exist`);
+      if (existsSync(values.out)) throw new UsageError(`${values.out} already exists`);
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        writeFileSync(values.out, await sideBySide(browser, images), { flag: "wx" });
+      } finally {
+        await browser.close();
+      }
+      return { code: 0, output: { file: values.out } };
+    },
+  },
 };
 
 async function main([name, ...args]) {
@@ -155,7 +173,7 @@ async function main([name, ...args]) {
   } catch (error) {
     throw new UsageError(error.message);
   }
-  if (parsed.positionals.length !== (command.positionals ?? 0)) throw new UsageError(`${name} needs ${command.positionals} path(s)`);
+  if (command.positionals !== Infinity && parsed.positionals.length !== (command.positionals ?? 0)) throw new UsageError(`${name} needs ${command.positionals} path(s)`);
   return command.run(parsed);
 }
 
