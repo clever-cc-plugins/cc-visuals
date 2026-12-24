@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { kitNames, makePiece, runCli } from "./helpers.mjs";
@@ -39,6 +39,20 @@ describe("samples", { concurrency: 3 }, () => {
     appendFileSync(join(made.kitPath, "frames/sheet.html"), '<div class="extra" style="position:absolute;left:0;top:0;width:9px;height:9px"></div>');
     const { json } = await samples(made, "--compare");
     assert.deepEqual(json.findings.map((f) => [f.code, f.sample]), [["sample-changed", "sheet"]]);
+  });
+
+  test("a sample added after the approval is mentioned, a broken font is reported", async () => {
+    const made = makePiece("harbor");
+    await samples(made, "--approve");
+    cpSync(join(made.kitPath, "samples/poster"), join(made.kitPath, "samples/second"), { recursive: true });
+    const added = await samples(made, "--compare");
+    assert.equal(added.code, 0);
+    assert.deepEqual(added.json.findings.map((f) => [f.code, f.severity, f.sample]), [["sample-unapproved", "warn", "second"]]);
+    const { fonts } = JSON.parse(readFileSync(join(made.kitPath, "kit.json"), "utf8"));
+    writeFileSync(join(made.kitPath, fonts[0].file), "no font");
+    const broken = await samples(made, "--compare");
+    assert.equal(broken.code, 1);
+    assert.ok(broken.json.findings.some((f) => f.code === "font-failed" && f.sample === "poster"));
   });
 
   test("a sample with blocking findings cannot be approved", async () => {

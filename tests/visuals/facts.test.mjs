@@ -9,6 +9,28 @@ test("number formats are equal", () => {
   assert.deepEqual(extractNumbers("about 40% of 7.5", "en"), ["40", "7.5"]);
 });
 
+test("number formats of other languages and scripts", () => {
+  for (const [text, language, expected] of [
+    ["1 200,5", "fr", "1200.5"],
+    ["1 200 500", "sv", "1200500"],
+    ["1’200.5", "de-CH", "1200.5"],
+    ["1'200", "it-CH", "1200"],
+    ["12,34,567.5", "hi", "1234567.5"],
+    ["1,20,000", "en-IN", "120000"],
+    ["١٬٢٠٠٫٥", "ar-EG", "1200.5"],
+    ["۱۲۰۰", "fa", "1200"],
+    ["१,२००", "mr", "1200"],
+    ["約40隻", "ja", "40"],
+    ["共１２００艘", "zh", "1200"],
+    ["و40", "ar", "40"],
+    ["0.200", "de", "0.2"],
+    ["1,200", "xx", "1200"],
+  ])
+    assert.deepEqual(extractNumbers(text, language), [expected], `${language}: ${text}`);
+  assert.deepEqual(extractNumbers("in 2024 500 bateaux", "fr"), ["2024", "500"]);
+  assert.deepEqual(extractNumbers("pages 1,2,3", "en"), ["1", "2", "3"]);
+});
+
 test("dates, versions, names and list markers", () => {
   assert.deepEqual(extractNumbers("1. Erstens\n2. Zweitens", "de"), []);
   assert.deepEqual(extractNumbers("1) First\n  2) Second", "en"), []);
@@ -28,8 +50,25 @@ test("a number needs a fact, in the visual and in the post text", () => {
   ]);
 });
 
-test("facts may be written in another format than the text", () => {
-  assert.deepEqual(check({ language: "de", postMd: "1.200 Boote, davon 40, gezählt am 24. Dezember 2026" }), []);
+test("facts and text may use different digits and date formats", () => {
+  for (const [language, postMd] of [
+    ["en", "40 of 1200 boats on 2026-12-24"],
+    ["de", "40 Boote, gezählt am 24. Dezember 2026"],
+    ["ja", "2026年12月24日に40隻"],
+    ["ar-EG", "٤٠ في ٢٤/١٢/٢٠٢٦"],
+    ["en-US", "40 on 12/24/2026"],
+  ])
+    assert.deepEqual(check({ language, postMd }), [], language);
+  assert.equal(check({ postMd: "on 2026-12-25" }).length, 1);
+});
+
+test("a fact whose marks can mean two numbers is mentioned, not silently accepted", () => {
+  for (const [language, postMd] of [["de", "1.200 Boote"], ["it", "1.200 barche"]]) {
+    const found = check({ language, postMd });
+    assert.deepEqual(found.map((f) => [f.code, f.severity, f.text]), [["number-ambiguous", "warn", "1200"]]);
+  }
+  assert.deepEqual(check({ language: "de", postMd: "1,2 Boote" }).filter((f) => f.severity === "block").length, 0);
+  assert.equal(check({ language: "de", postMd: "13 Boote" })[0].severity, "block");
 });
 
 test("a fact without a source is reported", () => {
@@ -44,6 +83,9 @@ test("without a fact list every number is unsourced", () => {
 test("the numbering of a series is no claim, other numbers still are", () => {
   const series = { name: "Boats", part: 2, of: 3 };
   assert.deepEqual(check({ series, postMd: "Part 2 of 3\n\nTeil 2 von 3 (2/3)" }), []);
+  for (const [language, postMd] of [["pl", "Część 2 z 3"], ["tr", "3 bölümün 2'si"], ["zh", "第2部分，共3部分"], ["ko", "3부 중 2부"], ["ar", "الجزء ٢ من ٣"]])
+    assert.deepEqual(check({ series, language, postMd }), [], language);
   assert.equal(check({ series, postMd: "3 boats sank" }).length, 1);
+  assert.equal(check({ series, postMd: "Part 2: 3 boats sank" }).length, 2);
   assert.equal(check({ postMd: "Part 2 of 3" }).length, 2);
 });

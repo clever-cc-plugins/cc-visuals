@@ -1,5 +1,7 @@
 // Turns the tokens.json of a Claude design system into DTCG tokens.
 
+import { parseColor, toHex } from "./color.mjs";
+
 const KNOWN = new Set(["name", "version", "color", "type", "spacing", "radius"]);
 // Names come from a file, so containers must not inherit anything.
 const container = () => Object.create(null);
@@ -8,18 +10,8 @@ const safe = (name) => name.replace(/[.{}$]/g, "-"); // Not allowed in DTCG name
 function color(value) {
   const alias = value.match(/^\{(.+)\}$/)?.[1];
   if (alias) return { alias };
-  let hex = value.match(/^#([0-9a-f]{3,8})$/i)?.[1];
-  const rgb = value.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*(?:[,/]\s*([\d.]+)\s*)?\)$/i);
-  if (rgb) hex = [...rgb.slice(1, 4).map(Number), ...(rgb[4] ? [Math.round(rgb[4] * 255)] : [])].map((n) => n.toString(16).padStart(2, "0")).join("");
-  if (!hex) return null;
-  if (hex.length < 6) hex = [...hex].map((c) => c + c).join("");
-  const channel = (i) => Number((parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4));
-  return {
-    colorSpace: "srgb",
-    components: [0, 2, 4].map(channel),
-    ...(hex.length === 8 ? { alpha: channel(6) } : {}),
-    hex: `#${hex.slice(0, 6).toLowerCase()}`,
-  };
+  const parsed = parseColor(value.trim());
+  return parsed && { ...parsed, hex: toHex(parsed.colorSpace, parsed.components) };
 }
 
 function dimension(value) {

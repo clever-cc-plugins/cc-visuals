@@ -1,29 +1,56 @@
-const LETTER_OR_DIGIT = "[\\p{L}\\d]";
+// Numbers inside names such as H2O are no claims. Other scripts may attach a number to a word: 約40隻.
+const NAME = "[\\p{sc=Latn}\\p{sc=Grek}\\p{sc=Cyrl}\\d]";
 const DATE_OR_VERSION = /^\d{1,4}([./-])\d{1,2}\1\d{1,4}$/;
-const TOKEN = new RegExp(`(?<!${LETTER_OR_DIGIT}|\\d[.,])\\d+(?:[./-]\\d+){2}(?!\\d)|(?<!${LETTER_OR_DIGIT})\\d+(?:[.,]\\d+)*`, "gu");
+const TOKEN = new RegExp(`(?<!${NAME}|\\d[.,])\\d+(?:[./-]\\d+){2}(?!\\d)|(?<!${NAME})\\d+(?:[.,]\\d+)*`, "gu");
 
-const decimalMark = (language) => new Intl.NumberFormat(language).formatToParts(1.5).find((p) => p.type === "decimal").value;
-
-function normalize(token, language) {
-  if (DATE_OR_VERSION.test(token)) return token;
-  const marks = [...new Set(token.match(/[.,]/g) ?? [])];
-  const last = Math.max(token.lastIndexOf("."), token.lastIndexOf(","));
-  const isGrouped = (part, mark) => new RegExp(`^\\d{1,3}(?:\\${mark}\\d{3})+$`).test(part);
-  let whole = token;
-  let fraction = "";
-  // Two kinds of marks: the last one is the decimal mark. One kind: it separates thousands
-  // if it is not this language's decimal mark and stands before groups of three.
-  if (marks.length === 2 || (marks.length === 1 && !(isGrouped(token, marks[0]) && (marks[0] !== decimalMark(language) || token.split(marks[0]).length > 2)))) {
-    whole = token.slice(0, last);
-    fraction = token.slice(last + 1);
-  }
-  return String(Number(`${whole.replace(/[.,]/g, "")}.${fraction || 0}`));
+// How a language writes numbers: its decimal mark, and whether spaces separate thousands.
+function marksOf(language) {
+  const [locale = "en"] = Intl.NumberFormat.supportedLocalesOf(language);
+  const parts = new Intl.NumberFormat(locale, { numberingSystem: "latn" }).formatToParts(1234567.5);
+  const mark = (type) => parts.find((p) => p.type === type)?.value ?? "";
+  return { decimal: mark("decimal"), spaced: /^\s$/.test(mark("group")) };
 }
 
-// The numbers a reader sees, in one normal form. Numbers inside names (H2O) and list markers are left out.
-export function extractNumbers(text, language) {
-  const plain = text.replace(/^\s*\d+[.)]\s/gm, "").replace(/(?<=\d)[\u00a0\u202f\u2009](?=\d{3}(?!\d))/g, "");
-  return [...plain.matchAll(TOKEN)].map(([token]) => normalize(token, language));
+// Digits of every script as 0 to 9. Unicode keeps each set of ten in one ascending run.
+const plainDigits = (text) =>
+  text.replace(/(?![0-9])\p{Nd}/gu, (digit) => {
+    let first = digit.codePointAt(0);
+    while (/\p{Nd}/u.test(String.fromCodePoint(first - 1))) first--;
+    return String((digit.codePointAt(0) - first) % 10);
+  });
+
+const plain = (whole, fraction = "") => String(Number(`${whole.replace(/[.,]/g, "")}.${fraction || 0}`));
+
+function normalize(token, decimal) {
+  if (DATE_OR_VERSION.test(token)) return [token];
+  const marks = token.match(/[.,]/g) ?? [];
+  if (!marks.length) return [plain(token)];
+  const last = Math.max(token.lastIndexOf("."), token.lastIndexOf(","));
+  const asDecimal = [plain(token.slice(0, last), token.slice(last + 1))];
+  // Two kinds of marks: the last one is the decimal mark.
+  if (new Set(marks).size > 1) return asDecimal;
+  // One kind: it separates thousands if it stands before groups of three (in India also of two)
+  // and is not the decimal mark of the language.
+  const isGrouped = new RegExp(`^[1-9]\\d{0,2}(?:\\${marks[0]}\\d{2,3})*\\${marks[0]}\\d{3}$`).test(token);
+  if (marks.length > 1) return isGrouped ? [plain(token)] : token.split(marks[0]).map((n) => plain(n)); // Otherwise a list: 1,2,3
+  return isGrouped && marks[0] !== decimal ? [plain(token)] : asDecimal;
+}
+
+// The numbers a reader sees, in one normal form. Numbers inside names and list markers are left out.
+export function extractNumbers(text, language, decimal = marksOf(language).decimal) {
+  let clean = plainDigits(text)
+    .replace(/^\s*\d+[.)]\s/gm, "")
+    .replace(/(?<=\d)\u066b(?=\d)/g, decimal) // Arabic decimal mark.
+    .replace(/(?<=\d)[\u066c'’\u00a0\u202f\u2009](?=\d{3}(?!\d))/g, ""); // Marks that only ever separate thousands.
+  if (marksOf(language).spaced) clean = clean.replace(/(?<![\d.,])\d{1,3}(?: \d{3})+(?!\d)/g, (n) => n.replaceAll(" ", ""));
+  return [...clean.matchAll(TOKEN)].flatMap(([token]) => normalize(token, decimal));
+}
+
+// The same for 24.12.2026, 12/24/2026 and 2026-12-24.
+function dateKey(token) {
+  const parts = DATE_OR_VERSION.test(token) ? token.split(/[./-]/) : [];
+  const year = parts.find((p) => p.length === 4);
+  return year ? `${year}: ${parts.filter((p) => p !== year).map(Number).sort((a, b) => a - b)}` : token;
 }
 
 function readFacts(planMd) {
@@ -39,21 +66,29 @@ function readFacts(planMd) {
 // `visibleText` lists what the pages show: { page, slot, text }. Findings in the post text have page 0.
 export function checkFacts({ planMd, postMd, visibleText, language, series }) {
   const findings = [];
+  const { decimal } = marksOf(language);
   const known = new Set();
+  const possible = new Set();
   for (const { fact, source } of readFacts(planMd)) {
     if (!source) findings.push({ code: "fact-without-source", severity: "block", page: 0, slot: "plan", text: fact, detail: "Name the source of this fact in plan.md, or leave the fact out." });
-    // A fact may be noted in another number format than the text uses, and a date may be written out there.
-    for (const reading of [language, "en", "de"])
-      for (const number of extractNumbers(fact, reading)) {
-        known.add(number);
-        if (DATE_OR_VERSION.test(number)) for (const part of number.split(/[./-]/)) known.add(String(Number(part)));
-      }
+    for (const number of extractNumbers(fact, language)) {
+      known.add(dateKey(number));
+      if (dateKey(number) !== number) for (const part of number.split(/[./-]/)) known.add(plain(part)); // The date may be written out.
+    }
+    // A fact copied from a source in another language: 1.200 can be 1200 or 1.2.
+    for (const number of extractNumbers(fact, language, decimal === "," ? "." : ",")) possible.add(number);
   }
-  const numbering = series && new RegExp(`(?<!\\d)${series.part}\\s*(?:/|\\p{L}{2,5})\\s*${series.of}(?!\\d)`, "gu");
+  // "2 of 3" in any language and order: both numbers close together, with no sentence mark between them.
+  const between = "[^\\d\\n.:;!?。：；！？]{1,10}";
+  const numbering = series && new RegExp(`(?<!\\d)(?:${series.part}${between}${series.of}|${series.of}${between}${series.part})(?!\\d)`, "gu");
   for (const { page, slot, text } of [...visibleText, { page: 0, slot: "post", text: postMd }]) {
-    const claims = extractNumbers(numbering ? text.replace(numbering, "") : text, language);
-    for (const number of new Set(claims))
-      if (!known.has(number)) findings.push({ code: "number-unsourced", severity: "block", page, slot, text: number, detail: "This number is not in the fact list of plan.md. Add it with its source, or remove it." });
+    const claims = extractNumbers(numbering ? plainDigits(text).replace(numbering, "") : text, language);
+    for (const number of new Set(claims)) {
+      if (known.has(dateKey(number))) continue;
+      const add = (code, severity, detail) => findings.push({ code, severity, page, slot, text: number, detail });
+      if (possible.has(number)) add("number-ambiguous", "warn", "The fact list has this number with marks that mean another number in the language of the post. Check it, and write the fact as the post does.");
+      else add("number-unsourced", "block", "This number is not in the fact list of plan.md. Add it with its source, or remove it.");
+    }
   }
   return findings;
 }

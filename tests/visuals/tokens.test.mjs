@@ -42,10 +42,15 @@ test("sRGB components without hex are converted, with alpha", () => {
   assert.equal(readTokens(color({ alpha: 0.5 })).tokens.get("c").css, "#ff800080");
 });
 
-test("another color space needs its hex value", () => {
-  const color = (extra) => ({ c: { $type: "color", $value: { colorSpace: "oklch", components: [0.5, 0.1, 200], ...extra } } });
-  assert.equal(readTokens(color({ hex: "#123456" })).tokens.get("c").css, "#123456");
-  assert.match(readTokens(color()).errors[0], /^c: .*hex/);
+test("other color spaces are converted, or need their hex value", () => {
+  const color = (value) => readTokens({ c: { $type: "color", $value: value } });
+  const oklch = { colorSpace: "oklch", components: [0.5, 0.1, 200] };
+  assert.equal(color({ ...oklch, hex: "#123456" }).tokens.get("c").css, "#123456");
+  assert.match(color(oklch).tokens.get("c").css, /^#[0-9a-f]{6}$/);
+  assert.equal(color({ colorSpace: "hsl", components: [210, 50, 40], alpha: 0.5 }).tokens.get("c").css, "#33669980");
+  assert.equal(color({ colorSpace: "hsl", components: ["none", 0, 100] }).tokens.get("c").css, "#ffffff");
+  assert.match(color({ colorSpace: "xyz-d65", components: [0.1, 0.1, 0.1] }).errors[0], /^c: .*hex/);
+  assert.match(color({ colorSpace: "hsl", components: [210, "50%", 40] }).errors[0], /^c: /);
 });
 
 test("invalid values and tokens without a type are errors, not guesses", () => {
@@ -104,6 +109,16 @@ test("imports a Claude design system", () => {
   assert.deepEqual(read.errors, []);
   assert.equal(read.tokens.get("color.dark.link").css, "#eeeeee");
   assert.equal(read.tokens.get("type.Text.body").css, '400 15px/1.6 "Kit Sans", sans-serif');
+});
+
+test("imports every common way to write a color", () => {
+  const written = { a: "hsl(210 50% 40%)", b: "hsla(210, 50%, 40%, 0.5)", c: "oklch(100% 0 0)", d: "rgb(20% 40% 60% / 50%)", e: "#369", f: "color(rec2020 1 0 0)" };
+  const { tokens: out, ignored } = importClaudeTokens({ color: { themes: [{ id: "t" }], tokens: Object.entries(written).map(([name, value]) => ({ name, value })) } });
+  const { tokens: read, errors } = readTokens(out);
+  assert.deepEqual(errors, []);
+  assert.deepEqual([...read.values()].map((t) => t.css), ["#336699", "#33669980", "#ffffff", "#33669980", "#336699"]);
+  assert.deepEqual(out.color.t.a.$value, { colorSpace: "hsl", components: [210, 50, 40], hex: "#336699" });
+  assert.deepEqual(ignored, ["color.t.f: color(rec2020 1 0 0)"]);
 });
 
 test("import-tokens writes a file and never overwrites one", async () => {

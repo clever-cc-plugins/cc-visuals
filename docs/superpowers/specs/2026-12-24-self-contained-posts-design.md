@@ -40,6 +40,7 @@ The plugin does for visuals what cc-concept and cc-content do for strategy and t
 ## 3. Constraints
 
 - Repo structure and conventions follow the marketplace guideline. Skill instructions are English; what the user sees is in their language.
+- The plugin works for posts in any language, like its siblings: number formats, digits, word breaks and writing direction follow the language of the post. No rule, check or example may assume a particular one.
 - Written from scratch. **(owner)** The owner pointed to existing projects as a source of experience. Findings may be used; code and rule texts are not copied, because the plugin is public under MIT.
 - No required sibling plugin. cc-content is used when it is installed.
 - Context enriches and is found through the `## Context files` table by matching the Summary, as in the siblings.

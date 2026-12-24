@@ -63,7 +63,7 @@ All values above are examples. Everything is required except `icons`.
 - `version`: raise it whenever the look changes. Every finished post records it.
 - `margin`: distance in px that text keeps from every edge of the canvas.
 - `minDistance`: distance in px that visible letters keep from shapes and box edges. A label that sits on a connector needs a small value, around 12.
-- `fonts`: one entry per file. `weight` is one number, or a range for a variable font. `license` records what the user said about the font. Never download or copy a commercial font.
+- `fonts`: one entry per file. The fonts must cover the script of every language the project posts in; a character that is missing stops the export. `weight` is one number, or a range for a variable font. `license` records what the user said about the font. Never download or copy a commercial font.
 - `logos`: any number of named variants, for example one for dark and one for light surfaces.
 - `icons`: a folder with one SVG per icon. A page uses `<i data-icon="name"></i>`.
 - `worlds`: named color sets. Each one assigns roles to tokens, separately for bold and quiet frames. Required roles are `surface`, `text`, `muted`, `accent`, `on-accent` and `line`; add more when a frame needs them. A value is always a reference to a color token, never a color.
@@ -73,7 +73,7 @@ Paths are relative to the kit folder and may point to files elsewhere in the pro
 
 ## Tokens
 
-Supported types are `color`, `dimension`, `fontFamily`, `fontWeight`, `number` and `typography`, with references such as `{color.night}`. Other types stay in the file and are ignored. Colors in another color space than sRGB need a `hex` value. Every token reaches the CSS as a custom property: `color.night` becomes `--color-night`.
+Supported types are `color`, `dimension`, `fontFamily`, `fontWeight`, `number` and `typography`, with references such as `{color.night}`. Other types stay in the file and are ignored. Colors in sRGB, HSL, OKLab and OKLCH are converted; any other color space needs a `hex` value. Every token reaches the CSS as a custom property: `color.night` becomes `--color-night`.
 
 `import-tokens <tokens.json> --out <file>` converts the token file of a Claude design system. It lists what it could not convert under `ignored`; settle those with the user.
 
@@ -95,6 +95,7 @@ The canvas is 1080 × 1350 px. The HTML contains each slot exactly once, plus sh
 - Every slot gets a fixed position and size. Empty slots stay invisible.
 - Colors are always `var(--role-name)`. A color value in a frame is an error.
 - The CSS of a frame applies only to that frame.
+- For languages written from right to left, the page gets `dir="rtl"`: text and flex rows turn around, positions set with `left` and `right` do not. Use `inset-inline-start` and similar where the frame should mirror.
 - The centre is clipped at its box. Whatever is drawn there cannot touch the rest of the frame.
 - Leave room for long words in `title`, and for two lines in `source`.
 

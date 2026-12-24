@@ -1,5 +1,7 @@
 // Reads the part of the DTCG 2025.10 format that a design kit needs.
 
+import { toHex } from "./color.mjs";
+
 const WEIGHTS = {
   thin: 100, hairline: 100, "extra-light": 200, "ultra-light": 200, light: 300, normal: 400, regular: 400, book: 400, medium: 500,
   "semi-bold": 600, "demi-bold": 600, bold: 700, "extra-bold": 800, "ultra-bold": 800, black: 900, heavy: 900,
@@ -23,9 +25,12 @@ function color(value) {
   const alpha = value?.alpha ?? 1;
   const suffix = alpha < 1 ? byte(alpha) : "";
   if (value?.hex) return hexColor(value.hex).slice(0, 7) + suffix;
-  if (value?.colorSpace !== "srgb") throw new Error(`color space "${value?.colorSpace}" needs a hex value`);
-  if (value.components?.length !== 3 || value.components.some((c) => typeof c !== "number" || c < 0 || c > 1)) throw new Error("an sRGB color needs three components from 0 to 1");
-  return `#${value.components.map(byte).join("")}${suffix}`;
+  const components = value?.components;
+  if (components?.length !== 3 || components.some((c) => c !== "none" && typeof c !== "number")) throw new Error("a color needs a hex value or three components");
+  if (value.colorSpace === "srgb" && components.some((c) => c < 0 || c > 1)) throw new Error("an sRGB color needs components from 0 to 1");
+  const hex = toHex(value.colorSpace, components);
+  if (!hex) throw new Error(`color space "${value.colorSpace}" needs a hex value`);
+  return hex + suffix;
 }
 
 function dimension(value) {

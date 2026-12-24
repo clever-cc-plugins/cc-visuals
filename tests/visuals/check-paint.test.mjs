@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
 import { lintCentre } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-paint.mjs";
-import { findingsFor, makePiece, runCli } from "./helpers.mjs";
+import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
+import { findingsFor, makePiece, runCli, withPiece } from "./helpers.mjs";
 
 let browser;
 before(async () => ({ browser } = await launch()));
@@ -50,3 +51,16 @@ for (const html of ["<p>x</p><!-- never closed", "<style>.a { color: red }", "<t
     const found = await findingsFor(browser, "harbor", html);
     assert.deepEqual(found.map((f) => [f.code, f.severity, f.page]), [["centre-markup", "block", 1]]);
   });
+
+test("measuring contrast leaves the page as it was", () =>
+  withPiece(
+    browser,
+    "harbor",
+    { pages: [{ html: '<p style="margin:60px;font-size:40px;-webkit-text-fill-color:var(--role-accent)">Words</p><svg width="300" height="300"><circle cx="150" cy="150" r="100" style="visibility:visible" fill="var(--role-accent)"/><rect width="40" height="40" fill="var(--role-accent)"/></svg>' }] },
+    async (session, { kit, piece }) => {
+      const markup = () => session.page.evaluate(() => (document.querySelector(".centre").shadowRoot.innerHTML + document.querySelector('[data-slot="title"]').outerHTML).replaceAll(' style=""', ""));
+      const before = await markup();
+      await runChecks(session, kit, piece);
+      assert.equal(await markup(), before);
+    },
+  ));

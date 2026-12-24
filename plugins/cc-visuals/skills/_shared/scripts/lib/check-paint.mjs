@@ -42,7 +42,7 @@ async function checkFonts({ cdp }) {
   return findings;
 }
 
-// Runs in the page. Collects painted colors that are no role of the page, and text that only a style contains.
+// Runs in the page. Collects painted colors that are no role of the page, and what only a style draws.
 function inspectStyles(clear) {
   const COLOR = /(?:rgba?|hsla?|color|oklab|oklch|lab|lch)\([^()]*\)/g;
   const probe = document.body.appendChild(document.createElement("span"));
@@ -50,11 +50,6 @@ function inspectStyles(clear) {
     probe.style.color = value;
     return getComputedStyle(probe).color;
   };
-  const boxColors = (style) => [
-    ...["Top", "Right", "Bottom", "Left"].filter((side) => parseFloat(style[`border${side}Width`])).map((side) => style[`border${side}Color`]),
-    ...(style.outlineStyle === "none" ? [] : [style.outlineColor]),
-    ...[style.backgroundColor, style.backgroundImage, style.boxShadow, style.textShadow, style.filter],
-  ];
   const found = [...document.querySelectorAll(".frame")].flatMap((frame, i) => {
     const allowed = new Set([...frame.style].filter((p) => p.startsWith("--role-")).map((p) => computed(frame.style.getPropertyValue(p).trim())));
     const hits = new Map();
@@ -68,13 +63,15 @@ function inspectStyles(clear) {
       else if (el instanceof SVGElement) values.push(...(el instanceof SVGGeometryElement ? [style.fill, style.stroke] : []), style.filter);
       else {
         if ([...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) values.push(style.color, style.webkitTextFillColor);
-        values.push(...boxColors(style));
+        for (const side of ["Top", "Right", "Bottom", "Left"]) if (parseFloat(style[`border${side}Width`])) values.push(style[`border${side}Color`]);
+        if (style.outlineStyle !== "none") values.push(style.outlineColor);
+        values.push(style.backgroundColor, style.backgroundImage, style.boxShadow, style.textShadow, style.filter);
         for (const pseudo of ["::before", "::after"]) {
-          const drawn = getComputedStyle(el, pseudo);
-          if (/^(none|normal)$/.test(drawn.content) || drawn.display === "none") continue;
-          if (drawn.content === '""') values.push(...boxColors(drawn));
-          else generated.push({ page: i + 1, text: drawn.content.slice(0, 80) });
+          const { content, display } = getComputedStyle(el, pseudo);
+          if (!/^(none|normal)$/.test(content) && display !== "none") generated.push({ page: i + 1, text: `${pseudo} ${content}`.slice(0, 80) });
         }
+        const marker = [getComputedStyle(el, "::marker").content, style.listStyleType].find((v) => /^["']/.test(v));
+        if (style.display === "list-item" && marker) generated.push({ page: i + 1, text: `::marker ${marker}`.slice(0, 80) });
       }
       for (const color of values.flatMap((v) => v.match(COLOR) ?? []))
         if (!allowed.has(color) && !clear.test(color) && !hits.has(color)) hits.set(color, (el.textContent.trim() || el.tagName.toLowerCase()).slice(0, 80));
@@ -119,14 +116,17 @@ function collectTargets() {
       });
     }
   });
-  window.contrastTargets = targets.map((t) => t.el);
+  window.contrastTargets = targets.map(({ el }) => ({ el, style: el.getAttribute("style") }));
   return targets.map(({ el, ...rest }) => rest);
 }
 
-// Runs in the page. Hides one shape, or all texts at once, and shows them again.
+// Runs in the page. Hides one shape, or all texts at once, and puts their own styles back.
 function toggle({ index, hidden }) {
-  if (index !== null) window.contrastTargets[index].style.visibility = hidden ? "hidden" : "";
-  else for (const el of window.contrastTargets) if (!(el instanceof SVGElement)) el.style.webkitTextFillColor = hidden ? "transparent" : "";
+  const chosen = index === null ? window.contrastTargets.filter(({ el }) => !(el instanceof SVGElement)) : [window.contrastTargets[index]];
+  for (const { el, style } of chosen) {
+    if (hidden) el.style.setProperty(...(index === null ? ["-webkit-text-fill-color", "transparent"] : ["visibility", "hidden"]), "important");
+    else el.setAttribute("style", style ?? "");
+  }
 }
 
 // Runs in a separate page with scripts, once per page of the piece. Compares each target's area with and
@@ -226,7 +226,7 @@ export async function checkPaint(session) {
     text,
     detail: color
       ? `${color} is not a color of this page's roles. Use var(--role-…), and opacity for lighter tones.`
-      : "This text exists only in a style (::before or ::after), where it cannot be checked. Write it as an element.",
+      : "This exists only in a style, where neither text nor position can be checked. Write it as an element.",
   }));
   return [...(await checkFonts(session)), ...styles, ...(await checkContrast(session))];
 }

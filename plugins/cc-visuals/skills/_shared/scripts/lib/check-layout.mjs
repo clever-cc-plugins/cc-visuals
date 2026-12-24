@@ -46,20 +46,49 @@ function measure(clear) {
     return block;
   };
 
-  // A word with the box of its visible letters, without the empty space the font reserves above and below.
+  const { lang } = document.documentElement;
+  const [wordParts, letters] = ["word", "grapheme"].map((granularity) => new Intl.Segmenter(lang, { granularity }));
+  // Splits at spaces, and inside scripts that write without them by the browser's dictionary.
+  const splitWords = (text) =>
+    [...text.matchAll(/\S+/g)].flatMap(({ 0: run, index }) => {
+      if (!/[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Laoo}\p{sc=Khmr}\p{sc=Mymr}]/u.test(run)) return [{ text: run, start: index }];
+      const parts = [];
+      for (const { segment, index: offset, isWordLike } of wordParts.segment(run)) {
+        if (isWordLike || !parts.length) parts.push({ text: segment, start: index + offset });
+        else parts.at(-1).text += segment; // Punctuation belongs to the word before it.
+      }
+      return parts;
+    });
+
+  // A word that breaks across lines becomes one piece per line. Only the first counts as a word.
+  const splitLines = (node, { text, start }) => {
+    const pieces = [];
+    const range = document.createRange();
+    for (const { segment, index } of letters.segment(text)) {
+      range.setStart(node, start + index);
+      range.setEnd(node, start + index + segment.length);
+      const r = [...range.getClientRects()].at(-1); // The first letter after a hyphenation also has the hyphen's box.
+      if (!r) continue;
+      const piece = pieces.at(-1);
+      if (piece && Math.abs(r.top - piece.top) < r.height / 2) {
+        piece.text += segment;
+        piece.left = Math.min(piece.left, r.left);
+        piece.right = Math.max(piece.right, r.right);
+      } else pieces.push({ text: segment, left: r.left, right: r.right, top: r.top, height: r.height, words: piece ? 0 : 1 });
+    }
+    return pieces;
+  };
+
+  // Words with the box of their visible letters, without the empty space the font reserves above and below.
   const wordsOf = (node) => {
     const el = node.parentElement;
     const style = getComputedStyle(el);
     canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    return [...node.data.matchAll(/\S+/g)].map((match) => {
-      const range = document.createRange();
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + match[0].length);
-      const r = range.getBoundingClientRect();
-      const m = canvas.measureText(style.textTransform === "uppercase" ? match[0].toUpperCase() : match[0]);
+    return splitWords(node.data).flatMap((word) => splitLines(node, word)).map(({ text, ...r }) => {
+      const m = canvas.measureText(style.textTransform === "uppercase" ? text.toLocaleUpperCase(lang) : text);
       const scale = r.height / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
       const baseline = r.top + m.fontBoundingBoxAscent * scale;
-      return { text: match[0], left: r.left, right: r.right, top: baseline - m.actualBoundingBoxAscent * scale, bottom: baseline + m.actualBoundingBoxDescent * scale, middle: r.top + r.height / 2, height: r.height };
+      return { words: r.words, left: r.left, right: r.right, top: baseline - m.actualBoundingBoxAscent * scale, bottom: baseline + m.actualBoundingBoxDescent * scale, middle: r.top + r.height / 2, height: r.height };
     });
   };
 
@@ -67,12 +96,11 @@ function measure(clear) {
     const lines = [];
     for (const word of words) {
       const line = lines.find((l) => Math.abs(l.middle - word.middle) < Math.min(l.height, word.height) / 2);
-      if (!line) lines.push({ ...word, words: 1 });
+      if (!line) lines.push({ ...word });
       else {
         for (const side of ["left", "top"]) line[side] = Math.min(line[side], word[side]);
         for (const side of ["right", "bottom"]) line[side] = Math.max(line[side], word[side]);
-        line.text += ` ${word.text}`;
-        line.words++;
+        line.words += word.words;
       }
     }
     return lines;
@@ -126,8 +154,9 @@ function measure(clear) {
       for (const node of el.childNodes) {
         if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
         const block = blockOf(el);
-        if (!blocks.has(block)) blocks.set(block, { words: [], sizes: [], el: block });
+        if (!blocks.has(block)) blocks.set(block, { texts: [], words: [], sizes: [], el: block });
         const entry = blocks.get(block);
+        entry.texts.push(node.data.trim());
         entry.words.push(...wordsOf(node));
         entry.sizes.push(parseFloat(getComputedStyle(el).fontSize) * scaleOf(el));
       }
@@ -136,8 +165,8 @@ function measure(clear) {
       top: frame.getBoundingClientRect().top,
       items: shown.filter((el) => el.matches("[data-item]")).length,
       svgTexts: shown.filter((el) => el instanceof SVGElement && el.tagName === "text").map((el) => el.textContent.trim()),
-      texts: [...blocks.values()].map(({ words, sizes, el }) => ({
-        text: words.map((w) => w.text).join(" "),
+      texts: [...blocks.values()].map(({ texts, words, sizes, el }) => ({
+        text: texts.join(" ").replace(/\s+/g, " "),
         slot: el.closest("[data-slot]")?.dataset.slot ?? "centre",
         near: el.closest("[data-near]")?.dataset.near ?? null,
         size: Math.min(...sizes),
@@ -196,7 +225,7 @@ export async function checkLayout(session, kit, piece) {
         else add("near-exempt", "warn", `${detail} Declared as intended: ${block.near}`, block);
       }
 
-      if (block.lines.length > 1 && block.lines.at(-1).words === 1) add("last-line", "warn", "The last line is a single word.", block);
+      if (block.lines.length > 1 && block.lines.at(-1).words <= 1) add("last-line", "warn", "The last line is a single word.", block);
     });
 
     const words = page.texts.reduce((sum, t) => sum + t.lines.reduce((n, l) => n + l.words, 0), 0);

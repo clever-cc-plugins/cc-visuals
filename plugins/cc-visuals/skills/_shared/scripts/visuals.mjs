@@ -138,7 +138,7 @@ const commands = {
       try {
         const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit);
         if (!output) throw new UsageError("The samples were never approved. Look at them and run samples --approve first.");
-        return { code: output.findings.length ? 1 : 0, output };
+        return { code: output.findings.some((f) => f.severity === "block") ? 1 : 0, output };
       } finally {
         await browser.close();
       }

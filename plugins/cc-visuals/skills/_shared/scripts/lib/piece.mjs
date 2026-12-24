@@ -2,6 +2,15 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "nod
 import { join, resolve } from "node:path";
 import { isInside } from "./kit.mjs";
 
+// A language code as in "de" or "pt-BR". Whether the language is widely known does not matter.
+function isLanguage(code) {
+  try {
+    return /^[a-z]{2,3}(-|$)/i.test(code) && Intl.getCanonicalLocales(code).length === 1;
+  } catch {
+    return false;
+  }
+}
+
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 
 // A piece is one post: piece.json, one centre file per page, optional images in assets/.
@@ -17,7 +26,7 @@ export async function loadPiece(pieceDir, kit) {
   }
 
   if (json.schema !== 1) fail("schema", "must be 1");
-  if (!isText(json.language)) fail("language", "a language code such as en is required");
+  if (!isLanguage(json.language)) fail("language", "a language code such as en or pt-BR is required");
   if (!isText(json.composition)) fail("composition", "name the kind of composition in a few words");
   const world = json.world ?? kit.defaultWorld;
   if (!Object.hasOwn(kit.worlds, world)) fail("world", `the kit has no world "${world}"`);

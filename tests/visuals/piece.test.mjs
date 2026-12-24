@@ -10,6 +10,8 @@ for (const [label, change, field] of [
   ["image with two pages", (p) => p.pages.push(p.pages[0]), "pages"],
   ["document with five pages", (p) => Object.assign(p, { form: "document", documentTitle: "T", pages: Array(5).fill(p.pages[0]) }), "pages"],
   ["document without a title", (p) => Object.assign(p, { form: "document", pages: Array(6).fill(p.pages[0]) }), "documentTitle"],
+  ["language as a word", (p) => (p.language = "German"), "language"],
+  ["language in the wrong form", (p) => (p.language = "de_DE"), "language"],
   ["unknown frame", (p) => (p.pages[0].frame = "nope"), "pages[0].frame"],
   ["unknown world", (p) => (p.world = "constructor"), "world"],
   ["missing alt text", (p) => (p.pages[0].alt = " "), "pages[0].alt"],

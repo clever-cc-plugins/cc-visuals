@@ -97,8 +97,11 @@ export async function compareSamples(browser, kit) {
   const findings = [];
   for (const sample of samples) {
     const before = approved.layouts[sample];
-    if (!before) continue; // Added after the last approval.
-    const shifts = await withSample(browser, kit, sample, async (session) => compareLayout(before, await session.page.evaluate(measureLayout)));
+    if (!before) {
+      findings.push({ code: "sample-unapproved", severity: "warn", page: 0, sample, detail: "This sample is newer than the last approval and was not compared. Look at it and run samples --approve." });
+      continue;
+    }
+    const shifts = await withSample(browser, kit, sample, async (session) => [...session.findings, ...compareLayout(before, await session.page.evaluate(measureLayout))]);
     findings.push(...shifts.map((f) => ({ ...f, sample })));
   }
   return { samples, findings };

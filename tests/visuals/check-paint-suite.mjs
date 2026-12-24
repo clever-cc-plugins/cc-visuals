@@ -8,6 +8,8 @@ const text = (style, content = "Some words") =>
 const box = (style, content = "") => `<div style="position:absolute;left:30px;top:30px;width:500px;height:200px;${style}">${content}</div>`;
 const shape = (attributes) => `<svg width="300" height="300"><circle cx="150" cy="150" r="100" ${attributes}/></svg>`;
 
+const list = (type) => `<ul style="position:absolute;left:60px;top:60px;margin:0;padding:0;font-size:40px;line-height:48px;color:var(--role-text)"><li style="list-style-type:${type}">Some words</li></ul>`;
+
 // A color close to the surface: visible, but too weak.
 const weak = "color-mix(in srgb, var(--role-surface) 80%, var(--role-text))";
 
@@ -25,13 +27,14 @@ const cases = {
   "text written by a style": [
     "generated-content",
     `<style>.x::before{content:"→ 43%";font-size:12px}</style>` + text("").replace("<p ", '<p class="x" '),
-    `<style>.y::before{content:"";position:absolute;width:20px;height:20px;background:var(--role-accent)}</style>` + box("").replace("<div ", '<div class="y" '),
+    `<style>.y::before{font-size:12px}</style>` + text("").replace("<p ", '<p class="y" '),
   ],
-  "a foreign color in a box drawn by a style": [
-    "color-foreign",
-    `<style>.z::after{content:"";position:absolute;width:20px;height:20px;background:#f0f}</style>` + box("").replace("<div ", '<div class="z" '),
-    `<style>.w::after{background:#f0f}</style>` + box("").replace("<div ", '<div class="w" '),
+  "a box drawn by a style": [
+    "generated-content",
+    `<style>.z::after{content:"";position:absolute;width:20px;height:20px;background:var(--role-accent)}</style>` + box("").replace("<div ", '<div class="z" '),
+    `<style>.w::after{content:"";display:none}</style>` + box("").replace("<div ", '<div class="w" '),
   ],
+  "a list marker with text": ["generated-content", list("'→ '"), list("disc")],
   "weak text": ["contrast-text", text(`color:${weak}`), text("")],
   "weak shape": ["contrast-shape", shape(`style="fill:${weak}"`), shape(`data-decor style="fill:${weak}"`)],
   "text behind a shape": [

@@ -111,8 +111,8 @@ export async function brokenFrame(browser, name, frame, css) {
 
 // Checks many centres in one document, one page each, which is far quicker than one browser page per
 // centre. Resolves to a list of findings per page. Longer than a real document may be, so it skips loadPiece.
-export async function findingsPerPage(browser, name, pages) {
-  const { project, kitPath, dir } = makePiece(name, { pages });
+export async function findingsPerPage(browser, name, pages, overrides = {}) {
+  const { project, kitPath, dir } = makePiece(name, { pages, ...overrides });
   const { kit } = await loadKit(kitPath, project);
   const json = JSON.parse(readFileSync(join(dir, "piece.json"), "utf8"));
   const piece = { ...json, dir, world: kit.defaultWorld, pages: json.pages.map((page, i) => ({ ...page, centreHtml: pages[i].html ?? plainCentre })) };

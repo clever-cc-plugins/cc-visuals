@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
-import { brokenFrame, findingsPerPage, kitNames } from "./helpers.mjs";
+import { brokenFrame, findingsPerPage, kitNames, withPiece } from "./helpers.mjs";
 
 let browser;
 before(async () => ({ browser } = await launch()));
@@ -82,4 +82,34 @@ test("a title just above the edge of a surface is reported", async () => {
   const found = await brokenFrame(browser, "harbor", "poster", ".stripe { left: 0; top: 222px; width: 1080px; height: 200px; }");
   assert.deepEqual([...new Set(found.map((f) => f.code))], ["text-too-near"]);
   assert.equal(found[0].slot, "title");
+});
+
+const dot = (left, top) => `<svg aria-hidden="true" style="position:absolute;left:${left}px;top:${top}px" width="40" height="40"><circle cx="20" cy="20" r="16" fill="var(--role-line)"/></svg>`;
+
+test("scripts without spaces are measured line by line and counted in words", async () => {
+  // 20 characters of 40 px in a box of 480 px: 12 on the first line, 8 on the second.
+  const boats = text("width:480px", "船が港を出る前に船長が全部の帆を点検する");
+  const [beside, on, many, few] = await findingsPerPage(
+    browser,
+    "harbor",
+    [boats + dot(420, 112), boats + dot(300, 112), text("width:720px", "船が港を出る。".repeat(14)), text("width:720px", "船が港を出る。".repeat(9))].map((html) => ({ html })),
+    { language: "ja" },
+  );
+  const codes = (found) => found.map((f) => f.code).filter((c) => c !== "font-foreign");
+  assert.deepEqual(codes(beside), []);
+  assert.ok(codes(on).includes("text-too-near"));
+  assert.deepEqual(codes(many), ["many-words"]);
+  assert.deepEqual(codes(few), []);
+});
+
+test("a hyphenated word is measured line by line", async () => {
+  const word = text("width:330px", "Vier Hausboot&shy;tage");
+  const [beside, on] = await findingsPerPage(browser, "harbor", [word + dot(260, 112), word + dot(70, 112)].map((html) => ({ html })), { language: "de" });
+  assert.deepEqual(beside.filter((f) => f.code === "text-too-near"), []);
+  assert.ok(on.some((f) => f.code === "text-too-near"));
+});
+
+test("the page follows the writing direction of its language", async () => {
+  const direction = (language) => withPiece(browser, "harbor", { language }, ({ page }) => page.evaluate(() => getComputedStyle(document.querySelector('[data-slot="title"]')).direction));
+  assert.deepEqual(await Promise.all(["ar", "he", "az-Arab", "de", "ja"].map(direction)), ["rtl", "rtl", "rtl", "ltr", "ltr"]);
 });

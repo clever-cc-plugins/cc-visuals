@@ -43,6 +43,11 @@ function pageNumber(piece, i) {
   return piece.series ? `${piece.series.part}/${piece.series.of}` : "";
 }
 
+function direction(language) {
+  const locale = new Intl.Locale(language);
+  return (locale.getTextInfo?.() ?? locale.textInfo).direction; // Node 22 only has the property.
+}
+
 export function compose(kit, piece) {
   const findings = [];
   const files = collectFiles(kit, piece);
@@ -68,7 +73,7 @@ export function compose(kit, piece) {
   });
 
   const html = `<!doctype html>
-<html lang="${escapeHtml(piece.language)}">
+<html lang="${escapeHtml(piece.language)}" dir="${direction(piece.language)}">
 <head>
 <meta charset="utf-8">
 <title>${escapeHtml(piece.documentTitle ?? piece.pages[0].title)}</title>
