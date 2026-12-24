@@ -5,6 +5,7 @@ import { readTokens, tokensToCss } from "./tokens.mjs";
 export const MIN_TYPE = 33;
 export const SLOTS = ["kicker", "title", "centre", "source", "page"];
 const ROLES = ["surface", "text", "muted", "accent", "on-accent", "line"];
+const NAME = /^[a-z][a-z0-9-]*$/;
 const FRAME_ROLES = ["bold", "quiet"];
 const IMAGES = [".svg", ".png", ".jpg", ".jpeg", ".webp"];
 const FONTS = [".ttf", ".otf", ".woff", ".woff2"];
@@ -119,7 +120,7 @@ export async function loadKit(kitDir, projectDir) {
   const frames = {};
   for (const [id, frame] of entries("frames", json.frames)) {
     const at = `frames.${id}`;
-    if (!/^[a-z][a-z0-9-]*$/.test(id)) fail(at, "frame names use lowercase letters, digits and hyphens");
+    if (!NAME.test(id)) fail(at, "names use lowercase letters, digits and hyphens");
     if (!FRAME_ROLES.includes(frame.role)) fail(`${at}.role`, "must be bold or quiet");
     const steps = frame.titleSteps;
     if (!Array.isArray(steps) || !steps.length || steps.some((s, i) => typeof s !== "number" || s < MIN_TYPE || (i && s >= steps[i - 1])))
@@ -131,7 +132,7 @@ export async function loadKit(kitDir, projectDir) {
       const slots = [...html.matchAll(/data-slot="([^"]*)"/g)].map((m) => m[1]);
       const wrong = [...SLOTS.filter((s) => slots.filter((x) => x === s).length !== 1), ...slots.filter((s) => !SLOTS.includes(s))];
       if (wrong.length) fail(`${at}.html`, `each slot is needed exactly once, check: ${wrong.join(", ")}`);
-      for (const [, logo] of html.matchAll(/data-logo="([^"]*)"/g)) if (!json.logos?.[logo]) fail(`${at}.html`, `logo "${logo}" is not in logos`);
+      for (const [, logo] of html.matchAll(/data-logo="([^"]*)"/g)) if (!Object.hasOwn(json.logos ?? {}, logo)) fail(`${at}.html`, `logo "${logo}" is not in logos`);
       if (htmlColor(html)) fail(`${at}.html`, `use a role instead of the color ${htmlColor(html)}`);
     }
     if (css && cssColor(css)) fail(`${at}.css`, `use a role instead of the color ${cssColor(css)}`);
@@ -140,7 +141,11 @@ export async function loadKit(kitDir, projectDir) {
 
   const rolesInUse = [...new Set(Object.values(frames).map((f) => f.role))].filter((r) => FRAME_ROLES.includes(r));
   const worlds = {};
-  for (const [name, world] of entries("worlds", json.worlds))
+  for (const [name, world] of entries("worlds", json.worlds)) {
+    if (!NAME.test(name)) {
+      fail(`worlds.${name}`, "names use lowercase letters, digits and hyphens");
+      continue;
+    }
     for (const frameRole of rolesInUse) {
       const at = `worlds.${name}.${frameRole}`;
       if (!isObject(world[frameRole])) {
@@ -158,6 +163,7 @@ export async function loadKit(kitDir, projectDir) {
       }
       (worlds[name] ??= {})[frameRole] = values;
     }
+  }
   if (!isObject(json.worlds) || !Object.hasOwn(json.worlds, json.defaultWorld ?? "")) fail("defaultWorld", "must name one of the worlds");
 
   if (errors.length) return { kit: null, errors };

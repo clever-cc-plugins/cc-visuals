@@ -118,3 +118,22 @@ test("import-tokens writes a file and never overwrites one", async () => {
   assert.equal(second.code, 2);
   assert.match(second.stderr, /exists/);
 });
+
+test("names from a token file cannot reach built-in object properties", () => {
+  const { tokens, ignored } = readTokens({ x: { $type: "constructor", $value: "</style><script>" } });
+  assert.equal(tokens.size, 0);
+  assert.deepEqual(ignored, ["x"]);
+  assert.match(readTokens({ w: { $type: "fontWeight", $value: "constructor" } }).errors[0], /^w: /);
+});
+
+test("a font name cannot end the style element or its string", () => {
+  const { tokens } = readTokens({ f: { $type: "fontFamily", $value: 'A</style>"\\\n' } });
+  assert.equal(tokens.get("f").css, '"A\\3c /style\\3e \\22 \\5c \\a "');
+});
+
+test("importing hostile names leaves object prototypes alone", () => {
+  const hostile = JSON.parse('{"type":{"families":{"s":"X"},"groups":[{"name":"__proto__","family":"s","styles":[{"name":"polluted","fontSize":"15px","lineHeight":1.5,"fontWeight":400}]}]}}');
+  const { tokens } = importClaudeTokens(hostile);
+  assert.equal({}.polluted, undefined);
+  assert.ok(Object.hasOwn(tokens.type, "__proto__"));
+});

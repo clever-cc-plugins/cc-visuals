@@ -35,6 +35,8 @@ for (const [label, mutate, field, files] of [
   ["color attribute in a frame", same, "frames.poster.html", { "frames/poster.html": (s) => `${s}<svg><path fill="#ff0000"/></svg>` }],
   ["missing slot", same, "frames.poster.html", { "frames/poster.html": (s) => s.replace('data-slot="source"', "") }],
   ["unknown logo", same, "frames.poster.html", { "frames/poster.html": (s) => s.replace('data-logo="light"', 'data-logo="nope"') }],
+  ["logo named like a built-in property", same, "frames.poster.html", { "frames/poster.html": (s) => s.replace('data-logo="light"', 'data-logo="constructor"') }],
+  ["world name with special characters", (k) => (k.worlds["a b"] = k.worlds.day), "worlds.a b"],
   ["broken token file", same, "tokens", { "kit.tokens.json": () => "{" }],
 ])
   test(label, async () => assert.deepEqual((await brokenKit("harbor", mutate, files)).errors.map((e) => e.field), [field]));

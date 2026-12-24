@@ -6,6 +6,9 @@ const WEIGHTS = {
 };
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"]);
 
+// A CSS string that can safely stand inside a <style> element.
+export const cssString = (text) => `"${text.replace(/["\\<>\p{Cc}]/gu, (c) => `\\${c.codePointAt(0).toString(16)} `)}"`;
+
 const byte = (n) => Math.round(n * 255).toString(16).padStart(2, "0");
 const reference = (value) => (typeof value === "string" ? value.match(/^\{([^{}]+)\}$/)?.[1] : undefined);
 
@@ -33,11 +36,11 @@ function dimension(value) {
 function fontFamily(value) {
   const names = [value].flat();
   if (!names.length || names.some((n) => typeof n !== "string" || !n)) throw new Error("a font family needs one or more names");
-  return names.map((n) => (GENERIC.has(n) ? n : JSON.stringify(n))).join(", ");
+  return names.map((n) => (GENERIC.has(n) ? n : cssString(n))).join(", ");
 }
 
 function fontWeight(value) {
-  const weight = WEIGHTS[value] ?? value;
+  const weight = Object.hasOwn(WEIGHTS, value) ? WEIGHTS[value] : value;
   if (typeof weight !== "number" || weight < 1 || weight > 1000) throw new Error(`"${value}" is not a font weight`);
   return String(weight);
 }
@@ -86,7 +89,7 @@ export function readTokens(json) {
       const { value, type } = resolve(token.value, token.type, [path]);
       if (!type) throw new Error("has no $type");
       if (type === "typography") tokens.set(path, { type, css: typography(value, path) });
-      else if (simple[type]) tokens.set(path, { type, css: simple[type](value) });
+      else if (Object.hasOwn(simple, type)) tokens.set(path, { type, css: simple[type](value) });
       else ignored.push(path);
     } catch (error) {
       errors.push(`${path}: ${error.message}`);
