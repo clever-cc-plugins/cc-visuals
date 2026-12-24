@@ -91,7 +91,7 @@ The canvas is 1080 × 1350 px. The HTML contains each slot exactly once, plus sh
 <img data-logo="main" />
 ```
 
-- `.frame` is the page itself. Set its background, text color and font family there.
+- `:scope` is the page itself. Set its background, text color and font family there. This rule is required.
 - Every slot gets a fixed position and size. Empty slots stay invisible.
 - Colors are always `var(--role-name)`. A color value in a frame is an error.
 - The CSS of a frame applies only to that frame.

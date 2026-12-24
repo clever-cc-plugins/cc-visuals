@@ -33,6 +33,7 @@ for (const [label, mutate, field, files] of [
   ["hex color in a frame", same, "frames.poster.css", { "frames/poster.css": (s) => `${s}.stripe { background: #ff0000; }` }],
   ["named color in a frame", same, "frames.poster.css", { "frames/poster.css": (s) => `${s}.stripe { background: white; }` }],
   ["color attribute in a frame", same, "frames.poster.html", { "frames/poster.html": (s) => `${s}<svg><path fill="#ff0000"/></svg>` }],
+  ["frame without a rule for the page itself", same, "frames.poster.css", { "frames/poster.css": (s) => s.replace(":scope", ".frame") }],
   ["missing slot", same, "frames.poster.html", { "frames/poster.html": (s) => s.replace('data-slot="source"', "") }],
   ["unknown logo", same, "frames.poster.html", { "frames/poster.html": (s) => s.replace('data-logo="light"', 'data-logo="nope"') }],
   ["logo named like a built-in property", same, "frames.poster.html", { "frames/poster.html": (s) => s.replace('data-logo="light"', 'data-logo="constructor"') }],
@@ -79,6 +80,7 @@ test("validate exits 0 for a valid kit and 1 with the errors for a broken one", 
   assert.equal(good.code, 0);
   assert.deepEqual(good.json.frames.poster.titleSteps, [88, 76, 66]);
   assert.equal(good.json.frames.poster.role, "bold");
+  assert.deepEqual(good.json.frames.poster.centre, { width: 890, height: 640 });
   const { project, kit } = copyProject("harbor");
   writeFileSync(join(kit, "kit.json"), "{}");
   const bad = await runCli(["validate", "--kit", kit, "--project", project]);

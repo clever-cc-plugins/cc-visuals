@@ -1,4 +1,4 @@
-.frame { background: var(--role-page); color: var(--role-heading); font-family: Bitter; }
+:scope { background: var(--role-page); color: var(--role-heading); font-family: Bitter; }
 [data-slot] { position: absolute; }
 [data-slot="kicker"] { font-size: 34px; line-height: 40px; }
 [data-slot="title"] { margin: 0; font-weight: 700; line-height: 1.12; }

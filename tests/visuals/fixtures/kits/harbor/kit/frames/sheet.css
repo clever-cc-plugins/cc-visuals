@@ -1,4 +1,4 @@
-.frame { background: var(--role-surface); color: var(--role-text); font-family: "Space Grotesk"; }
+:scope { background: var(--role-surface); color: var(--role-text); font-family: "Space Grotesk"; }
 [data-slot] { position: absolute; }
 [data-slot="kicker"] { font-size: 34px; line-height: 40px; }
 [data-slot="title"] { margin: 0; font-weight: 700; line-height: 1.12; }

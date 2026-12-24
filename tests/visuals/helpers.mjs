@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
+import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
+import { openPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/session.mjs";
 
 export const pluginRoot = fileURLToPath(new URL("../../plugins/cc-visuals/", import.meta.url));
 const cli = join(pluginRoot, "skills/_shared/scripts/visuals.mjs");
@@ -50,3 +52,40 @@ export function brokenKit(name, mutate, files = {}) {
   for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
   return loadKit(kit, project);
 }
+
+const boldFrame = { harbor: "poster", orchard: "card" };
+const quietFrame = { harbor: "sheet", orchard: "note" };
+export const frameFor = (name, role = "bold") => (role === "bold" ? boldFrame : quietFrame)[name];
+
+export const plainCentre = '<p style="font-size:40px;margin:60px;color:var(--role-text)">Plain text</p>';
+
+// Writes a piece into a copy of a fixture project. Each page may set `html` for its centre.
+export function makePiece(name, { pages = [{}], folder, ...piece } = {}) {
+  const { project, kit } = copyProject(name, folder);
+  const dir = join(project, "posts/2026-01-02-test");
+  mkdirSync(join(dir, "pages"), { recursive: true });
+  const full = pages.map(({ html = plainCentre, role, ...page }, i) => {
+    const centre = `pages/${String(i + 1).padStart(2, "0")}.html`;
+    writeFileSync(join(dir, centre), html);
+    return { frame: frameFor(name, role), kicker: "Kicker", title: "A short title", source: "", alt: `Alt ${i + 1}`, centre, ...page };
+  });
+  writeFileSync(join(dir, "piece.json"), JSON.stringify({ schema: 1, form: "image", language: "en", composition: "test", pages: full, ...piece }));
+  return { project, kitPath: kit, dir };
+}
+
+// Opens a generated piece and hands the session to `use`.
+export async function withPiece(browser, name, spec, use) {
+  const made = makePiece(name, spec);
+  const { kit, errors } = await loadKit(made.kitPath, made.project);
+  const loaded = await loadPiece(made.dir, kit);
+  const problems = [...errors, ...loaded.errors];
+  if (problems.length) throw new Error(JSON.stringify(problems));
+  const session = await openPiece(browser, kit, loaded.piece);
+  try {
+    return await use(session, { ...made, kit, piece: loaded.piece });
+  } finally {
+    await session.close();
+  }
+}
+
+export const pngSize = (buffer) => [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];

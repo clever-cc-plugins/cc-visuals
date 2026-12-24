@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { SetupError, installBrowser, installLibrary, setupReport } from "./lib/browser.mjs";
+import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { exportFinal, exportPreviews } from "./lib/export.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { loadKit } from "./lib/kit.mjs";
+import { loadPiece } from "./lib/piece.mjs";
+import { centreSizes, openPiece } from "./lib/session.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
 class UsageError extends Error {}
@@ -12,7 +15,8 @@ const usage = `Usage: visuals.mjs <command> [options]
 
   setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
-  validate --kit <dir> [--project <dir>]
+  validate --kit <dir> [--project <dir>] [--data <dir>]
+  render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
 `;
 
 const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
@@ -54,8 +58,36 @@ const commands = {
       if (!values.kit) throw new UsageError("validate needs --kit <dir>");
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
-      const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps }]));
-      return { code: 0, output: { errors, version: kit.version, worlds: Object.keys(kit.worlds), frames } };
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        const sizes = await centreSizes(browser, kit);
+        const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
+        return { code: 0, output: { errors, version: kit.version, worlds: Object.keys(kit.worlds), frames } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  render: {
+    positionals: 1,
+    options: { ...kitOptions, final: { type: "boolean" } },
+    async run({ values, positionals: [dir] }) {
+      if (!values.kit) throw new UsageError("render needs --kit <dir>");
+      const { kit, errors: kitErrors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors: kitErrors } };
+      const { piece, errors } = await loadPiece(dir, kit);
+      if (!piece) return { code: 1, output: { errors } };
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const session = await openPiece(browser, kit, piece);
+        const previews = await exportPreviews(session, piece.dir);
+        const findings = [...session.findings];
+        const { files } = values.final ? await exportFinal(session, piece, piece.dir) : { files: [] };
+        const blocked = findings.some((f) => f.severity === "block");
+        return { code: blocked ? 1 : 0, output: { findings, previews, files, browser: info } };
+      } finally {
+        await browser.close();
+      }
     },
   },
 };

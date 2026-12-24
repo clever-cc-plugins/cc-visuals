@@ -135,6 +135,7 @@ export async function loadKit(kitDir, projectDir) {
       for (const [, logo] of html.matchAll(/data-logo="([^"]*)"/g)) if (!Object.hasOwn(json.logos ?? {}, logo)) fail(`${at}.html`, `logo "${logo}" is not in logos`);
       if (htmlColor(html)) fail(`${at}.html`, `use a role instead of the color ${htmlColor(html)}`);
     }
+    if (css && !/:scope\b[^{}]*\{/.test(css)) fail(`${at}.css`, "a :scope rule is needed for the page's background, text color and font");
     if (css && cssColor(css)) fail(`${at}.css`, `use a role instead of the color ${cssColor(css)}`);
     frames[id] = { role: frame.role, titleSteps: steps, html, css };
   }

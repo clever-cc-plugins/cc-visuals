@@ -7,7 +7,7 @@ import { pluginRoot } from "./helpers.mjs";
 // The plugin must not contain any project's look: no color values, no font names.
 const patterns = {
   "color value": /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\(\s*[\d.]/gi,
-  "font name": /font-family\s*:(?!\s*var\()[^;"'`]*["']?[\w-]+/gi,
+  "font name": /font-family\s*:(?!\s*(?:var\(|\$\{))[^;"'`]*["']?[\w-]+/gi,
 };
 
 function findDesign(text) {
