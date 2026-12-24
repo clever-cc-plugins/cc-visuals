@@ -2,7 +2,7 @@
 
 A Claude Code plugin that turns ideas and texts into ready-to-use visuals in the design of the project it runs in.
 
-Status: design phase, no skills yet, not in the marketplace. The stage 1 design is in `docs/superpowers/specs/`; the implementation plan follows once the owner has approved it.
+Status: design phase, no skills yet, not in the marketplace. The stage 1 design is in `docs/superpowers/specs/`, the implementation plan in `docs/superpowers/plans/`.
 
 ## Commands
 

@@ -16,10 +16,10 @@
 - **Nothing from the first project is built in.** No default look, frame, color or font in the plugin. A missing kit value is an error that names the field, never a silent replacement.
 - This repo is public. Nothing from the owner's private or work projects goes into code, tests, examples or docs. No code or rule text is copied from other projects.
 - Canvas 1080 × 1350 px; PNG export 2160 × 2700; PDF pages exactly 1080 × 1350 pt.
-- Minimum type 33 px; slots `source` and `page` 28 px. Contrast 4.5:1 for text, 3:1 for text from 44 px (or bold from 34 px) and for shapes. Image at most 5 MB. Documents 6–10 pages.
+- Minimum type 33 px; slots `source` and `page` 28 px. Contrast 4.5:1 for text, 3:1 for shapes and for large text, which is 72 px and up, or 56 px and up in bold (WCAG large text at a third of its size on the phone). Image at most 5 MB. Documents 6–10 pages.
 - Pages render with JavaScript disabled and without network. `curl`, `wget`, `sudo` and `--force` are never used.
 - Skill instructions are English; everything the user sees is in the user's language, German with "du".
-- Skill files refer to the tool as `node "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/visuals.mjs"` and pass `--data "${CLAUDE_PLUGIN_DATA}"`.
+- Each `SKILL.md` contains the full tool command: `node "${CLAUDE_PLUGIN_ROOT}/skills/_shared/scripts/visuals.mjs" … --data "${CLAUDE_PLUGIN_DATA}"`. Claude Code fills in these placeholders only there. Files in `_shared/` are read as plain files, so they say "the tool command from the SKILL.md" and never contain the placeholders.
 - Commits: Conventional Commits with gitmoji. Markdown paragraphs are single unbroken lines.
 
 ## Review Focus
@@ -120,7 +120,7 @@ test("unknown command exits 2 with usage", async () => {
 - [ ] **Step 5: Run the tests.** Expected: PASS.
 - [ ] **Step 6: Extend `tests.yml`:** `actions/setup-node` with Node 22, `npm ci --ignore-scripts` in `plugins/cc-visuals`, `node plugins/cc-visuals/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell`, `node --test "tests/visuals/*.test.mjs"`. Pin the action the way the existing workflow does.
 - [ ] **Step 7: Commit** `✨ feat: add setup check and browser launch`
-- [ ] **Step 8: Try it on the owner's server.** Needs the owner: they agree to pushing the branch and run `setup --install-library --install-browser --self-test` there, or give access. Record Node version, missing libraries, time and peak memory in the pull request, not in the repo. If the service's memory limit is too low, stop and bring the numbers to the owner before Task 4.
+- [ ] **Step 8: Try it on the owner's server.** Needs the owner: they agree to pushing the branch and run `setup --install-library --install-browser --self-test` there, or give access. Report Node version, missing libraries, time and peak memory to the owner in the conversation. Server details go neither into the repo nor into a pull request. Copying the plugin folder to the server works without pushing. If the service's memory limit is too low, stop and bring the numbers to the owner before Task 4.
 
 ### Task 2: Tokens
 
@@ -227,7 +227,7 @@ test("imports a Claude design system", () => {
   "version": "1.0.0",
   "tokens": "kit.tokens.json",
   "margin": 80,
-  "minDistance": 20,
+  "minDistance": 12,
   "fonts": [
     {
       "family": "Kit Sans",
@@ -257,7 +257,7 @@ test("imports a Claude design system", () => {
 }
 ```
 
-Rules: `icons` is optional, everything else is required. Every world defines, for each frame role in use, at least `surface`, `text`, `muted`, `accent`, `on-accent`, `line`; more roles are allowed. Role values are token references only. They reach CSS as `--role-<name>`. A frame's HTML has exactly one element each with `data-slot="kicker" | "title" | "centre" | "source" | "page"`; the logo is placed with `<img data-logo="main">`. Files must lie inside the project after resolving symlinks and have one of the extensions `svg png jpg jpeg webp ttf otf woff woff2 html css json`.
+Rules: a font's `weight` is one number or a range such as `"200 800"` for a variable font. `icons` is optional, everything else is required. Every world defines, for each frame role in use, at least `surface`, `text`, `muted`, `accent`, `on-accent`, `line`; more roles are allowed. Role values are token references only. They reach CSS as `--role-<name>`. A frame's HTML has exactly one element each with `data-slot="kicker" | "title" | "centre" | "source" | "page"`; the logo is placed with `<img data-logo="main">`. Frame HTML and CSS use `var(--role-…)` for every color; a color value there is an error. Files must lie inside the project after resolving symlinks and have one of the extensions `svg png jpg jpeg webp ttf otf woff woff2 html css json`.
 
 - [ ] **Step 1: Build the two kits by hand.** `harbor`: Space Grotesk, dark surfaces, square corners, logo bottom centre. `orchard`: Bitter, light warm surfaces, rounded corners, logo top left. Each has one bold and one quiet frame. Fonts are the latin 400 and 700 `woff2` files with their `LICENSE` from `npm pack @fontsource/space-grotesk@5.3.1` and `@fontsource/bitter@5.3.1`. Logos and three icons are simple shapes drawn for the tests.
 - [ ] **Step 2: Write the failing tests.** `brokenKit(name, mutate)` in `helpers.mjs` copies a fixture kit to a temp folder and lets the test change `kit.json`.
@@ -297,6 +297,7 @@ for (const [label, mutate, field] of [
   ],
   ["no fonts", (k) => (k.fonts = []), "fonts"],
   ["missing margin", (k) => delete k.margin, "margin"],
+  ["bad weight", (k) => (k.fonts[0].weight = "bold-ish"), "fonts[0].weight"],
 ])
   test(label, async () =>
     assert.deepEqual(
@@ -305,6 +306,8 @@ for (const [label, mutate, field] of [
     ),
   );
 ```
+
+Two more tests: a weight range `"200 800"` is valid and reaches `@font-face` unchanged; a hex color in `frames/poster.css` gives an error for the field `frames.poster.css`.
 
 `no-design.test.mjs` scans every file under `plugins/cc-visuals/skills` and fails on hex, `rgb(`, `hsl(` and `oklch(` color values and on `font-family` declarations whose value is not `var(…)`. In `import-tokens.mjs` and `tokens.mjs` only patterns in regular expressions are allowed.
 
@@ -359,7 +362,7 @@ for (const [label, mutate, field] of [
 
 - [ ] **Step 1: Write the failing tests,** each run against both kits:
   - `image exports 2160 × 2700 PNG`: read width and height from the PNG header.
-  - `document exports PDF with 8 pages of 1080 × 1350 pt`: with `pdfinfo` output `Pages: 8`, `Page size: 1080 x 1350 pts`, `Tagged: yes`, title equals `documentTitle`. CI installs `poppler-utils`.
+  - `document exports PDF with 8 pages of 1080 × 1350 pt`: with `pdfinfo` output `Pages: 8`, `Page size: 1080 x 1350 pts`, `Tagged: yes`, title equals `documentTitle`, and `pdfinfo -struct-text` shows each page's `alt` on a `Figure` together with the centre's text. CI installs `poppler-utils`.
   - `centre cannot reach the frame`: a centre with `position:fixed; left:-500px; width:5000px; height:5000px` and a `body, h1 { display:none }` rule leaves every pixel outside the centre box identical to the same page with an empty centre.
   - `no network, no foreign files`: a centre with `<img src="https://example.com/x.png">` and `<img src="/etc/hostname">` yields two `blocked-resource` findings and no request leaves the page.
   - `title steps down`: a title that fits at step 2 is rendered at `titleSteps[1]`.
@@ -368,12 +371,12 @@ for (const [label, mutate, field] of [
   - `path with spaces and umlauts`: project copied to `tempDir()/Büro Ordner/` renders without `blocked-resource`.
   - `icon`: `<i data-icon="anchor"></i>` becomes the inlined SVG; an unknown name gives `icon-missing`, severity `block`.
 - [ ] **Step 2: Run** `node --test tests/visuals/render.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Decisions, all confirmed in a trial on 2026-12-24:
+- [ ] **Step 3: Implement.** Decisions. Isolation, blocked network, font loading without JavaScript, page size and alternative text were confirmed in a trial on 2026-12-24; the rest is design:
   - One HTML document holds all pages. Each centre is a declarative shadow root (`<template shadowrootmode="open">`) in the frame's centre slot, which gets `contain: strict; overflow: hidden`. Role variables inherit into it. Text outside the centre is HTML-escaped.
   - The page context uses `javaScriptEnabled: false`; `page.evaluate` still works. It opens `http://kit.invalid/`, and one route handler answers only paths in `files`. Everything else is aborted and becomes a finding. Images the user supplied are served from the piece's own `assets/` folder.
   - `@font-face` uses `font-display: block`. Wait for `document.fonts.ready` and treat a font with another status than `loaded` as `font-failed`, severity `block`.
   - PDF: `page.pdf({ width: "1440px", height: "1800px", scale: 4 / 3, margin: 0, printBackground: true, tagged: true })`. A plain 1080 × 1350 px page rounds to 1013.04 pt.
-  - The page's `alt` sits on the centre slot as `role="group"` with `aria-label`; decorative SVG gets `aria-hidden`.
+  - The centre slot holds `<figure aria-label="<alt>">` around the shadow host. This puts the alternative text into the PDF and keeps the text inside readable; `role="group"` loses it. SVG inside a centre gets `aria-hidden`.
   - Previews go to `<piece-dir>/preview/NN.png` (1080 px) and `NN-phone.png` (360 px) with a `.gitignore` containing `*`.
 - [ ] **Step 4: Run the tests.** Expected: PASS.
 - [ ] **Step 5: Commit** `✨ feat: render pieces to PNG and PDF`
@@ -391,21 +394,21 @@ for (const [label, mutate, field] of [
 - Produces: `checkLayout(session, kit): Promise<Finding[]>`
 - Produces in `helpers.mjs`: `findingsFor(kitName, centreHtml, overrides?): Promise<string[]>` returns the finding codes of a one-page piece
 
-| Code            | Severity | Fires when                                                                               |
-| --------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `text-cut`      | block    | a text line leaves the centre box, its slot box or a clipping ancestor                   |
-| `text-margin`   | block    | a text line leaves the canvas minus `kit.margin`                                         |
-| `text-overlap`  | block    | text lines of two different blocks intersect                                             |
-| `text-too-near` | block    | an SVG outline or a visible box edge passes closer than `kit.minDistance` to a text line |
-| `text-small`    | block    | effective size below 33 px (28 px in slots `source`, `page`)                             |
-| `svg-text`      | block    | an SVG contains `<text>`                                                                 |
-| `last-line`     | warn     | a block with two or more lines ends with a single word                                   |
-| `many-words`    | warn     | more than 50 words on a page with a bold frame                                           |
-| `many-elements` | warn     | more than 4 elements with `data-item` on one page                                        |
+| Code            | Severity | Fires when                                                                                       |
+| --------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `text-cut`      | block    | a text line leaves the centre box, its slot box or a clipping ancestor                           |
+| `text-margin`   | block    | a text line leaves the canvas minus `kit.margin`                                                 |
+| `text-overlap`  | block    | text lines of two different blocks intersect                                                     |
+| `text-too-near` | block    | an SVG outline or a visible box edge passes closer than `kit.minDistance` to the visible letters |
+| `text-small`    | block    | effective size below 33 px (28 px in slots `source`, `page`)                                     |
+| `svg-text`      | block    | an SVG contains `<text>`                                                                         |
+| `last-line`     | warn     | a block with two or more lines ends with a single word                                           |
+| `many-words`    | warn     | more than 50 words on a page with a bold frame                                                   |
+| `many-elements` | warn     | more than 4 elements with `data-item` on one page                                                |
 
-- [ ] **Step 1: Write the failing tests:** for every row one centre that fires the code and a near twin that does not, against both kits. Include the two faults of the render test: a title 3 px above a surface edge (`text-too-near`) and a label whose last line is one word (`last-line`). For size, `font-size:32px` fires and `33px` does not, and `40px` inside `transform:scale(.5)` fires.
+- [ ] **Step 1: Write the failing tests:** for every row one centre that fires the code and a near twin that does not, against both kits. Include the two faults of the render test: a title 3 px above a surface edge (`text-too-near`) and a label whose last line is one word (`last-line`). A connector with a bold 44 px label directly above it and a 38 px line below it, line boxes about 10 px away, must pass in both kits: this is a normal drawing. For size, `font-size:32px` fires and `33px` does not, and `40px` inside `transform:scale(.5)` fires.
 - [ ] **Step 2: Run** `node --test tests/visuals/check-layout.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement** in one `page.evaluate` that walks the light DOM and all shadow roots. Text lines come from `Range.getClientRects()` per text node, joined per block. SVG outlines are sampled every 4 px with `getPointAtLength` and `getScreenCTM`, minus half the stroke width. Box edges count when the element has a background or border; an edge that the text sits inside of counts as well. Effective size is the computed size times the rendered scale. An element with `data-near="<reason>"` is exempt from `text-too-near` and shows up as a `near-exempt` warning.
+- [ ] **Step 3: Implement** in one `page.evaluate` that walks the light DOM and all shadow roots. Text lines come from `Range.getClientRects()` per text node, joined per block. These boxes include empty space above and below the letters. For `text-too-near`, shrink each one to the visible letters with canvas `measureText` (`actualBoundingBoxAscent` and `actualBoundingBoxDescent` around the baseline). SVG outlines are sampled every 4 px with `getPointAtLength` and `getScreenCTM`, minus half the stroke width. Box edges count when the element has a background or border; an edge that the text sits inside of counts as well. Effective size is the computed size times the rendered scale. An element with `data-near="<reason>"` is exempt from `text-too-near` and shows up as a `near-exempt` warning.
 - [ ] **Step 4: Run the tests.** Expected: PASS.
 - [ ] **Step 5: Commit** `✨ feat: check layout and legibility`
 
@@ -525,7 +528,7 @@ Further tests: a number in the post text but not in the facts fires; a number in
 - Produces: post folder `plan.md`, `post.md`, `piece.json`, `pages/`, `assets/`, exports, `manifest.json`
 
 - [ ] **Step 1: Write the scenarios in `tests/README.md` first.** Each runs in a scratch project outside the repo that contains a copy of `harbor` or `orchard`, with `claude -p … --plugin-dir <plugin> --output-format json`.
-  1. Topic only, `--auto`, cc-content not installed: single image, finished files, no question asked, assumptions named.
+  1. Topic only, `--auto`, cc-content not installed: single image, finished files, no question asked, assumptions named. The transcript shows the tool command with real paths, not with placeholders.
   2. The same with cc-content installed: `linkedin-post` runs through without stopping, the text contains no fact that is missing from the list.
   3. A text of about 600 words: a document of 6–10 pages with cover and closing page.
   4. "Make a series of three": parent folder with overview, three pieces, one world, shared numbering.
@@ -539,6 +542,8 @@ Further tests: a number in the post text but not in the facts fires; a number in
   - The briefing for `linkedin-post` is written to `<piece-dir>/briefing.md` with the fields topic, account type, output language, what the visual says, what the text adds, facts ("use only these"), known context gaps. State in the skill that its questions on account type, missing context and feedback are answered by this file.
   - After the text comes back, compare names and claims with the fact list by reading; the tool only checks numbers.
   - After every `render`, read the preview images, full size and phone size, and answer the five questions in writing in `plan.md` before `--final`.
+  - On the warning `samples-stale`, run `samples --compare` before drawing and report shifts. With `--auto`, continue and name them at delivery.
+  - If the preference "keep exports in Git" is off, write a `.gitignore` for `image.png`, `document.pdf` and `preview/` into the post folder.
   - At most three repair rounds, then show the state and name the problem.
 - [ ] **Step 4: Run scenarios 1–7.** Read every output image. Fix the instructions, not the outputs, and rerun until all pass twice in a row.
 - [ ] **Step 5: Commit** `✨ feat: add social-post skill`
