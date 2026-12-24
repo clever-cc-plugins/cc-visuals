@@ -49,6 +49,8 @@ Each SKILL.md contains the complete command under "Tool command". Copy it with i
 
 `errors` name a field and what is wrong with it. `findings` name a code, page and place; `layout-and-legibility.md` explains every code and its usual repair. Never edit the tool, and never build a way around it with another renderer.
 
+Call the tool as a command of its own, not chained with other commands and not from a script, so that the user's permission rules can recognise it. Open files of the plugin and write files of the project with the Read and Write tools. The tool's source does not have to be read: what it expects stands in `kit-format.md` and in the SKILL.md, and `validate` names every mistake.
+
 ## Setup
 
 Run `setup` at the start of a run. It changes nothing. Its report says which browser is used and lists `nextSteps` when something is missing.

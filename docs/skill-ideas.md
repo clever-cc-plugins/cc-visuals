@@ -40,6 +40,10 @@ A public plugin in the clever-cc-plugins marketplace that turns a topic, an idea
 4. Animation and short explainer videos
 5. Designed PDF documents, presentations
 
+## Requirements for later stages
+
+- **Vector output on purpose (owner, 2026-12-24).** Some uses need a real vector graphic and not a picture of one, above all visuals that are placed in PDFs such as whitepapers made with WeasyPrint: small files, sharp at every size. Blog graphics can stay PNG, and anything that contains photos or generated images is rendered in the browser anyway. Stage 1 exports images only as PNG. Its centres mix HTML text with inline SVG, so they are not SVG files; documents already leave the browser as PDF with real text and vector shapes. Stages 3 and 5 have to decide how a visual becomes a standalone vector file, and "vector or pixels" becomes a property of the output, not of the project.
+
 ## Open questions for the design
 
 - How does onboarding arrive at a 4:5 frame when a design system only covers interfaces or A4 documents?
