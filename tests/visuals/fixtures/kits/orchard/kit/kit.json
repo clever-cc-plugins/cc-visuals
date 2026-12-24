@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "version": "2.1.0",
+  "tokens": "kit.tokens.json",
+  "margin": 80,
+  "minDistance": 12,
+  "fonts": [
+    {
+      "family": "Bitter",
+      "file": "../brand/bitter-latin-400-normal.woff2",
+      "weight": "400",
+      "style": "normal",
+      "license": "OFL-1.1"
+    },
+    {
+      "family": "Bitter",
+      "file": "../brand/bitter-latin-700-normal.woff2",
+      "weight": "700",
+      "style": "normal",
+      "license": "OFL-1.1"
+    }
+  ],
+  "logos": {
+    "main": {
+      "file": "../brand/logo.svg",
+      "alt": "Orchard"
+    }
+  },
+  "icons": {
+    "dir": "../brand/icons",
+    "license": "MIT"
+  },
+  "worlds": {
+    "summer": {
+      "bold": {
+        "page": "{color.cream}",
+        "heading": "{color.plum}",
+        "surface": "{color.plum}",
+        "text": "{color.cream}",
+        "muted": "{color.mauve}",
+        "accent": "{color.apricot}",
+        "on-accent": "{color.plum}",
+        "line": "{color.mauve}"
+      },
+      "quiet": {
+        "page": "{color.cream}",
+        "heading": "{color.plum}",
+        "surface": "{color.cream}",
+        "text": "{color.plum}",
+        "muted": "{color.bark}",
+        "accent": "{color.apple}",
+        "on-accent": "{color.cream}",
+        "line": "{color.bark}"
+      }
+    }
+  },
+  "defaultWorld": "summer",
+  "frames": {
+    "card": {
+      "role": "bold",
+      "html": "frames/card.html",
+      "css": "frames/card.css",
+      "titleSteps": [
+        80,
+        70,
+        60
+      ]
+    },
+    "note": {
+      "role": "quiet",
+      "html": "frames/note.html",
+      "css": "frames/note.css",
+      "titleSteps": [
+        68,
+        60,
+        52
+      ]
+    }
+  }
+}

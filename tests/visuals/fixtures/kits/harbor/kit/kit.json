@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "tokens": "kit.tokens.json",
+  "margin": 80,
+  "minDistance": 12,
+  "fonts": [
+    {
+      "family": "Space Grotesk",
+      "file": "../brand/space-grotesk-latin-400-normal.woff2",
+      "weight": "400",
+      "style": "normal",
+      "license": "OFL-1.1"
+    },
+    {
+      "family": "Space Grotesk",
+      "file": "../brand/space-grotesk-latin-700-normal.woff2",
+      "weight": "700",
+      "style": "normal",
+      "license": "OFL-1.1"
+    }
+  ],
+  "logos": {
+    "light": {
+      "file": "../brand/logo-light.svg",
+      "alt": "Harbor"
+    },
+    "dark": {
+      "file": "../brand/logo-dark.svg",
+      "alt": "Harbor"
+    }
+  },
+  "icons": {
+    "dir": "../brand/icons",
+    "license": "MIT"
+  },
+  "worlds": {
+    "day": {
+      "bold": {
+        "surface": "{color.charcoal}",
+        "text": "{color.white}",
+        "muted": "{color.haze}",
+        "accent": "{color.mint}",
+        "on-accent": "{color.charcoal}",
+        "line": "{color.haze}"
+      },
+      "quiet": {
+        "surface": "{color.fog}",
+        "head": "{color.white}",
+        "text": "{color.charcoal}",
+        "muted": "{color.slate}",
+        "accent": "{color.forest}",
+        "on-accent": "{color.white}",
+        "line": "{color.slate}"
+      }
+    }
+  },
+  "defaultWorld": "day",
+  "frames": {
+    "poster": {
+      "role": "bold",
+      "html": "frames/poster.html",
+      "css": "frames/poster.css",
+      "titleSteps": [
+        88,
+        76,
+        66
+      ]
+    },
+    "sheet": {
+      "role": "quiet",
+      "html": "frames/sheet.html",
+      "css": "frames/sheet.css",
+      "titleSteps": [
+        72,
+        62,
+        54
+      ]
+    }
+  }
+}

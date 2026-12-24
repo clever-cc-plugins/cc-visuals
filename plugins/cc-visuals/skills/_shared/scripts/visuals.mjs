@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, setupReport } from "./lib/browser.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { loadKit } from "./lib/kit.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
 class UsageError extends Error {}
@@ -11,7 +12,10 @@ const usage = `Usage: visuals.mjs <command> [options]
 
   setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
+  validate --kit <dir> [--project <dir>]
 `;
+
+const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
 
 const commands = {
   setup: {
@@ -42,6 +46,16 @@ const commands = {
         throw error.code === "EEXIST" ? new UsageError(`${values.out} already exists`) : error;
       }
       return { code: 0, output: { file: values.out, ignored } };
+    },
+  },
+  validate: {
+    options: kitOptions,
+    async run({ values }) {
+      if (!values.kit) throw new UsageError("validate needs --kit <dir>");
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps }]));
+      return { code: 0, output: { errors, version: kit.version, worlds: Object.keys(kit.worlds), frames } };
     },
   },
 };

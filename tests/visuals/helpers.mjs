@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 
 export const pluginRoot = fileURLToPath(new URL("../../plugins/cc-visuals/", import.meta.url));
 const cli = join(pluginRoot, "skills/_shared/scripts/visuals.mjs");
@@ -27,4 +28,25 @@ export function runCli(args, { env = {}, cwd } = {}) {
       resolve({ code, json, stderr });
     });
   });
+}
+
+export const kitNames = ["harbor", "orchard"];
+export const projectDir = (name) => fileURLToPath(new URL(`fixtures/kits/${name}`, import.meta.url));
+export const kitDir = (name) => join(projectDir(name), "kit");
+
+// A copy of a fixture project that a test may change.
+export function copyProject(name, folder = "project") {
+  const project = join(tempDir(), folder);
+  cpSync(projectDir(name), project, { recursive: true });
+  return { project, kit: join(project, "kit") };
+}
+
+export function brokenKit(name, mutate, files = {}) {
+  const { project, kit } = copyProject(name);
+  const file = join(kit, "kit.json");
+  const json = JSON.parse(readFileSync(file, "utf8"));
+  mutate(json);
+  writeFileSync(file, JSON.stringify(json));
+  for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
+  return loadKit(kit, project);
 }

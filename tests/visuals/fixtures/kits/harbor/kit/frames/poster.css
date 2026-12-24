@@ -1,0 +1,14 @@
+.frame { background: var(--role-surface); color: var(--role-text); font-family: "Space Grotesk"; }
+[data-slot] { position: absolute; }
+[data-slot="kicker"] { font-size: 34px; line-height: 40px; }
+[data-slot="title"] { margin: 0; font-weight: 700; line-height: 1.12; }
+[data-slot="source"], [data-slot="page"] { font-size: 28px; line-height: 36px; }
+[data-slot="page"] { text-align: right; }
+[data-logo] { position: absolute; }
+.stripe { position: absolute; left: 0; top: 0; width: 36px; height: 1350px; background: var(--role-accent); }
+[data-slot="kicker"] { left: 100px; top: 84px; width: 880px; height: 40px; color: var(--role-accent); }
+[data-slot="title"] { left: 100px; top: 150px; width: 890px; height: 300px; }
+[data-slot="centre"] { left: 100px; top: 490px; width: 890px; height: 640px; }
+[data-slot="source"] { left: 100px; top: 1190px; width: 560px; height: 72px; color: var(--role-muted); }
+[data-slot="page"] { left: 680px; top: 1190px; width: 130px; height: 36px; color: var(--role-muted); }
+[data-logo] { left: 850px; top: 1190px; width: 140px; height: 70px; }
