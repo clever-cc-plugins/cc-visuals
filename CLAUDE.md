@@ -17,8 +17,8 @@ Status: research phase, no skills yet, not in the marketplace. Order of work: re
 | `.claude/format-markdown.sh`                    | PostToolUse hook: formats Markdown files with prettier after edits                             |
 | `.claude/guard-secret-files.sh`                 | PreToolUse hook: blocks reads/edits/writes of secret .env files                                |
 | `.claude/settings.json`                         | Permissions, hooks, environment variables                                                      |
-| `.githooks/pre-commit`                          | Secret scanning (gitleaks), date stamping of shared files, CLAUDE.md table sync                |
-| `.github/workflows/claude-code-review.yml`      | Auto-runs Claude Code review on PRs from trusted authors (owner/member/collaborator)           |
+| `.githooks/pre-commit`                          | Date stamping of shared files, CLAUDE.md table sync, then secret scanning (gitleaks)           |
+| `.github/workflows/claude-code-review.yml`      | Reviews PRs from trusted authors: Claude reads files only, a separate job posts the comment    |
 | `.github/workflows/claude.yml`                  | Runs Claude Code on `@claude` mentions in issues/PR comments/reviews, gated to trusted authors |
 | `.github/workflows/release.yml`                 | Triggers the shared `clever-cc-plugins/.github` release workflow on push to `main`             |
 | `.github/workflows/tests.yml`                   | Runs the tests on PRs and pushes to `main`                                                     |
