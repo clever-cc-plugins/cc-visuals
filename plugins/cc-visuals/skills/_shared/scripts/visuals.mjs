@@ -6,7 +6,7 @@ import { SetupError, installBrowser, installLibrary, launch, setupReport } from 
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
-import { checkRepetition, exportFinal, exportPreviews, writeManifest } from "./lib/export.mjs";
+import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
@@ -92,6 +92,7 @@ const commands = {
     options: { ...kitOptions, final: { type: "boolean" } },
     async run({ values, positionals: [dir] }) {
       if (!values.kit) throw new UsageError("render needs --kit <dir>");
+      if (values.final) withdrawExport(dir);
       const { kit, errors: kitErrors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors: kitErrors } };
       const { piece, errors } = await loadPiece(dir, kit);

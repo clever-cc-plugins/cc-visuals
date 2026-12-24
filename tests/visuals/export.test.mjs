@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
@@ -55,6 +55,34 @@ describe("render --final", { concurrency: 3 }, () => {
     assert.ok(!Number.isNaN(Date.parse(manifest.createdAt)));
     assert.match(manifest.browser.version, /^\d+\./);
     assert.deepEqual({ ...manifest, createdAt: 0, browser: 0 }, { schema: 1, createdAt: 0, kitVersion: "2.1.0", pluginVersion: version, browser: 0, form: "image", composition: "one-number", files: ["image.png"] });
+  });
+
+  test("a refused export leaves no outdated one behind", async () => {
+    const made = makePiece("harbor", { pages: [{ html: text("Some boats") }] });
+    const exported = () => ["image.png", "document.pdf", "manifest.json"].filter((f) => existsSync(join(made.dir, f)));
+    assert.equal((await render(made, "--final")).code, 0);
+    writeFileSync(join(made.dir, "document.pdf"), "supplied by the user");
+    writeFileSync(join(made.dir, "post.md"), "We counted 43 boats.");
+    assert.equal((await render(made)).code, 1);
+    assert.deepEqual(exported(), ["image.png", "document.pdf", "manifest.json"]);
+    assert.equal((await render(made, "--final")).code, 1);
+    assert.deepEqual(exported(), ["document.pdf"]);
+  });
+
+  test("an export is also withdrawn when the piece cannot be opened any more", async () => {
+    const made = makePiece("orchard", { pages: [{ html: text("Some boats") }] });
+    assert.equal((await render(made, "--final")).code, 0);
+    writeFileSync(join(made.dir, "piece.json"), "{}");
+    assert.equal((await render(made, "--final")).code, 1);
+    assert.equal(existsSync(join(made.dir, "image.png")), false);
+  });
+
+  test("previews of removed pages disappear, other files stay", async () => {
+    const made = makePiece("harbor", {});
+    mkdirSync(join(made.dir, "preview"));
+    for (const name of ["07.png", "07-phone.png", "notes.png"]) writeFileSync(join(made.dir, "preview", name), "old");
+    await render(made);
+    assert.deepEqual(readdirSync(join(made.dir, "preview")).sort(), [".gitignore", "01-phone.png", "01.png", "notes.png"]);
   });
 
   test("a composition used in one of the last three posts is mentioned", async () => {

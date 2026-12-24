@@ -22,6 +22,16 @@ const cases = {
     box("background:linear-gradient(red,var(--role-accent))"),
     box("background:linear-gradient(var(--role-line),var(--role-accent))"),
   ],
+  "text written by a style": [
+    "generated-content",
+    `<style>.x::before{content:"→ 43%";font-size:12px}</style>` + text("").replace("<p ", '<p class="x" '),
+    `<style>.y::before{content:"";position:absolute;width:20px;height:20px;background:var(--role-accent)}</style>` + box("").replace("<div ", '<div class="y" '),
+  ],
+  "a foreign color in a box drawn by a style": [
+    "color-foreign",
+    `<style>.z::after{content:"";position:absolute;width:20px;height:20px;background:#f0f}</style>` + box("").replace("<div ", '<div class="z" '),
+    `<style>.w::after{background:#f0f}</style>` + box("").replace("<div ", '<div class="w" '),
+  ],
   "weak text": ["contrast-text", text(`color:${weak}`), text("")],
   "weak shape": ["contrast-shape", shape(`style="fill:${weak}"`), shape(`data-decor style="fill:${weak}"`)],
   "text behind a shape": [

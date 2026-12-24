@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HEIGHT, WIDTH } from "./compose.mjs";
 import { isInside } from "./kit.mjs";
@@ -22,7 +22,8 @@ export async function shoot({ cdp }, number, factor) {
 }
 
 export async function exportPreviews(session, dir) {
-  writeInside(dir, "preview/.gitignore", "*\n");
+  writeInside(dir, "preview/.gitignore", "*\n"); // Also refuses a preview folder that leads elsewhere.
+  for (const name of readdirSync(join(dir, "preview"))) if (/^\d\d(-phone)?\.png$/.test(name)) rmSync(join(dir, "preview", name));
   const files = [];
   for (let i = 1; i <= session.pageCount; i++)
     for (const [suffix, factor] of [["", 1], ["-phone", 1 / 3]]) {
@@ -63,6 +64,22 @@ export async function exportFinal(session, piece, dir) {
   return { files: [name], findings };
 }
 
+function readManifest(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  } catch {
+    return null; // Missing, not one of ours, or damaged.
+  }
+}
+
+// Removes what the last export wrote, so that a refused export leaves no outdated files that look finished.
+export function withdrawExport(dir) {
+  const files = readManifest(dir)?.files;
+  if (!Array.isArray(files)) return;
+  for (const name of ["image.png", "document.pdf"]) if (files.includes(name)) rmSync(join(dir, name), { force: true });
+  rmSync(join(dir, "manifest.json"));
+}
+
 export const pluginVersion = () => JSON.parse(readFileSync(new URL("../../../../.claude-plugin/plugin.json", import.meta.url), "utf8")).version;
 
 export function writeManifest(dir, { kit, piece, browser, files }) {
@@ -85,14 +102,9 @@ function otherManifests(piece) {
   const folders = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(dir, e.name));
   return folders(root)
     .flatMap((dir) => [dir, ...folders(dir)])
-    .filter((dir) => dir !== piece.dir && existsSync(join(dir, "manifest.json")))
-    .flatMap((dir) => {
-      try {
-        return [JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"))];
-      } catch {
-        return []; // Not one of ours, or damaged: it only serves this hint.
-      }
-    });
+    .filter((dir) => dir !== piece.dir)
+    .map(readManifest)
+    .filter(Boolean);
 }
 
 export function checkRepetition(piece) {
