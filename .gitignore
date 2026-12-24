@@ -15,3 +15,6 @@
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Installed dependencies
+node_modules/

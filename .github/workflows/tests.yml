@@ -17,3 +17,22 @@ jobs:
           persist-credentials: false
       - name: Shared-file date stamping
         run: bash tests/stamp-shared-files/test.sh
+
+  renderer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install playwright-core
+        working-directory: plugins/cc-visuals
+        run: npm ci --ignore-scripts
+      - name: Install the browser and poppler
+        run: |
+          node plugins/cc-visuals/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell
+          sudo apt-get install -y poppler-utils
+      - name: Renderer and checks
+        run: node --test "tests/visuals/*.test.mjs"

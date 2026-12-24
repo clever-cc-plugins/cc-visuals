@@ -7,6 +7,8 @@ Status: design phase, no skills yet, not in the marketplace. The stage 1 design 
 ## Commands
 
 - Test the pre-commit stamping script: `bash tests/stamp-shared-files/test.sh`
+- Install the renderer's dependency (once per clone): `npm ci --ignore-scripts --prefix plugins/cc-visuals`
+- Test the renderer and its checks: `node --test "tests/visuals/*.test.mjs"`
 - Check docs across the plugin family: `python3 ../marketplace/scripts/check-doc-sync.py --root ..` (needs all family clones side by side)
 - Activate hooks (once per clone): `chmod +x .githooks/pre-commit && git config core.hooksPath .githooks`
 
