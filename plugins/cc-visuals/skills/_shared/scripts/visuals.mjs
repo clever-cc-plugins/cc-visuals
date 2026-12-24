@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
-import { exportFinal, exportPreviews } from "./lib/export.mjs";
+import { checkRepetition, exportFinal, exportPreviews, writeManifest } from "./lib/export.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { loadKit } from "./lib/kit.mjs";
-import { loadPiece } from "./lib/piece.mjs";
+import { loadPiece, newPieceDir } from "./lib/piece.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
@@ -18,10 +20,13 @@ const usage = `Usage: visuals.mjs <command> [options]
   setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
   validate --kit <dir> [--project <dir>] [--data <dir>]
+  new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
 `;
 
 const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
+
+const readOptional = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
 
 const commands = {
   setup: {
@@ -70,6 +75,16 @@ const commands = {
       }
     },
   },
+  new: {
+    positionals: 1,
+    options: { slug: { type: "string" }, date: { type: "string" } },
+    async run({ values, positionals: [outDir] }) {
+      const date = values.date ?? new Date().toLocaleDateString("sv"); // The Swedish format is YYYY-MM-DD, in local time.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new UsageError("--date must look like 2026-01-31");
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(values.slug ?? "")) throw new UsageError("--slug needs lowercase letters, digits and hyphens");
+      return { code: 0, output: { dir: await newPieceDir(resolve(outDir), date, values.slug) } };
+    },
+  },
   render: {
     positionals: 1,
     options: { ...kitOptions, final: { type: "boolean" } },
@@ -86,10 +101,24 @@ const commands = {
         const session = await openPiece(browser, kit, piece);
         if (session.broken) return { code: 1, output: { findings: session.findings, previews: [], files: [] } };
         const previews = await exportPreviews(session, piece.dir);
-        const findings = [...session.findings, ...(await runChecks(session, kit, piece))];
-        const { files } = values.final ? await exportFinal(session, piece, piece.dir) : { files: [] };
-        const blocked = findings.some((f) => f.severity === "block");
-        return { code: blocked ? 1 : 0, output: { findings, previews, files, browser: info } };
+        const facts = checkFacts({
+          ...piece,
+          planMd: readOptional(join(piece.dir, "plan.md")),
+          postMd: readOptional(join(piece.dir, "post.md")),
+          visibleText: await readVisibleText(session.page),
+        });
+        const findings = [...session.findings, ...(await runChecks(session, kit, piece)), ...facts, ...checkRepetition(piece)];
+        const blocked = () => findings.some((f) => f.severity === "block");
+        const files = [];
+        if (values.final && !blocked()) {
+          const result = await exportFinal(session, piece, piece.dir);
+          findings.push(...result.findings);
+          if (!blocked()) {
+            writeManifest(piece.dir, { kit, piece, browser: info, files: result.files });
+            files.push(...result.files, "manifest.json");
+          }
+        }
+        return { code: blocked() ? 1 : 0, output: { findings, previews, files, browser: info } };
       } finally {
         await browser.close();
       }

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isInside } from "./kit.mjs";
 
@@ -48,4 +48,20 @@ export async function loadPiece(pieceDir, kit) {
   });
 
   return errors.length ? { piece: null, errors } : { piece: { ...json, dir, world, pages }, errors };
+}
+
+// Creates a folder for a new post. An existing one is never reused.
+export async function newPieceDir(outDir, date, slug) {
+  mkdirSync(outDir, { recursive: true });
+  for (let i = 1; ; i++) {
+    const dir = join(outDir, `${date}-${slug}${i > 1 ? `-${i}` : ""}`);
+    try {
+      mkdirSync(dir);
+    } catch (error) {
+      if (error.code === "EEXIST") continue;
+      throw error;
+    }
+    mkdirSync(join(dir, "pages"));
+    return dir;
+  }
 }

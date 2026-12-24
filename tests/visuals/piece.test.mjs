@@ -37,6 +37,6 @@ test("the render command writes previews, and exports only with --final", async 
   assert.deepEqual(draft.json.previews, ["preview/01.png", "preview/01-phone.png"]);
   assert.equal(existsSync(join(dir, "image.png")), false);
   const final = await runCli([...args, "--final"]);
-  assert.deepEqual(final.json.files, ["image.png"]);
+  assert.deepEqual(final.json.files, ["image.png", "manifest.json"]);
   assert.ok(existsSync(join(dir, "image.png")));
 });

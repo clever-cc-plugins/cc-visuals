@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HEIGHT, WIDTH } from "./compose.mjs";
 import { isInside } from "./kit.mjs";
@@ -33,12 +33,69 @@ export async function exportPreviews(session, dir) {
   return files;
 }
 
-export async function exportFinal(session, piece, dir) {
+const MAX_IMAGE_BYTES = 5_000_000;
+
+// Compares a finished file with what LinkedIn and the piece ask for.
+export function judgeExport(piece, data) {
+  const finding = (code, detail) => [{ code, severity: "block", page: 0, detail }];
   if (piece.form === "image") {
-    writeInside(dir, "image.png", await shoot(session, 1, 2));
-    return { files: ["image.png"], findings: [] };
+    const [width, height] = [data.readUInt32BE(16), data.readUInt32BE(20)];
+    if (width !== 2 * WIDTH || height !== 2 * HEIGHT) return finding("export-wrong", `The image has ${width} × ${height} px.`);
+    if (data.length > MAX_IMAGE_BYTES) return finding("file-too-large", `The image has ${(data.length / 1e6).toFixed(1)} MB, 5 MB are allowed. Use a simpler or smaller supplied picture.`);
+    return [];
   }
-  // Printed a third larger, so that a page is exactly 1080 × 1350 pt. At 1:1, Chromium rounds the height up.
-  writeInside(dir, "document.pdf", await session.page.pdf({ width: "1440px", height: "1800px", scale: 4 / 3, printBackground: true, tagged: true }));
-  return { files: ["document.pdf"], findings: [] };
+  const text = data.toString("latin1");
+  const pages = text.match(/\/Type\s*\/Page\b(?!s)/g)?.length ?? 0;
+  const boxes = [...new Set([...text.matchAll(/\/MediaBox\s*\[([^\]]*)\]/g)].map((m) => m[1].trim()))];
+  if (pages !== piece.pages.length) return finding("export-wrong", `The PDF has ${pages} pages instead of ${piece.pages.length}.`);
+  if (boxes.length !== 1 || boxes[0] !== `0 0 ${WIDTH} ${HEIGHT}`) return finding("export-wrong", `The PDF has pages of the size ${boxes.join(" and ")}.`);
+  return [];
+}
+
+// Printed a third larger, so that a page is exactly 1080 × 1350 pt. At 1:1, Chromium rounds the height up.
+const printPdf = ({ page }) => page.pdf({ width: "1440px", height: "1800px", scale: 4 / 3, printBackground: true, tagged: true });
+
+export async function exportFinal(session, piece, dir) {
+  const [name, data] = piece.form === "image" ? ["image.png", await shoot(session, 1, 2)] : ["document.pdf", await printPdf(session)];
+  const findings = judgeExport(piece, data);
+  if (findings.length) return { files: [], findings };
+  writeInside(dir, name, data);
+  return { files: [name], findings };
+}
+
+export function writeManifest(dir, { kit, piece, browser, files }) {
+  const { version } = JSON.parse(readFileSync(new URL("../../../../.claude-plugin/plugin.json", import.meta.url), "utf8"));
+  const manifest = {
+    schema: 1,
+    createdAt: new Date().toISOString(),
+    kitVersion: kit.version,
+    pluginVersion: version,
+    browser: { kind: browser.kind, version: browser.version },
+    form: piece.form,
+    composition: piece.composition,
+    files,
+  };
+  writeInside(dir, "manifest.json", `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+// Manifests of the other posts in the output folder. Parts of a series lie one folder deeper.
+function otherManifests(piece) {
+  const root = piece.series ? dirname(dirname(piece.dir)) : dirname(piece.dir);
+  const folders = (dir) => readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => join(dir, e.name));
+  return folders(root)
+    .flatMap((dir) => [dir, ...folders(dir)])
+    .filter((dir) => dir !== piece.dir && existsSync(join(dir, "manifest.json")))
+    .flatMap((dir) => {
+      try {
+        return [JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"))];
+      } catch {
+        return []; // Not one of ours, or damaged: it only serves this hint.
+      }
+    });
+}
+
+export function checkRepetition(piece) {
+  const recent = otherManifests(piece).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 3);
+  if (!recent.some((m) => m.composition === piece.composition)) return [];
+  return [{ code: "composition-repeated", severity: "warn", page: 0, text: piece.composition, detail: "One of the last three posts uses the same composition. Vary it if the message allows." }];
 }
