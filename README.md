@@ -9,52 +9,100 @@
 
 A [Claude Code](https://claude.ai/code) plugin that turns an idea or a text into finished visuals in your own design. You bring the message, and the plugin works out what to draw.
 
-> [!NOTE]
-> **In development.** The plugin has no skills yet and isn't in the marketplace, so there's nothing to install. Research comes first (see [Status](#status)).
-
 ---
 
 ## At a Glance
 
-`cc-visuals` will be for people who publish regularly and don't want to prompt for every single image. You give it a topic, an idea, or a finished text. It decides what the image should say and which form suits that, draws it, checks the result, and saves files you can use as they are. Publishing stays with you.
+`cc-visuals` is for people who publish regularly and don't want to prompt for every single image. You give it a topic, an idea, or a finished text. It decides what the image should say and which form suits that, draws it, checks the result, and saves files you can use as they are. Publishing stays with you.
 
 The look comes from your project. A small design kit in your repo holds the colors, fonts, logo, and fixed frames. The frame stays the same from post to post, while the graphic inside it is designed anew for each message.
 
-| Planned output           | What it is for                                                                                     |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| Self-contained posts     | A single image or a multi-page document that carries the message, created together with the text   |
-| Decorative and og images | Images that attract attention: a central motif, often with a headline, for posts and link previews |
-| Graphics for long texts  | Illustrations for articles and white papers, placed where they make a passage clearer              |
-| Short videos             | Animated explainers from the same design kit                                                       |
-| Documents and slides     | Designed PDFs and presentations                                                                    |
+| Skill                            | What it does                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/cc-visuals:visuals-onboarding` | Sets up or changes the design kit: finds the colors, fonts, logos, and rules your project already has, shows you several frames side by side, and builds the kit from the ones you pick                            |
+| `/cc-visuals:social-post`        | Turns a topic, an idea, or a finished text into a LinkedIn post: a single image, a document people swipe through (PDF), or a series, together with the post text and the alt text. `--auto` runs without questions |
+
+Posts can be in any language. Numbers in a visual have to come from your material or a named source, and a check stops the export when one doesn't.
 
 ---
 
-## Status
+## Requirements
 
-| Step                                                                                  | State   |
-| ------------------------------------------------------------------------------------- | ------- |
-| Idea and decisions so far ([docs/skill-ideas.md](docs/skill-ideas.md))                | ✓       |
-| Research on best practices ([docs/research-prompts](docs/research-prompts/README.md)) | ongoing |
-| Plugin design                                                                         | ─       |
-| First version: design kit and self-contained posts                                    | ─       |
+- **Claude Code** (CLI or IDE extension)
+- **Node.js 22 or later**
+- **A one-time download:** a small npm package and a headless browser of about 300 MB in your home directory. If Chrome or Edge is installed, the plugin can use that instead of the browser. It asks before it downloads anything.
+- **Operating system:** tested on Linux, including a server without a screen and without administrator rights. macOS and Windows should work, but nobody has tested them yet.
 
 ---
 
 ## Installation
 
-Once the first version is out, the plugin will be installed through the family's marketplace:
+Open Claude Code in any project and run:
 
 ```
 /plugin marketplace add clever-cc-plugins/marketplace
 /plugin install cc-visuals@clever-cc-plugins
 ```
 
+All skills are available immediately.
+
+### Keeping Skills Current
+
+Auto-update is off by default for third-party marketplaces. To switch it on:
+
+1. Run `/plugin` in Claude Code
+2. Open the **Marketplaces** tab
+3. Toggle auto-update for `clever-cc-plugins/marketplace`
+
+Once it's on, Claude Code updates the skills on startup whenever a new version is available.
+
+### Uninstalling
+
+```
+/plugin uninstall cc-visuals@clever-cc-plugins
+```
+
+To remove the marketplace as well (this uninstalls every plugin you installed from it):
+
+```
+/plugin marketplace remove clever-cc-plugins
+```
+
+---
+
+## Getting Started
+
+Set up the design kit once per project. If you have brand files, name them, otherwise the skill looks for them:
+
+```
+/cc-visuals:visuals-onboarding
+```
+
+Then make a post:
+
+```
+/cc-visuals:social-post Why we test our backups every month
+```
+
+The skill saves the image or PDF, the post text, and the alt text in a folder of its own and lists what to check before you publish. It never publishes anything itself.
+
+---
+
+## Working with cc-content
+
+Installing [`cc-content`](https://github.com/clever-cc-plugins/cc-content) is optional. When it's installed, `social-post` lets it write the post text, in your brand voice if your project has one registered. Without it, `social-post` writes the text itself.
+
+---
+
+## What Comes Next
+
+Decorative and link-preview images, graphics for articles and white papers, short videos, and designed documents are planned. The ideas are collected in [docs/skill-ideas.md](docs/skill-ideas.md).
+
 ---
 
 ## Contributing
 
-Issues are welcome, and so are ideas at this early stage. Please open an issue before you send a pull request so we can agree on the approach.
+Issues and pull requests are welcome. If you've spotted a gap or a rough edge, please open an issue first so we can agree on the approach.
 
 ---
 
