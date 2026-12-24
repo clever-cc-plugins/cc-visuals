@@ -32,6 +32,12 @@ const cases = {
     '<svg width="300" height="100"><circle cx="50" cy="50" r="40" fill="var(--role-text)"/></svg>',
   ],
   "a single word on the last line": ["last-line", "warn", text("width:330px", "Boote prüfen, reparieren, Segel trocknen"), text("width:360px", "Boote prüfen, reparieren,<br>Segel trocknen")],
+  "a small unit after a large number": [
+    "last-line",
+    "warn",
+    text("width:800px;font-size:200px;line-height:200px", '38 <span style="font-size:60px">Minuten im<br>Hafen</span>'),
+    text("width:800px;font-size:200px;line-height:200px", '38 <span style="font-size:60px">Minuten</span>'),
+  ],
   "too many words on a bold page": ["many-words", "warn", text("width:700px", words(60)), [text("width:700px", words(60)), { role: "quiet" }]],
   "too many elements": ["many-elements", "warn", items(5), items(4)],
 };

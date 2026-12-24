@@ -225,7 +225,9 @@ export async function checkLayout(session, kit, piece) {
         else add("near-exempt", "warn", `${detail} Declared as intended: ${block.near}`, block);
       }
 
-      if (block.lines.length > 1 && block.lines.at(-1).words <= 1) add("last-line", "warn", "The last line is a single word.", block);
+      const [last, before] = block.lines.toReversed();
+      const sameLine = before && last.middle - before.middle < Math.max(last.height, before.height) / 2; // A small unit beside a large number.
+      if (before && !sameLine && last.words <= 1) add("last-line", "warn", "The last line is a single word.", block);
     });
 
     const words = page.texts.reduce((sum, t) => sum + t.lines.reduce((n, l) => n + l.words, 0), 0);
