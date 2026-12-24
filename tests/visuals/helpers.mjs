@@ -68,7 +68,7 @@ export function makePiece(name, { pages = [{}], folder, ...piece } = {}) {
   const full = pages.map(({ html = plainCentre, role, ...page }, i) => {
     const centre = `pages/${String(i + 1).padStart(2, "0")}.html`;
     writeFileSync(join(dir, centre), html);
-    return { frame: frameFor(name, role), kicker: "Kicker", title: "A short title", source: "", alt: `Alt ${i + 1}`, centre, ...page };
+    return { frame: frameFor(name, role), kicker: "Kicker", title: "A short title", source: "", alt: `Alt ${String.fromCharCode(97 + i)}`, centre, ...page };
   });
   writeFileSync(join(dir, "piece.json"), JSON.stringify({ schema: 1, form: "image", language: "en", composition: "test", pages: full, ...piece }));
   return { project, kitPath: kit, dir };
@@ -96,8 +96,8 @@ export const findingsFor = (browser, name, html, page = {}) =>
   withPiece(browser, name, { pages: [{ html, ...page }] }, async (session, { kit, piece }) => [...session.findings, ...(session.broken ? [] : await runChecks(session, kit, piece))]);
 
 // Findings of a plain piece whose frame has extra CSS.
-export async function brokenFrame(browser, name, frame, css) {
-  const { project, kitPath, dir } = makePiece(name);
+export async function brokenFrame(browser, name, frame, css, page = {}) {
+  const { project, kitPath, dir } = makePiece(name, { pages: [page] });
   appendFileSync(join(kitPath, `frames/${frame}.css`), css);
   const { kit } = await loadKit(kitPath, project);
   const { piece } = await loadPiece(dir, kit);

@@ -81,7 +81,7 @@ export function renderSuite(name) {
         assert.match(info, /Tagged:\s+yes/);
         assert.match(info, /Title:\s+Report & more/);
         const structure = execFileSync("pdfinfo", ["-struct-text", pdf], { encoding: "utf8" });
-        for (let i = 1; i <= 8; i++) assert.match(structure, new RegExp(`Figure \\["Alt ${i}"\\]`));
+        for (const letter of "abcdefgh") assert.match(structure, new RegExp(`Figure \\["Alt ${letter}"\\]`));
         assert.match(structure, /"Plain text"/);
         assert.match(execFileSync("pdftotext", ["-f", "3", "-l", "3", pdf, "-"], { encoding: "utf8" }), /3\/8/);
       }));

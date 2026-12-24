@@ -31,7 +31,7 @@ Posts can be in any language. Numbers in a visual have to come from your materia
 - **Claude Code** (CLI or IDE extension)
 - **Node.js 22 or later**
 - **A one-time download:** a small npm package and a headless browser of about 300 MB in your home directory. If Chrome or Edge is installed, the plugin can use that instead of the browser. It asks before it downloads anything.
-- **Operating system:** tested on Linux, including a server without a screen and without administrator rights. macOS and Windows should work, but nobody has tested them yet.
+- **Operating system:** tested on Linux. Rendering also ran on a server without a screen and without administrator rights. macOS and Windows should work, but nobody has tested them yet.
 
 ---
 

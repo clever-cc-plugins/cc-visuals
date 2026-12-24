@@ -1,7 +1,7 @@
 import { CLEAR } from "./check-layout.mjs";
 import { HEIGHT, WIDTH } from "./compose.mjs";
 
-const FORBIDDEN = /<\/?(script|iframe|frame|object|embed|link|meta|base|template|foreignobject)\b|<[^>]*\s(on[a-z]+)\s*=|(@import|@font-face)\b/gi;
+const FORBIDDEN = /<\/?(script|iframe|frame|object|embed|link|meta|base|template|foreignobject)\b|<[^>]*\s(on[a-z]+)\s*=|(@import|@font-face|:host)\b/gi;
 
 // Looks at the source of a centre before it is put into a page.
 export function lintCentre(html, page = 1) {

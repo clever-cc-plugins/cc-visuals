@@ -31,6 +31,27 @@ test("number formats of other languages and scripts", () => {
   assert.deepEqual(extractNumbers("pages 1,2,3", "en"), ["1", "2", "3"]);
 });
 
+test("ranges, scores and phone numbers are single numbers", () => {
+  for (const [text, language, expected] of [
+    ["1.5-2.5", "en", ["1.5", "2.5"]],
+    ["10.000-20.000", "de", ["10000", "20000"]],
+    ["1,5/2,5", "de", ["1.5", "2.5"]],
+    ["4.5/5", "en", ["4.5", "5"]],
+    ["0800-123-4567", "en", ["800", "123", "4567"]],
+    ["2020-2025", "en", ["2020", "2025"]],
+    ["1.234.567,89", "de", ["1234567.89"]],
+    ["1,234,567.89", "en", ["1234567.89"]],
+    ["2026-12-24/2026-12-26", "en", ["2026-12-24", "2026-12-26"]],
+  ])
+    assert.deepEqual(extractNumbers(text, language), expected, `${language}: ${text}`);
+});
+
+test("a range needs both of its numbers in the fact list, however it is written", () => {
+  const range = (postMd) => checkFacts({ planMd: plan("| 10.000-20.000 Euro | https://example.org/report |"), postMd, visibleText: [], language: "de" }).map((f) => f.text);
+  assert.deepEqual(range("10.000 bis 20.000 Euro"), []);
+  assert.deepEqual(range("70.000-90.000 Euro"), ["70000", "90000"]);
+});
+
 test("dates, versions, names and list markers", () => {
   assert.deepEqual(extractNumbers("1. Erstens\n2. Zweitens", "de"), []);
   assert.deepEqual(extractNumbers("1) First\n  2) Second", "en"), []);

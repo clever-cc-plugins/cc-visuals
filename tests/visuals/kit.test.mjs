@@ -3,7 +3,7 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { test } from "node:test";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
-import { brokenKit, copyProject, kitDir, kitNames, projectDir, runCli, tempDir } from "./helpers.mjs";
+import { brokenKit, copyProject, kitDir, kitNames, makePiece, projectDir, runCli, tempDir } from "./helpers.mjs";
 
 for (const name of kitNames)
   test(`${name} is valid`, async () => {
@@ -66,6 +66,15 @@ test("a link that leads out of the project is refused", async () => {
   assert.deepEqual(errors, []);
   const linked = await brokenKitWithLogo(project, kit);
   assert.deepEqual(linked.errors.map((e) => e.field), ["logos.light.file"]);
+});
+
+test("a project can be reached through a link", async () => {
+  const { project, kitPath, dir } = makePiece("harbor");
+  const link = join(tempDir(), "link");
+  symlinkSync(project, link);
+  const through = (path) => path.replace(project, link);
+  const { code, json } = await runCli(["render", through(dir), "--kit", through(kitPath), "--project", link, "--final"]);
+  assert.deepEqual([code, json.errors, json.findings], [0, undefined, []]);
 });
 
 async function brokenKitWithLogo(project, kit) {

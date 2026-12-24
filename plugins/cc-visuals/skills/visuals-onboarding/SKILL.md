@@ -63,7 +63,7 @@ Show in a compact form: what you found and where, what you take from it, what is
 
 - **Contradictions** are the user's choice, never yours: for example a style guide with one main color and a stylesheet with another. Show both with their source, say which you would take and why, and ask.
 - **Missing and needed:** a font file, a color for each role with enough contrast, a logo (optional), the recognisable device.
-- **Fonts:** ask once what licence each font has if no licence file says so. Never download a commercial font. If the font file is missing, ask for it, or offer an openly licensed font that is already installed on this machine.
+- **Fonts:** ask once what licence each font has if no licence file says so. Never download a commercial font. If the font file is missing, ask for it, or offer an openly licensed font that is already installed on this machine. The kit only reads files inside the project, so copy the chosen font with its licence file into the project after the user agrees.
 
 **Projects without a design:** ask for a logo (optional), one main color and a font file or an installed font, one question at a time. Derive the other roles from the main color with enough contrast, and choose one simple device. Say plainly, here and at delivery: this is a starting point and not a brand design.
 
@@ -72,7 +72,7 @@ Show in a compact form: what you found and where, what you take from it, what is
 Choose the folder: next to existing design files if there is such a place, otherwise `design-kit/`. Name it to the user.
 
 1. **`kit.tokens.json`**: an existing DTCG file is referred to, a Claude design system is converted with `import-tokens`, everything else is written by you with the project's own names. Values are taken over exactly.
-2. **`kit.json`**: refer to fonts, logos and icons where they already are. Don't copy them. Every world needs a bold and a quiet set of roles.
+2. **`kit.json`**: refer to fonts, logos and icons where they already are in the project. Don't copy those. Every world needs a bold and a quiet set of roles.
 3. **`kit.md`** from `kit-template.md`: rules in the wording of the project's documents, with their source. What you derived yourself goes under "Open points".
 
 Check the pairs before drawing: `text`, `muted` and `accent` on `surface`, and `on-accent` on `accent`, need 4.5:1, `line` on `surface` needs 3:1. If a brand color is too weak for text, use it for areas and choose a darker or lighter one of the brand for text. Don't bend the brand color itself.

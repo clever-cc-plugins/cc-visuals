@@ -1,7 +1,8 @@
 // Numbers inside names such as H2O are no claims. Other scripts may attach a number to a word: 約40隻.
 const NAME = "[\\p{sc=Latn}\\p{sc=Grek}\\p{sc=Cyrl}\\d]";
 const DATE_OR_VERSION = /^\d{1,4}([./-])\d{1,2}\1\d{1,4}$/;
-const TOKEN = new RegExp(`(?<!${NAME}|\\d[.,])\\d+(?:[./-]\\d+){2}(?!\\d)|(?<!${NAME})\\d+(?:[.,]\\d+)*`, "gu");
+// A date or version has one kind of mark. 1.5-2.5 is a range of two numbers.
+const TOKEN = new RegExp(`(?<!${NAME}|\\d[.,])\\d{1,4}([./-])\\d{1,2}\\1\\d{1,4}(?!\\d|\\1\\d|[.,]\\d)|(?<!${NAME})\\d+(?:[.,]\\d+)*`, "gu");
 
 // How a language writes numbers: its decimal mark, and whether spaces separate thousands.
 function marksOf(language) {
@@ -63,7 +64,8 @@ function readFacts(planMd) {
     .map(([fact = "", source = ""]) => ({ fact, source }));
 }
 
-// `visibleText` lists what the pages show: { page, slot, text }. Findings in the post text have page 0.
+// `visibleText` lists what the pages show: { page, slot, text, structural }, where `structural` holds the step numbers
+// that may appear without a fact. Findings in the post text and the document title have page 0.
 export function checkFacts({ planMd, postMd, visibleText, language, series }) {
   const findings = [];
   const { decimal } = marksOf(language);
@@ -81,10 +83,11 @@ export function checkFacts({ planMd, postMd, visibleText, language, series }) {
   // "2 of 3" in any language and order: both numbers close together, with no sentence mark between them.
   const between = "[^\\d\\n.:;!?。：；！？]{1,10}";
   const numbering = series && new RegExp(`(?<!\\d)(?:${series.part}${between}${series.of}|${series.of}${between}${series.part})(?!\\d)`, "gu");
-  for (const { page, slot, text } of [...visibleText, { page: 0, slot: "post", text: postMd }]) {
+  for (const { page, slot, text, structural = "" } of [...visibleText, { page: 0, slot: "post", text: postMd }]) {
     const claims = extractNumbers(numbering ? plainDigits(text).replace(numbering, "") : text, language);
+    const steps = extractNumbers(structural, language);
     for (const number of new Set(claims)) {
-      if (known.has(dateKey(number))) continue;
+      if (known.has(dateKey(number)) || steps.includes(number)) continue;
       const add = (code, severity, detail) => findings.push({ code, severity, page, slot, text: number, detail });
       if (possible.has(number)) add("number-ambiguous", "warn", "The fact list has this number with marks that mean another number in the language of the post. Check it, and write the fact as the post does.");
       else add("number-unsourced", "block", "This number is not in the fact list of plan.md. Add it with its source, or remove it.");
@@ -93,11 +96,14 @@ export function checkFacts({ planMd, postMd, visibleText, language, series }) {
   return findings;
 }
 
-// Texts of all pages, without step numbers (data-structural) and the page number.
-export const readVisibleText = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll(".frame")].flatMap((frame, i) =>
-      [...frame.querySelectorAll("[data-slot]:not([data-slot='page'])")].map((slot) => {
+// Texts of all pages, without step numbers (data-structural) and the page number, then what only assistive
+// technology and the PDF reader show: alt texts, which may repeat the step numbers, and the document title.
+export async function readVisibleText(page, piece) {
+  const shown = await page.evaluate(() =>
+    [...document.querySelectorAll(".frame")].flatMap((frame, i) => {
+      const centre = frame.querySelector(".centre").shadowRoot;
+      const structural = [...centre.querySelectorAll("[data-structural]")].map((el) => el.textContent).join(" ");
+      const slots = [...frame.querySelectorAll("[data-slot]:not([data-slot='page'])")].map((slot) => {
         const root = slot.querySelector(".centre")?.shadowRoot ?? slot;
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         const texts = [];
@@ -106,6 +112,10 @@ export const readVisibleText = (page) =>
           if (!parent?.closest("[data-structural], style")) texts.push(walker.currentNode.data);
         }
         return { page: i + 1, slot: slot.dataset.slot, text: texts.join(" ") };
-      }),
-    ),
+      });
+      return [...slots, { page: i + 1, slot: "alt", text: "", structural }];
+    }),
   );
+  const texts = shown.map((entry) => (entry.slot === "alt" ? { ...entry, text: piece.pages[entry.page - 1].alt } : entry));
+  return [{ page: 0, slot: "documentTitle", text: piece.documentTitle ?? "" }, ...texts];
+}

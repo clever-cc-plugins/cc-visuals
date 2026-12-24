@@ -109,7 +109,10 @@ function measure(clear) {
   const containersOf = (el) => {
     const boxes = [];
     for (let p = el; p && !p.classList.contains("frame"); p = parentOf(p))
-      if (p.dataset.slot || getComputedStyle(p).overflow !== "visible") boxes.push(box(p.getBoundingClientRect()));
+      {
+      const clips = getComputedStyle(p).overflow !== "visible";
+      if (p.dataset.slot || clips) boxes.push({ ...box(p.getBoundingClientRect()), clips });
+    }
     return boxes;
   };
 
@@ -207,7 +210,9 @@ export async function checkLayout(session, kit, piece) {
       if (block.size < minimum - 0.01) add("text-small", "block", `${block.size.toFixed(1)} px, at least ${minimum} px are needed to read it on a phone.`, block);
 
       const outside = (line, box) => Math.max(box.left - line.left, box.top - line.top, line.right - box.right, line.bottom - box.bottom);
-      const cut = Math.max(...block.lines.flatMap((line) => block.containers.map((box) => outside(line, box))));
+      // Where nothing is cut off, accents (also stacked ones as in Vietnamese) and descenders may stand out of a box with tight lines.
+      const roomy = (box, line) => (box.clips ? box : { ...box, top: box.top - line.height * 0.3, bottom: box.bottom + line.height * 0.3 });
+      const cut = Math.max(...block.lines.flatMap((line) => block.containers.map((box) => outside(line, roomy(box, line)))));
       if (cut > 1) add("text-cut", "block", `The text leaves its box by ${Math.round(cut)} px.`, block);
 
       const { margin } = kit;

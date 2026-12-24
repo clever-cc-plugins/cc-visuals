@@ -110,7 +110,7 @@ const commands = {
           ...piece,
           planMd: readOptional(join(piece.dir, "plan.md")),
           postMd: readOptional(join(piece.dir, "post.md")),
-          visibleText: await readVisibleText(session.page),
+          visibleText: await readVisibleText(session.page, piece),
         });
         const findings = [...session.findings, ...(await runChecks(session, kit, piece)), ...facts, ...checkRepetition(piece), ...checkSamplesStale(kit, info)];
         const blocked = () => findings.some((f) => f.severity === "block");

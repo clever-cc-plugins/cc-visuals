@@ -31,11 +31,21 @@ for (const html of [
   '<p onclick="x()">x</p>',
   "<style>@import 'x';</style>",
   "<style>@font-face { font-family: X }</style>",
+  "<style>:host { overflow: visible !important }</style>",
 ])
   test(`refused in a centre: ${html}`, () => assert.deepEqual(lintCentre(html).map((f) => [f.code, f.severity]), [["centre-markup", "block"]]));
 
 test("ordinary markup is accepted in a centre", () => {
   assert.deepEqual(lintCentre('<style>.a { color: var(--role-text) }</style><p class="a">Only one = sign, on = off</p><svg><path d="M0 0"/></svg>'), []);
+});
+
+test("numbers in alt texts and in the document title need a fact, step numbers do not", async () => {
+  const step = '<p data-structural style="font-size:40px;margin:60px;color:var(--role-text)">3</p>';
+  const pages = [{ html: step, alt: "Step 3 of the 4321 boats" }, ...Array.from({ length: 5 }, () => ({ role: "quiet" }))];
+  const { dir, kitPath, project } = makePiece("harbor", { form: "document", documentTitle: "Why 97 boats sink", pages });
+  const { code, json } = await runCli(["render", dir, "--kit", kitPath, "--project", project]);
+  assert.equal(code, 1);
+  assert.deepEqual(json.findings.filter((f) => f.code === "number-unsourced").map((f) => [f.page, f.slot, f.text]), [[0, "documentTitle", "97"], [1, "alt", "4321"]]);
 });
 
 test("the render command stops before rendering when the markup is refused", async () => {

@@ -84,6 +84,27 @@ test("text outside the page margin is reported", async () => {
   assert.deepEqual(found.map((f) => f.code), ["text-margin"]);
 });
 
+for (const name of kitNames)
+  for (const role of ["bold", "quiet"])
+    test(`accents on the first line of a title are not cut: ${name}, ${role}`, async () => {
+      const titles = ["Über uns", "Ångström", "Élan vital", "Ňu Ấp Ổn"];
+      const found = await findingsPerPage(browser, name, titles.map((title) => ({ title, role })));
+      assert.deepEqual(found.map((f) => f.filter((x) => ["text-cut", "title-too-long"].includes(x.code))), titles.map(() => []));
+    });
+
+test("a title that is cut by its own frame is reported", async () => {
+  const found = await brokenFrame(browser, "harbor", "poster", '[data-slot="title"] { overflow: hidden; line-height: .6; }', { title: "Über uns" });
+  assert.ok(found.some((f) => f.code === "text-cut"));
+});
+
+test("a title may stand at the bottom of its box", async () => {
+  const bottom = '[data-slot="title"] { display: flex; align-items: flex-end; }';
+  const codes = async (title) => (await brokenFrame(browser, "harbor", "poster", bottom, { title })).map((f) => f.code);
+  assert.deepEqual(await codes("Short"), []);
+  assert.deepEqual(await codes("Every boat that leaves the harbor needs one more check"), []);
+  assert.ok((await codes("Every boat that leaves the harbor needs one more check ".repeat(4).trim())).includes("title-too-long"));
+});
+
 test("a title just above the edge of a surface is reported", async () => {
   // The title's letters end about 3 px above this band.
   const found = await brokenFrame(browser, "harbor", "poster", ".stripe { left: 0; top: 222px; width: 1080px; height: 200px; }");

@@ -63,9 +63,8 @@ export async function loadKit(kitDir, projectDir) {
     if (!isText(path)) return fail(field, "a file path is required");
     const target = resolve(dir, path);
     if (!extensions.includes(extname(target).toLowerCase())) return fail(field, `"${path}" must be one of ${extensions.join(", ")}`);
-    if (!isInside(root, target)) return fail(field, `"${path}" is outside the project`);
     if (!existsSync(target) || !statSync(target).isFile()) return fail(field, `"${path}" does not exist`);
-    if (!isInside(root, realpathSync(target))) return fail(field, `"${path}" leads outside the project`);
+    if (!isInside(root, realpathSync(target))) return fail(field, `"${path}" is outside the project`);
     return target;
   };
   const positive = (field, value) => (typeof value === "number" && value > 0 ? value : fail(field, "a number above 0 is required"));

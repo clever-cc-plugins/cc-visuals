@@ -10,11 +10,23 @@ const TYPES = {
 
 // Tries the frame's title sizes from large to small. Returns the pages where none fits.
 function fitTitles(steps) {
+  // Measured line by line, because a title may stand at the bottom of its box and grow upwards.
+  const fitsIn = (title) => {
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const box = title.getBoundingClientRect();
+    return [...range.getClientRects()].every((line) => {
+      // The font reserves more height than a tight line height gives it. That part may stand out.
+      const spare = Math.max(0, line.height - (parseFloat(getComputedStyle(title).lineHeight) || line.height)) / 2;
+      const rounding = 2;
+      return line.left >= box.left - rounding && line.right <= box.right + rounding && line.top + spare >= box.top - rounding && line.bottom - spare <= box.bottom + rounding;
+    });
+  };
   return steps.flatMap((sizes, i) => {
     const title = document.querySelector(`[data-page="${i + 1}"] [data-slot="title"]`);
     const fits = sizes.some((size) => {
       title.style.fontSize = `${size}px`;
-      return title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight;
+      return fitsIn(title);
     });
     return fits ? [] : [{ page: i + 1, text: title.textContent }];
   });
