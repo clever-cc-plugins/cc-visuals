@@ -12,7 +12,7 @@ node --test "tests/visuals/*.test.mjs"
 bash tests/stamp-shared-files/test.sh
 ```
 
-The renderer tests need a browser that Playwright can start (`node plugins/cc-visuals/skills/_shared/scripts/visuals.mjs setup` says which one it finds). They run against two fictional kits in `tests/visuals/fixtures/kits/` that differ on purpose in color, type, logo position, frame geometry and corners. Neither resembles a real project. Every blocking check has a page that has to fail and one that has to pass.
+The renderer tests need a browser that Playwright can start (`node plugins/cc-visuals/skills/_shared/scripts/visuals.mjs setup` says which one it finds), `pdfinfo` and `pdftotext` from poppler, and an installed Japanese font such as Noto Sans CJK. They run against two fictional kits in `tests/visuals/fixtures/kits/` that differ on purpose in color, type, logo position, frame geometry and corners. Neither resembles a real project. Every blocking check has a page that has to fail and one that has to pass.
 
 ## Scenarios
 
