@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { runChecks } from "./lib/checks.mjs";
 import { exportFinal, exportPreviews } from "./lib/export.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -81,7 +82,7 @@ const commands = {
       try {
         const session = await openPiece(browser, kit, piece);
         const previews = await exportPreviews(session, piece.dir);
-        const findings = [...session.findings];
+        const findings = [...session.findings, ...(await runChecks(session, kit, piece))];
         const { files } = values.final ? await exportFinal(session, piece, piece.dir) : { files: [] };
         const blocked = findings.some((f) => f.severity === "block");
         return { code: blocked ? 1 : 0, output: { findings, previews, files, browser: info } };

@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
 import { openPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/session.mjs";
@@ -89,3 +90,21 @@ export async function withPiece(browser, name, spec, use) {
 }
 
 export const pngSize = (buffer) => [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+
+// The findings of a one-page piece with the given centre. `page` overrides title, role and so on.
+export const findingsFor = (browser, name, html, page = {}) =>
+  withPiece(browser, name, { pages: [{ html, ...page }] }, async (session, { kit, piece }) => [...session.findings, ...(await runChecks(session, kit, piece))]);
+
+// Findings of a plain piece whose frame has extra CSS.
+export async function brokenFrame(browser, name, frame, css) {
+  const { project, kitPath, dir } = makePiece(name);
+  appendFileSync(join(kitPath, `frames/${frame}.css`), css);
+  const { kit } = await loadKit(kitPath, project);
+  const { piece } = await loadPiece(dir, kit);
+  const session = await openPiece(browser, kit, piece);
+  try {
+    return [...session.findings, ...(await runChecks(session, kit, piece))];
+  } finally {
+    await session.close();
+  }
+}
