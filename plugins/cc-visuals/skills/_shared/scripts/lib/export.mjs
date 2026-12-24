@@ -16,7 +16,7 @@ export function writeInside(dir, path, data) {
 const clip = (number, scale) => ({ x: 0, y: (number - 1) * HEIGHT, width: WIDTH, height: HEIGHT, scale });
 
 // `factor` is relative to the canvas: 1 gives 1080 px width, 2 the double resolution.
-async function shoot({ cdp }, number, factor) {
+export async function shoot({ cdp }, number, factor) {
   const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: clip(number, factor), captureBeyondViewport: true });
   return Buffer.from(data, "base64");
 }
@@ -63,13 +63,14 @@ export async function exportFinal(session, piece, dir) {
   return { files: [name], findings };
 }
 
+export const pluginVersion = () => JSON.parse(readFileSync(new URL("../../../../.claude-plugin/plugin.json", import.meta.url), "utf8")).version;
+
 export function writeManifest(dir, { kit, piece, browser, files }) {
-  const { version } = JSON.parse(readFileSync(new URL("../../../../.claude-plugin/plugin.json", import.meta.url), "utf8"));
   const manifest = {
     schema: 1,
     createdAt: new Date().toISOString(),
     kitVersion: kit.version,
-    pluginVersion: version,
+    pluginVersion: pluginVersion(),
     browser: { kind: browser.kind, version: browser.version },
     form: piece.form,
     composition: piece.composition,

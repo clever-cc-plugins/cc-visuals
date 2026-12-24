@@ -10,6 +10,7 @@ import { checkRepetition, exportFinal, exportPreviews, writeManifest } from "./l
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
+import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
@@ -22,6 +23,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
+  samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
 `;
 
 const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
@@ -107,7 +109,7 @@ const commands = {
           postMd: readOptional(join(piece.dir, "post.md")),
           visibleText: await readVisibleText(session.page),
         });
-        const findings = [...session.findings, ...(await runChecks(session, kit, piece)), ...facts, ...checkRepetition(piece)];
+        const findings = [...session.findings, ...(await runChecks(session, kit, piece)), ...facts, ...checkRepetition(piece), ...checkSamplesStale(kit, info)];
         const blocked = () => findings.some((f) => f.severity === "block");
         const files = [];
         if (values.final && !blocked()) {
@@ -119,6 +121,23 @@ const commands = {
           }
         }
         return { code: blocked() ? 1 : 0, output: { findings, previews, files, browser: info } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  samples: {
+    options: { ...kitOptions, approve: { type: "boolean" }, compare: { type: "boolean" } },
+    async run({ values }) {
+      if (!values.kit) throw new UsageError("samples needs --kit <dir>");
+      if (Boolean(values.approve) === Boolean(values.compare)) throw new UsageError("samples needs either --approve or --compare");
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit);
+        if (!output) throw new UsageError("The samples were never approved. Look at them and run samples --approve first.");
+        return { code: output.findings.length ? 1 : 0, output };
       } finally {
         await browser.close();
       }

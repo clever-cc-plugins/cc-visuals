@@ -1,0 +1,116 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { lintCentre } from "./check-paint.mjs";
+import { runChecks } from "./checks.mjs";
+import { pluginVersion, shoot, writeInside } from "./export.mjs";
+import { loadPiece } from "./piece.mjs";
+import { openPiece } from "./session.mjs";
+
+const TOLERANCE = 2;
+const SIDES = ["x", "y", "width", "height"];
+
+const folder = (kit) => join(kit.dir, "samples");
+
+function readApproved(kit) {
+  const file = join(folder(kit), "approved.json");
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+}
+
+const sampleNames = (kit) =>
+  existsSync(folder(kit)) ? readdirSync(folder(kit)).filter((name) => existsSync(join(folder(kit), name, "piece.json"))).sort() : [];
+
+// Runs in the page. Position and size of every element, named by its place in the tree and its text.
+function measureLayout() {
+  const entries = [];
+  const visit = (parent, path) => {
+    [...parent.children].forEach((el, i) => {
+      const own = `${path}/${el.tagName.toLowerCase()}[${i}]`;
+      if (el.tagName !== "STYLE" && el.checkVisibility()) {
+        const r = el.getBoundingClientRect();
+        const text = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join("").trim();
+        const round = (n) => Math.round(n * 10) / 10;
+        entries.push({ key: `${own} ${text.slice(0, 30)}`.trim(), x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) });
+      }
+      visit(el, own);
+      if (el.shadowRoot) visit(el.shadowRoot, own);
+    });
+  };
+  visit(document.body, "");
+  return entries;
+}
+
+// Opens a sample and hands the session to `use`. Resolves to blocking findings, if there are any.
+async function withSample(browser, kit, sample, use) {
+  const { piece, errors } = await loadPiece(join(folder(kit), sample), kit);
+  if (!piece) return errors.map((e) => ({ code: "sample-invalid", severity: "block", page: 0, text: e.field, detail: e.message }));
+  const refused = piece.pages.flatMap((page, i) => lintCentre(page.centreHtml, i + 1));
+  if (refused.length) return refused;
+  const session = await openPiece(browser, kit, piece);
+  try {
+    return session.broken ? session.findings : await use(session, piece);
+  } finally {
+    await session.close();
+  }
+}
+
+export async function approveSamples(browser, info, kit) {
+  const samples = sampleNames(kit);
+  const [layouts, images, findings] = [{}, [], []];
+  for (const sample of samples) {
+    const blocking = await withSample(browser, kit, sample, async (session, piece) => {
+      layouts[sample] = await session.page.evaluate(measureLayout);
+      for (let i = 1; i <= session.pageCount; i++) images.push([`${sample}/approved-${String(i).padStart(2, "0")}.png`, await shoot(session, i, 1)]);
+      return [...session.findings, ...(await runChecks(session, kit, piece))].filter((f) => f.severity === "block");
+    });
+    findings.push(...blocking.map((f) => ({ ...f, sample })));
+  }
+  if (samples.length && !findings.length) {
+    for (const [file, data] of images) writeInside(folder(kit), file, data);
+    const approved = { pluginVersion: pluginVersion(), browser: { kind: info.kind, version: info.version }, layouts };
+    writeInside(folder(kit), "approved.json", `${JSON.stringify(approved, null, 2)}\n`);
+  }
+  return { samples, findings };
+}
+
+function compareLayout(before, after) {
+  const now = new Map(after.map((e) => [e.key, e]));
+  const known = new Set(before.map((e) => e.key));
+  const position = (e) => SIDES.map((s) => `${s} ${e[s]}`).join(", ");
+  const finding = (code, text, detail) => ({ code, severity: "block", page: 0, text, detail });
+  return [
+    ...before.flatMap((old) => {
+      const current = now.get(old.key);
+      if (!current) return [finding("sample-changed", old.key, "This element is gone.")];
+      if (SIDES.every((s) => Math.abs(old[s] - current[s]) <= TOLERANCE)) return [];
+      return [finding("sample-shifted", old.key, `Approved: ${position(old)}. Now: ${position(current)}.`)];
+    }),
+    ...after.filter((e) => !known.has(e.key)).map((e) => finding("sample-changed", e.key, "This element is new.")),
+  ];
+}
+
+// Resolves to null if there are samples that nobody has approved yet.
+export async function compareSamples(browser, kit) {
+  const samples = sampleNames(kit);
+  if (!samples.length) return { samples, findings: [] };
+  const approved = readApproved(kit);
+  if (!approved) return null;
+  const findings = [];
+  for (const sample of samples) {
+    const before = approved.layouts[sample];
+    if (!before) continue; // Added after the last approval.
+    const shifts = await withSample(browser, kit, sample, async (session) => compareLayout(before, await session.page.evaluate(measureLayout)));
+    findings.push(...shifts.map((f) => ({ ...f, sample })));
+  }
+  return { samples, findings };
+}
+
+export function checkSamplesStale(kit, info) {
+  const approved = readApproved(kit);
+  if (!approved) return [];
+  const [then, now] = [
+    `plugin ${approved.pluginVersion}, ${approved.browser.kind} ${approved.browser.version}`,
+    `plugin ${pluginVersion()}, ${info.kind} ${info.version}`,
+  ];
+  if (then === now) return [];
+  return [{ code: "samples-stale", severity: "warn", page: 0, detail: `The kit's samples were approved with ${then}, this is ${now}. Run samples --compare to see whether anything shifted.` }];
+}
