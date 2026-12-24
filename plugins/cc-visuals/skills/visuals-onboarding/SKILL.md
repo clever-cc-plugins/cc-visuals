@@ -118,7 +118,7 @@ Ask for the preferences from `kit-format.md` that are still open, one at a time,
 
 ## Step 7: Finish
 
-1. Remove the frames that were not chosen from `kit.json` and `frames/`, and delete `<kit>/drafts/`. Delete only what this run created.
+1. Remove the frames that were not chosen from `kit.json` and `frames/`, and delete `<kit>/drafts/`. Delete only what this run created. Use `rm -r <folder>` as a command of its own.
 2. Create `samples/<frame id>/` for each frame that stays, with `piece.json` and `centre.html`: a title over two lines, a source line and a drawing with text, an icon and a line. Run `samples --approve` and look at the images it stores.
 3. Run `validate` once more.
 4. **Register** `kit.md` in the project's `CLAUDE.md` under `## Context files`. Keep the columns of an existing table; a new one has Label, File and Summary. The Summary has to contain the words "design kit", for example: "Design kit: colors, type, frames and rules for all visuals, preferences for posts". Show the line before you write it.
