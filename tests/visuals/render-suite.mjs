@@ -9,6 +9,26 @@ import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
 import { makePiece, pngSize, runCli, withPiece } from "./helpers.mjs";
 
+// The browser draws curved edges a shade differently now and then, so pictures are compared by color, not by byte.
+async function strongestDifference(browser, ...pictures) {
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(async (list) => {
+      const [a, b] = await Promise.all(
+        list.map(async (data) => {
+          const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+          const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+          context.drawImage(bitmap, 0, 0);
+          return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        }),
+      );
+      return a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0);
+    }, pictures);
+  } finally {
+    await page.close();
+  }
+}
+
 // Every rendering test runs against both kits, each in its own test file, so that they run side by side.
 export function renderSuite(name) {
   let browser;
@@ -69,8 +89,9 @@ export function renderSuite(name) {
     test("the centre cannot reach the frame", async () => {
       const hostile =
         '<style>body,h1,.frame{display:none!important}</style><div style="position:fixed;left:-500px;top:-500px;width:5000px;height:5000px;z-index:9999;background:var(--role-accent)"></div>';
-      const shot = (html) => open({ pages: [{ html }] }, ({ page }) => page.screenshot({ mask: [page.locator('[data-slot="centre"]')], maskColor: "black" }));
-      assert.ok((await shot("")).equals(await shot(hostile)));
+      const shot = (html) => open({ pages: [{ html }] }, async ({ page }) => (await page.screenshot({ mask: [page.locator('[data-slot="centre"]')], maskColor: "black" })).toString("base64"));
+      const difference = await strongestDifference(browser, await shot(""), await shot(hostile));
+      assert.ok(difference < 40, `a color channel differs by ${difference}`); // Up to 24 was measured between two pictures of the same page.
     });
 
     test("nothing is loaded from the network or from other folders", () =>
