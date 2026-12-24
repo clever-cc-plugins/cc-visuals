@@ -93,7 +93,7 @@ export const pngSize = (buffer) => [buffer.readUInt32BE(16), buffer.readUInt32BE
 
 // The findings of a one-page piece with the given centre. `page` overrides title, role and so on.
 export const findingsFor = (browser, name, html, page = {}) =>
-  withPiece(browser, name, { pages: [{ html, ...page }] }, async (session, { kit, piece }) => [...session.findings, ...(await runChecks(session, kit, piece))]);
+  withPiece(browser, name, { pages: [{ html, ...page }] }, async (session, { kit, piece }) => [...session.findings, ...(session.broken ? [] : await runChecks(session, kit, piece))]);
 
 // Findings of a plain piece whose frame has extra CSS.
 export async function brokenFrame(browser, name, frame, css) {
@@ -104,6 +104,22 @@ export async function brokenFrame(browser, name, frame, css) {
   const session = await openPiece(browser, kit, piece);
   try {
     return [...session.findings, ...(await runChecks(session, kit, piece))];
+  } finally {
+    await session.close();
+  }
+}
+
+// Checks many centres in one document, one page each, which is far quicker than one browser page per
+// centre. Resolves to a list of findings per page. Longer than a real document may be, so it skips loadPiece.
+export async function findingsPerPage(browser, name, pages) {
+  const { project, kitPath, dir } = makePiece(name, { pages });
+  const { kit } = await loadKit(kitPath, project);
+  const json = JSON.parse(readFileSync(join(dir, "piece.json"), "utf8"));
+  const piece = { ...json, dir, world: kit.defaultWorld, pages: json.pages.map((page, i) => ({ ...page, centreHtml: pages[i].html ?? plainCentre })) };
+  const session = await openPiece(browser, kit, piece);
+  try {
+    const findings = [...session.findings, ...(await runChecks(session, kit, piece))];
+    return pages.map((_, i) => findings.filter((f) => f.page === i + 1));
   } finally {
     await session.close();
   }

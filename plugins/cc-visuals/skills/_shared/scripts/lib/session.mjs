@@ -41,13 +41,19 @@ export async function openPiece(browser, kit, piece) {
 
   const page = await context.newPage();
   await page.goto(`${ORIGIN}/`);
+  const complete = await page.evaluate(() => [...document.querySelectorAll(".frame")].filter((f) => f.querySelectorAll("[data-slot]").length === 5 && f.querySelector(".centre")?.shadowRoot).length);
+  if (complete < piece.pages.length) {
+    // Something in this centre swallowed the rest of the document, so nothing after it can be judged.
+    findings.push({ code: "centre-markup", severity: "block", page: complete + 1, slot: "centre", detail: "A comment, style or other element is not closed." });
+    return { page, findings, broken: true, pageCount: piece.pages.length, close: () => context.close() };
+  }
   const failed = await page.evaluate(() => document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === "error").map((f) => `${f.family} ${f.weight}`)));
   for (const text of failed) findings.push({ code: "font-failed", severity: "block", page: 1, text, detail: "The font file could not be read." });
   const steps = piece.pages.map((p) => kit.frames[p.frame].titleSteps);
   for (const { page: number, text } of await page.evaluate(fitTitles, steps))
     findings.push({ code: "title-too-long", severity: "block", page: number, slot: "title", text, detail: "The title does not fit in the smallest step. Shorten it, or split a long word." });
 
-  return { page, cdp: await context.newCDPSession(page), findings, pageCount: piece.pages.length, close: () => context.close() };
+  return { browser, page, cdp: await context.newCDPSession(page), findings, pageCount: piece.pages.length, close: () => context.close() };
 }
 
 // Size of the centre in each frame, which is what a drawing has to fit into.

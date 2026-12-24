@@ -2,6 +2,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { exportFinal, exportPreviews } from "./lib/export.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
@@ -78,9 +79,12 @@ const commands = {
       if (!kit) return { code: 1, output: { errors: kitErrors } };
       const { piece, errors } = await loadPiece(dir, kit);
       if (!piece) return { code: 1, output: { errors } };
+      const refused = piece.pages.flatMap((page, i) => lintCentre(page.centreHtml, i + 1));
+      if (refused.length) return { code: 1, output: { findings: refused, previews: [], files: [] } };
       const { browser, info } = await launch({ dataDir: values.data });
       try {
         const session = await openPiece(browser, kit, piece);
+        if (session.broken) return { code: 1, output: { findings: session.findings, previews: [], files: [] } };
         const previews = await exportPreviews(session, piece.dir);
         const findings = [...session.findings, ...(await runChecks(session, kit, piece))];
         const { files } = values.final ? await exportFinal(session, piece, piece.dir) : { files: [] };

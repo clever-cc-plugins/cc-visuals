@@ -5,13 +5,16 @@ const MIN_TYPE_SMALL_SLOTS = 28;
 const MAX_WORDS_BOLD = 50;
 const MAX_ITEMS = 4;
 
+// Computed colors that paint nothing, which means an alpha of 0. Plain black also ends in a zero, but has no alpha.
+export const CLEAR = /^transparent$|^rgba\(.*,\s*0\)$|\/\s*0\)$/;
+
 // Runs in the page. Reads the geometry of all texts and shapes; judging happens below.
-function measure() {
+function measure(clear) {
   const canvas = document.createElement("canvas").getContext("2d");
   const parentOf = (el) => el.parentElement ?? el.getRootNode().host ?? null;
   const box = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
   const visible = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  const isClear = (color) => color === "transparent" || /[,/]\s*0\)$/.test(color);
+  const isClear = (color) => clear.test(color);
 
   const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ")})`;
   // The color an element stands on. The centre lies on the frame's surface.
@@ -163,7 +166,7 @@ function nearest(line, page) {
 
 export async function checkLayout(session, kit, piece) {
   const findings = [];
-  const pages = await session.page.evaluate(measure);
+  const pages = await session.page.evaluate(measure, CLEAR);
   pages.forEach((page, i) => {
     const role = kit.frames[piece.pages[i].frame].role;
     const add = (code, severity, detail, { slot, text } = {}) => findings.push({ code, severity, page: i + 1, ...(slot && { slot }), ...(text && { text: text.slice(0, 80) }), detail });

@@ -1,0 +1,220 @@
+import { CLEAR } from "./check-layout.mjs";
+import { HEIGHT, WIDTH } from "./compose.mjs";
+
+const FORBIDDEN = /<\/?(script|iframe|frame|object|embed|link|meta|base|template|foreignobject)\b|<[^>]*\s(on[a-z]+)\s*=|(@import|@font-face)\b/gi;
+
+// Looks at the source of a centre before it is put into a page.
+export function lintCentre(html, page = 1) {
+  const names = [...new Set([...html.matchAll(FORBIDDEN)].map((m) => (m[1] ?? m[2] ?? m[3]).toLowerCase()))];
+  if (!names.length) return [];
+  return [{ code: "centre-markup", severity: "block", page, slot: "centre", text: names.join(", "), detail: "A centre may only contain HTML text, inline SVG and its own styles." }];
+}
+
+async function checkFonts({ cdp }) {
+  const findings = [];
+  await cdp.send("DOM.enable");
+  await cdp.send("CSS.enable");
+  const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+  const attribute = (node, name) => {
+    const i = (node.attributes ?? []).indexOf(name);
+    return i < 0 ? undefined : node.attributes[i + 1];
+  };
+  const visit = async (node, page, slot) => {
+    page = Number(attribute(node, "data-page")) || page;
+    slot = attribute(node, "data-slot") ?? slot;
+    const text = (node.children ?? []).filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join("").trim();
+    if (page && text && node.nodeName !== "STYLE") {
+      const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
+      const foreign = fonts.filter((f) => !f.isCustomFont);
+      if (foreign.length)
+        findings.push({
+          code: "font-foreign",
+          severity: "block",
+          page,
+          slot,
+          text: text.slice(0, 80),
+          detail: `${foreign.map((f) => `${f.glyphCount} characters are drawn with ${f.familyName}`).join(", ")}, which is not a font of the kit. Replace characters the font lacks.`,
+        });
+    }
+    for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) await visit(child, page, slot);
+  };
+  await visit(root, 0, undefined);
+  return findings;
+}
+
+// Runs in the page. Collects painted colors that are no role of the page.
+function foreignColors(clear) {
+  const COLOR = /(?:rgba?|hsla?|color|oklab|oklch|lab|lch)\([^()]*\)/g;
+  const probe = document.body.appendChild(document.createElement("span"));
+  const computed = (value) => {
+    probe.style.color = value;
+    return getComputedStyle(probe).color;
+  };
+  const found = [...document.querySelectorAll(".frame")].flatMap((frame, i) => {
+    const allowed = new Set([...frame.style].filter((p) => p.startsWith("--role-")).map((p) => computed(frame.style.getPropertyValue(p).trim())));
+    const hits = new Map();
+    for (const el of frame.querySelector(".centre").shadowRoot.querySelectorAll("*")) {
+      const isStop = el.tagName === "stop";
+      if (el.tagName === "STYLE" || (!isStop && !el.checkVisibility())) continue;
+      const style = getComputedStyle(el);
+      const values = [];
+      if (isStop) values.push(style.stopColor);
+      else if (el instanceof SVGElement) values.push(...(el instanceof SVGGeometryElement ? [style.fill, style.stroke] : []), style.filter);
+      else {
+        if ([...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) values.push(style.color, style.webkitTextFillColor);
+        for (const side of ["Top", "Right", "Bottom", "Left"]) if (parseFloat(style[`border${side}Width`])) values.push(style[`border${side}Color`]);
+        if (style.outlineStyle !== "none") values.push(style.outlineColor);
+        values.push(style.backgroundColor, style.backgroundImage, style.boxShadow, style.textShadow, style.filter);
+      }
+      for (const color of values.flatMap((v) => v.match(COLOR) ?? []))
+        if (!allowed.has(color) && !clear.test(color) && !hits.has(color)) hits.set(color, (el.textContent.trim() || el.tagName.toLowerCase()).slice(0, 80));
+    }
+    return [...hits].map(([color, text]) => ({ page: i + 1, color, text }));
+  });
+  probe.remove();
+  return found;
+}
+
+// Runs in the page. Finds what to measure and remembers the elements for hide().
+function collectTargets() {
+  const targets = [];
+  document.querySelectorAll(".frame").forEach((frame, i) => {
+    const centre = frame.querySelector(".centre").shadowRoot;
+    for (const el of [...frame.querySelectorAll("*"), ...centre.querySelectorAll("*")]) {
+      if (/^(style|template|figure)$/i.test(el.tagName) || !el.checkVisibility({ visibilityProperty: true })) continue;
+      const nodes = el instanceof SVGElement ? [] : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+      const icon = el.closest("svg[data-icon]");
+      const isShape = icon ? el === icon : el instanceof SVGGeometryElement;
+      if (!nodes.length && (!isShape || el.closest("[data-decor]") || !centre.contains(el))) continue;
+      const boxes = nodes.length
+        ? nodes.flatMap((n) => {
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            return [...range.getClientRects()];
+          })
+        : [el.getBoundingClientRect()];
+      const pad = nodes.length ? 0 : parseFloat(getComputedStyle(el).strokeWidth) || 0;
+      const style = getComputedStyle(el);
+      targets.push({
+        el,
+        kind: nodes.length ? "text" : "shape",
+        page: i + 1,
+        slot: el.closest("[data-slot]")?.dataset.slot ?? "centre",
+        text: (nodes.length ? nodes.map((n) => n.data.trim()).join(" ") : icon ? `icon ${icon.dataset.icon}` : el.tagName).slice(0, 80),
+        large: parseFloat(style.fontSize) >= (Number(style.fontWeight) >= 700 ? 56 : 72),
+        left: Math.floor(Math.min(...boxes.map((b) => b.left)) - pad),
+        top: Math.floor(Math.min(...boxes.map((b) => b.top)) - pad),
+        right: Math.ceil(Math.max(...boxes.map((b) => b.right)) + pad),
+        bottom: Math.ceil(Math.max(...boxes.map((b) => b.bottom)) + pad),
+      });
+    }
+  });
+  window.contrastTargets = targets.map((t) => t.el);
+  return targets.map(({ el, ...rest }) => rest);
+}
+
+// Runs in the page. Hides one shape, or all texts at once, and shows them again.
+function toggle({ index, hidden }) {
+  if (index !== null) window.contrastTargets[index].style.visibility = hidden ? "hidden" : "";
+  else for (const el of window.contrastTargets) if (!(el instanceof SVGElement)) el.style.webkitTextFillColor = hidden ? "transparent" : "";
+}
+
+// Runs in a separate page with scripts, once per page of the piece. Compares each target's area with and
+// without the target: `null` if nothing changed, otherwise the contrast where both differ most.
+async function compare({ before, withoutText, targets }) {
+  const decode = async (data) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d", { willReadFrequently: true });
+    context.drawImage(bitmap, 0, 0);
+    return context;
+  };
+  const luminance = (p, i) => {
+    const [r, g, b] = [0, 1, 2].map((c) => {
+      const v = p[i + c] / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [full, textless] = await Promise.all([decode(before), decode(withoutText)]);
+  const ratios = [];
+  for (const { x, y, width, height, after } of targets) {
+    const a = full.getImageData(x, y, width, height).data;
+    const b = (after ? (await decode(after)).getImageData(0, 0, width, height) : textless.getImageData(x, y, width, height)).data;
+    const changed = [];
+    for (let i = 0; i < a.length; i += 4) {
+      const difference = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+      if (difference > 6) changed.push([difference, i]);
+    }
+    changed.sort((p, q) => q[0] - p[0]);
+    const contrasts = changed.slice(0, Math.ceil(changed.length / 4)).map(([, i]) => {
+      const [p, q] = [luminance(a, i), luminance(b, i)];
+      return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05);
+    });
+    ratios.push(contrasts.length ? contrasts.sort((p, q) => p - q)[Math.floor(contrasts.length / 2)] : null);
+  }
+  return ratios;
+}
+
+async function checkContrast({ browser, page, cdp, pageCount }) {
+  const all = await page.evaluate(collectTargets);
+  const shoot = async (clip) =>
+    (await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 }, captureBeyondViewport: true, optimizeForSpeed: true })).data;
+  const canvasOf = (number) => ({ x: 0, y: (number - 1) * HEIGHT, width: WIDTH, height: HEIGHT });
+  const numbers = Array.from({ length: pageCount }, (_, i) => i + 1);
+
+  const before = [];
+  const withoutText = [];
+  for (const n of numbers) before.push(await shoot(canvasOf(n)));
+  await page.evaluate(toggle, { index: null, hidden: true });
+  for (const n of numbers) withoutText.push(await shoot(canvasOf(n)));
+  await page.evaluate(toggle, { index: null, hidden: false });
+
+  const helper = await browser.newContext({ offline: true });
+  const findings = [];
+  try {
+    const canvas = await helper.newPage();
+    for (const n of numbers) {
+      const { y: offset } = canvasOf(n);
+      const targets = [];
+      for (const [index, target] of all.entries()) {
+        if (target.page !== n) continue;
+        const x = Math.max(0, target.left);
+        const y = Math.max(0, target.top - offset);
+        const area = { x, y, width: Math.min(WIDTH, target.right) - x, height: Math.min(HEIGHT, target.bottom - offset) - y };
+        if (area.width <= 0 || area.height <= 0) continue; // Outside the page: the layout check reports it.
+        if (target.kind === "shape") {
+          await page.evaluate(toggle, { index, hidden: true });
+          area.after = await shoot({ ...area, y: y + offset });
+          await page.evaluate(toggle, { index, hidden: false });
+        }
+        targets.push({ ...target, ...area });
+      }
+      const ratios = await canvas.evaluate(compare, { before: before[n - 1], withoutText: withoutText[n - 1], targets });
+      targets.forEach(({ kind, slot, text, large }, i) => {
+        const add = (code, detail) => findings.push({ code, severity: "block", page: n, slot, text, detail });
+        const minimum = kind === "shape" || large ? 3 : 4.5;
+        if (ratios[i] === null) {
+          if (kind === "text") add("covered", "This text cannot be seen: something lies on top of it, or it has the color of its background.");
+        } else if (ratios[i] < minimum) {
+          const hint = kind === "shape" ? " Mark it with data-decor if it carries no meaning." : "";
+          add(`contrast-${kind}`, `Contrast ${ratios[i].toFixed(1)}:1, at least ${minimum}:1 is needed.${hint}`);
+        }
+      });
+    }
+  } finally {
+    await helper.close();
+  }
+  return findings;
+}
+
+export async function checkPaint(session) {
+  const colors = (await session.page.evaluate(foreignColors, CLEAR)).map(({ page, color, text }) => ({
+    code: "color-foreign",
+    severity: "block",
+    page,
+    slot: "centre",
+    text,
+    detail: `${color} is not a color of this page's roles. Use var(--role-…), and opacity for lighter tones.`,
+  }));
+  return [...(await checkFonts(session)), ...colors, ...(await checkContrast(session))];
+}

@@ -34,7 +34,7 @@ function inlineIcons(html, kit, page, findings) {
     }
     const svg = readFileSync(file, "utf8").match(/<svg\b([^>]*)>(.*)<\/svg>/s);
     const attributes = svg[1].replace(/\s(?:class|style|id|xmlns)="[^"]*"/g, "");
-    return `<svg aria-hidden="true"${attributes}${before}${after}>${svg[2]}</svg>`;
+    return `<svg aria-hidden="true" data-icon="${name}"${attributes}${before}${after}>${svg[2]}</svg>`;
   });
 }
 
