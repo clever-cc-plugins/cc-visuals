@@ -69,18 +69,18 @@ Split into two pages when two messages compete, when the type would have to shri
 
 ### Text and space
 
-| Code             | Meaning                                      | Usual repair                                                                      |
-| ---------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
-| `title-too-long` | title does not fit in its smallest size      | say it in fewer words; a long compound can be replaced by two short words         |
-| `text-cut`       | text leaves its box or the centre            | fewer words, a wider box, or move it inwards                                      |
-| `text-margin`    | text stands in the outer margin of the page  | move it inwards                                                                   |
-| `text-small`     | type below 33 px                             | enlarge it; if there is no room, leave something out                              |
-| `text-overlap`   | two texts lie on each other                  | make room; check labels with position `absolute` first                            |
-| `text-too-near`  | letters too close to a line or an edge       | move the text, shorten the line, or give the box more padding                     |
-| `near-exempt`    | a touch was declared with `data-near` (warn) | look at the spot at full size; keep it only if it looks intended                  |
-| `last-line`      | one word alone on the last line (warn)       | change the width or a word; for scripts without spaces look whether it reads well |
-| `many-words`     | more than 50 words on a bold page (warn)     | move detail to the post text or a quiet page                                      |
-| `many-elements`  | more than four things to compare (warn)      | group them, or use two pages                                                      |
+| Code             | Meaning                                                                     | Usual repair                                                                      |
+| ---------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `title-too-long` | title does not fit in its smallest size                                     | say it in fewer words; a long compound can be replaced by two short words         |
+| `text-cut`       | text leaves its box or the centre                                           | fewer words, a wider box, or move it inwards                                      |
+| `text-margin`    | text stands in the outer margin of the page                                 | move it inwards                                                                   |
+| `text-small`     | type below 33 px                                                            | enlarge it; if there is no room, leave something out                              |
+| `text-overlap`   | two texts lie on each other                                                 | make room; check labels with position `absolute` first                            |
+| `text-too-near`  | letters too close to a line or an edge                                      | move the text, shorten the line, or give the box more padding                     |
+| `near-exempt`    | a touch was declared with `data-near` (warn)                                | look at the spot at full size; keep it only if it looks intended                  |
+| `last-line`      | one word alone on the last line of a text with more than three words (warn) | change the width or a word; for scripts without spaces look whether it reads well |
+| `many-words`     | more than 50 words on a bold page (warn)                                    | move detail to the post text or a quiet page                                      |
+| `many-elements`  | more than four things to compare (warn)                                     | group them, or use two pages                                                      |
 
 ### Material
 

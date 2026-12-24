@@ -32,6 +32,7 @@ const cases = {
     '<svg width="300" height="100"><circle cx="50" cy="50" r="40" fill="var(--role-text)"/></svg>',
   ],
   "a single word on the last line": ["last-line", "warn", text("width:330px", "Boote prüfen, reparieren, Segel trocknen"), text("width:360px", "Boote prüfen, reparieren,<br>Segel trocknen")],
+  "a short label on two lines": ["last-line", "warn", text("width:500px", "gesagt, korrigiert oder<br>vermutet"), text("width:500px", "als Regel<br>ausgesprochen")],
   "a small unit after a large number": [
     "last-line",
     "warn",

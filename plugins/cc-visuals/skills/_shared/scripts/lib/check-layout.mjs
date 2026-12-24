@@ -227,7 +227,8 @@ export async function checkLayout(session, kit, piece) {
 
       const [last, before] = block.lines.toReversed();
       const sameLine = before && last.middle - before.middle < Math.max(last.height, before.height) / 2; // A small unit beside a large number.
-      if (before && !sameLine && last.words <= 1) add("last-line", "warn", "The last line is a single word.", block);
+      const label = block.lines.reduce((sum, line) => sum + line.words, 0) <= 3; // A short label may end on one word.
+      if (before && !sameLine && !label && last.words <= 1) add("last-line", "warn", "The last line is a single word.", block);
     });
 
     const words = page.texts.reduce((sum, t) => sum + t.lines.reduce((n, l) => n + l.words, 0), 0);
