@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { findLibrary, launch, parseLdd } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
+import { findLibrary, launch, parseLdd, sandboxWarnings, tryLaunch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
 import { pluginRoot, runCli, tempDir } from "./helpers.mjs";
 
 const noBrowser = { PLAYWRIGHT_BROWSERS_PATH: tempDir(), CC_VISUALS_NO_SYSTEM_BROWSER: "1" };
@@ -63,5 +63,43 @@ describe("setup and browser", { concurrency: 4 }, () => {
     const { code, stderr } = await runCli(["setup", "--nope"]);
     assert.equal(code, 2);
     assert.match(stderr, /--nope/);
+  });
+
+  // Stands in for a system whose browsers fail in a given way, which a test cannot set up for real.
+  const failing = (messages) => {
+    const attempts = [];
+    const launch = async ({ channel, chromiumSandbox }) => {
+      const kind = channel ?? "headless-shell";
+      attempts.push(`${kind}:${chromiumSandbox}`);
+      if (chromiumSandbox && messages[kind]) throw new Error(messages[kind]);
+      return { version: () => "1.0" };
+    };
+    return { chromium: { launch }, attempts };
+  };
+  const noSandbox = "Failed to launch\n[FATAL:zygote_host_impl_linux.cc] No usable sandbox! If you are running on Ubuntu 23.10+";
+
+  test("a sandboxed system browser is preferred over an unsandboxed one", async () => {
+    const { chromium } = failing({ "headless-shell": noSandbox });
+    const { info } = await tryLaunch(chromium);
+    assert.deepEqual(info, { kind: "chrome", version: "1.0", sandbox: true });
+  });
+
+  test("the sandbox is only given up when the system has none", async () => {
+    const { chromium } = failing({ "headless-shell": noSandbox, chrome: "Executable not found", msedge: "Executable not found" });
+    const { info } = await tryLaunch(chromium);
+    assert.deepEqual(info, { kind: "headless-shell", version: "1.0", sandbox: false });
+  });
+
+  test("any other launch error keeps the sandbox on", async () => {
+    const other = "error while loading shared libraries: libnss3.so";
+    const { chromium, attempts } = failing({ "headless-shell": other, chrome: other, msedge: other });
+    const { browser } = await tryLaunch(chromium);
+    assert.equal(browser, null);
+    assert.ok(attempts.every((a) => a.endsWith(":true")));
+  });
+
+  test("running without a sandbox is a visible warning", () => {
+    assert.match(sandboxWarnings({ kind: "headless-shell", version: "1.0", sandbox: false })[0], /without its sandbox/);
+    assert.deepEqual(sandboxWarnings({ kind: "chrome", version: "1.0", sandbox: true }), []);
   });
 });

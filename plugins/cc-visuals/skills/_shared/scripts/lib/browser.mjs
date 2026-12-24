@@ -31,22 +31,38 @@ export async function loadPlaywright(dataDir) {
   return path ? import(pathToFileURL(join(path, "index.mjs")).href) : null;
 }
 
-async function tryLaunch(chromium) {
+const NO_SANDBOX = /no usable sandbox|suid sandbox/i;
+
+// Every browser is tried with its sandbox first. It is only given up for a browser
+// that says the system offers none, for example in a container.
+export async function tryLaunch(chromium) {
   const candidates = [["headless-shell", undefined]];
   if (!process.env.CC_VISUALS_NO_SYSTEM_BROWSER) candidates.push(["chrome", "chrome"], ["msedge", "msedge"]);
   const failures = [];
-  for (const [kind, channel] of candidates) {
-    // The sandbox is not available on every system, for example in containers.
-    for (const chromiumSandbox of [true, false]) {
-      try {
-        const browser = await chromium.launch({ channel, chromiumSandbox });
-        return { browser, info: { kind, version: browser.version(), sandbox: chromiumSandbox }, failures };
-      } catch (error) {
-        failures.push(`${kind}: ${error.message.split("\n")[0]}`);
-      }
+  const withoutSandbox = [];
+  const attempt = async (kind, channel, chromiumSandbox) => {
+    try {
+      const browser = await chromium.launch({ channel, chromiumSandbox });
+      return { browser, info: { kind, version: browser.version(), sandbox: chromiumSandbox }, failures };
+    } catch (error) {
+      failures.push(`${kind}: ${error.message.split("\n")[0]}`);
+      if (chromiumSandbox && NO_SANDBOX.test(error.message)) withoutSandbox.push([kind, channel]);
+      return null;
     }
+  };
+  for (const [kind, channel] of candidates) {
+    const result = await attempt(kind, channel, true);
+    if (result) return result;
+  }
+  for (const [kind, channel] of withoutSandbox) {
+    const result = await attempt(kind, channel, false);
+    if (result) return result;
   }
   return { browser: null, info: null, failures };
+}
+
+export function sandboxWarnings(info) {
+  return info.sandbox ? [] : [`${info.kind} runs without its sandbox, because this system offers none. Only render files you trust.`];
 }
 
 export async function launch({ dataDir } = {}) {
@@ -94,6 +110,7 @@ export async function setupReport({ dataDir, selfTest = false } = {}) {
     library: { ok: Boolean(library), path: library },
     browser: null,
     missingLibraries: [],
+    warnings: [],
     nextSteps: [],
   };
   if (!report.node.ok) report.nextSteps.push(`Install Node.js ${MIN_NODE} or newer.`);
@@ -105,6 +122,7 @@ export async function setupReport({ dataDir, selfTest = false } = {}) {
   const { browser, info, failures } = await tryLaunch(chromium);
   if (browser) {
     report.browser = info;
+    report.warnings = sandboxWarnings(info);
     try {
       if (selfTest) report.selfTest = await runSelfTest(browser);
     } finally {
