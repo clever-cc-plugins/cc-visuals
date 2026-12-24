@@ -1,0 +1,47 @@
+# cc-visuals: skill ideas (working note)
+
+Captured during brainstorming on 2026-12-24. This is not a design. The plugin design starts once the research is in (see `research-prompts/README.md`).
+
+Markers: **(owner)** = decided by the owner in conversation; **(proposal)** = suggested by Claude, open to veto.
+
+## Intent
+
+A public plugin in the clever-cc-plugins marketplace that turns a topic, an idea or a finished text into ready-to-use visual output in the look of the project it runs in. It does for visuals what cc-concept and cc-content do for strategy and text: a uniform base, maintained in one place, instead of tools rebuilt in every project.
+
+**Name (owner):** `cc-visuals`. `cc-design` was the working title; two other projects for AI agents already use it.
+
+**First use (owner):** LinkedIn posts that stand on their own, as single posts or as series, and do not point to external content such as a blog article.
+
+## Decisions
+
+- **Central plugin, slim design kit in the project (owner).** The plugin holds planning, form choice, rendering and checks. The project holds its design kit: tokens, fonts, logo, frames, card types, preferences. Rejected: scaffolding separate skills and scripts into each project (copies drift apart), and building on Claude artifacts only (results live outside the repo).
+- **Fixed frame, free centre (owner).** Logo, margins, type sizes and colour world are fixed by the kit; the graphic in the centre is designed for the message of each piece. Rejected: a fixed set of templates (uniform after a few posts) and fully free design (uneven quality).
+- **Image and post text are created together (owner).** In a document post the document carries the detail; the post text must not simply repeat it.
+- **Decorative images are in scope too (owner),** for social posts and for og:image and share images, typically a central motif from the article plus a large headline or an attention-grabbing statement or question.
+- **Fully automatic up to the finished file (owner).** The user gives a topic, idea or text and gets files that are ready to use, without prompting for each image. For longer texts the plugin finds the places for graphics itself. How automatic this is depends on the user's preferences. Publishing is always done by the user.
+- **Written from scratch (owner).** Requirements and public documentation are the only sources; no code or rule text comes from other projects. Projects with their own tools can switch to the plugin later, format by format, so that further development happens centrally.
+- **Research before design (owner),** as with the sibling plugins: best practices per output form, independent of any particular design system.
+
+## Proposals to carry into the design
+
+- **Three image roles:** content image (carries the message), supporting graphic (clarifies a passage in a longer text), decorative image (attracts attention or sets a mood). Each role has its own planning rules.
+- **Plan first, then draw and write:** message, form, and what goes in the image, the document and the post text. The text itself is handed to `cc-content:linkedin-post` with a briefing file, which that skill already accepts; without cc-content the skill writes a plain text itself.
+- **Card types per series:** a document post repeats a few card types (cover, content card, quiet detail page, closing card); the free design happens once per series, not once per page.
+- **Onboarding** imports a design system (from code, files or a Claude design system artifact), derives one from existing material, or creates one with the user, and then designs the frames for the formats the user needs. It uses the token format of the Claude design system artifacts so that exchange works in both directions.
+- **Preferences file:** which texts get graphics, how many, whether to ask first. On request, onboarding adds a rule to the project's `CLAUDE.md` so that graphics follow a finished text without a prompt.
+- **Checks before delivery:** text overflow, minimum type size at phone width, contrast, overlaps, facts identical with the text, plus a look at the rendered image.
+- **Sample renders** protect projects from unnoticed changes in look after a plugin update.
+
+## Order (proposal)
+
+1. Foundation, onboarding, self-contained posts: single image and document post, each with post text
+2. Decorative images and share images (og:image)
+3. Supporting graphics for longer texts
+4. Animation and short explainer videos
+5. Designed PDF documents, presentations
+
+## Open questions for the design
+
+- How does onboarding arrive at a 4:5 frame when a design system only covers interfaces or A4 documents?
+- Which rendering path covers image, document and later video with the fewest dependencies?
+- How does the plugin behave with a model that is weak at visual work?

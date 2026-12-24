@@ -1,0 +1,17 @@
+# Access data for optional external services; templates belong in .env.example
+.env
+
+.claude/settings.local.json
+.claude/local.md
+
+# Headroom — machine-local session cache and learnings
+.headroom/
+
+# MCP tool-local caches
+.codegraph/
+.serena/
+.tokensave/
+
+# Python bytecode
+__pycache__/
+*.pyc
