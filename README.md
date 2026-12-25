@@ -15,14 +15,15 @@ A [Claude Code](https://claude.ai/code) plugin that turns an idea or a text into
 
 `cc-visuals` is for people who publish regularly and don't want to prompt for every single image. You give it a topic, an idea, or a finished text. It decides what the image should say and which form suits that, draws it, checks the result, and saves files you can use as they are. Publishing stays with you.
 
-The look comes from your project. A small design kit in your repo holds the colors, fonts, logo, and fixed frames. The frame stays the same from post to post, while the graphic inside it is designed anew for each message.
+The look comes from your project. A small design kit in your repo holds the colors, fonts, logo, form rules, and fixed frames. The look stays the same from piece to piece, while each drawing is designed anew for its message.
 
-| Skill                            | What it does                                                                                                                                                                                                       |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/cc-visuals:visuals-onboarding` | Sets up or changes the design kit: finds the colors, fonts, logos, and rules your project already has, shows you several frames side by side, and builds the kit from the ones you pick                            |
-| `/cc-visuals:social-post`        | Turns a topic, an idea, or a finished text into a LinkedIn post: a single image, a document people swipe through (PDF), or a series, together with the post text and the alt text. `--auto` runs without questions |
+| Skill                            | What it does                                                                                                                                                                                                                                             |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/cc-visuals:visuals-onboarding` | Sets up or changes the design kit: finds the colors, fonts, logos, and rules your project already has, takes over a written design system rule by rule, shows you the look on real content, and builds the kit from what you pick                        |
+| `/cc-visuals:social-post`        | Turns a topic, an idea, or a finished text into a LinkedIn post: a single image, a document people swipe through (PDF), or a series, together with the post text and the alt text. `--auto` runs without questions                                       |
+| `/cc-visuals:text-graphics`      | Reads an article or document, finds the passages a drawing explains better than words, draws them (flows, charts, comparisons, plans, and more), and places them in the text. Also draws single graphics from a request. `--auto` runs without questions |
 
-Posts can be in any language. Numbers in a visual have to come from your material or a named source, and a check stops the export when one doesn't.
+Posts and graphics can be in any language. Numbers in a visual have to come from your material or a named source, and a check stops the export when one doesn't.
 
 ---
 
@@ -86,17 +87,25 @@ Then make a post:
 
 The skill saves the image or PDF, the post text, and the alt text in a folder of its own and lists what to check before you publish. It never publishes anything itself.
 
+Or add graphics to a text:
+
+```
+/cc-visuals:text-graphics articles/winter-storage.md
+```
+
+Websites get PNG files, documents get SVG or, on request, a vector PDF. Every graphic is an SVG file you can open in Inkscape, Illustrator, Affinity, or Figma. What you change there is kept when the skill updates the graphic later, and the rest still follows your design kit. If a text needs no graphic, the skill says so.
+
 ---
 
 ## Working with cc-content
 
-Installing [`cc-content`](https://github.com/clever-cc-plugins/cc-content) is optional. When it's installed, `social-post` lets it write the post text, in your brand voice if your project has one registered. Without it, `social-post` writes the text itself.
+Installing [`cc-content`](https://github.com/clever-cc-plugins/cc-content) is optional. When it's installed, `social-post` lets it write the post text, in your brand voice if your project has one registered. Without it, `social-post` writes the text itself. `text-graphics` works on any text, no matter who or what wrote it.
 
 ---
 
 ## What Comes Next
 
-Decorative and link-preview images, graphics for articles and white papers, short videos, and designed documents are planned. The ideas are collected in [docs/skill-ideas.md](docs/skill-ideas.md).
+Designed PDF documents, print files, decorative and link-preview images, presentations, and short videos are planned. The ideas are collected in [docs/skill-ideas.md](docs/skill-ideas.md).
 
 ---
 

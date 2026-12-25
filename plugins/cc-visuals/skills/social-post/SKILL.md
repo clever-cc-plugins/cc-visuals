@@ -3,7 +3,7 @@ name: social-post
 description: >
   Use this skill to turn a topic, an idea or a finished text into a LinkedIn post that is ready to publish: the visual (a single image, a document people swipe through, or a series) together with the post text and the alt text, in the look of the project's design kit.
   Invoke when the user says "make a LinkedIn post with an image about…", "turn this into a carousel", "create a document for LinkedIn", "make a visual for this post" or "create a series of posts", in any language.
-  Do NOT use it for a post that is text only from the start, and do NOT use it to create or change the design kit (visuals-onboarding).
+  Do NOT use it for a post that is text only from the start or for graphics inside an article or document (text-graphics), and do NOT use it to create or change the design kit (visuals-onboarding).
 argument-hint: "[topic, text or file] [--auto]"
 allowed-tools: Read, Write, Edit, Bash, Skill
 ---
@@ -41,7 +41,7 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 ## Step 1: Context
 
 1. Recall learnings, then find the kit, the voice, author and audience files as the contract describes.
-2. **No kit:** say that posts need a design kit and offer `/cc-visuals:visuals-onboarding`. With `--auto`, stop with this message. Never make up a look.
+2. **No kit, or a kit without frames:** say that posts need a design kit with frames and offer `/cc-visuals:visuals-onboarding`. With `--auto`, stop with this message. Never make up a look.
 3. Run `setup`, then `validate`. Read `kit.md`: its rules apply to every drawing, its preferences decide output folder, account, language, color world and whether to stop before drawing.
 4. Read what the user gave you: the text in the request, or the file it names. Follow a link only to check facts it is meant to support.
 5. If you do not run on an Opus model, say in one line that Opus usually draws better, and go on without waiting.
