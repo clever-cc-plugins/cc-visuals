@@ -65,7 +65,7 @@ On elements inside:
 | `data-decor`               | shapes                | carries no meaning, for example a grid line; without the contrast a meaningful shape needs                                                           |
 | `data-structural`          | texts, `tspan`        | a number that only counts, such as a step number; needs no source                                                                                    |
 
-The tool writes `data-line`, `data-break`, `data-fallback` and `data-shift` into the `tspan` elements of a text. They keep what the next run needs. To change a text, replace the whole content of the `text` element with the plain new wording.
+The tool writes `data-line`, `data-break`, `data-fallback` and `data-shift` into the `tspan` elements of a text. They keep what the next run needs. When a line of a centred or right-aligned text has several parts, the tool sets `text-anchor="start"`, places every part itself, because Inkscape would draw them over each other otherwise, and notes the alignment you asked for in `data-anchor`. To change the alignment then, change `data-anchor`. To change a text, replace the whole content of the `text` element with the plain new wording.
 
 **Texts:** `x` is where a line starts, is centred or ends, by `text-anchor`. Emphasis is a `tspan` with `font-weight` or `data-fill`; subscripts and superscripts are a `tspan` with a smaller `font-size` and `dy`. A soft hyphen (`&#xAD;`) marks where a long word may break, a no-break space keeps a number and its unit together. `dx` does not survive where the tool writes the lines, so it is refused there. Leave a text at least the kit's `minDistance` from every line and edge.
 

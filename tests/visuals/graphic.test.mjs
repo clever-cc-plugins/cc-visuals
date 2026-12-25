@@ -85,9 +85,43 @@ test("a centred line with a fallback run gets one start per run", async () => {
   assert.deepEqual(findings, []);
   const runs = [...source.matchAll(/<tspan([^>]*)>([^<]*)/g)];
   assert.deepEqual(runs.map((r) => r[2]), ["Port ", "港 ", "and more"]);
-  for (const [, attributes] of runs) assert.match(attributes, /(?=.*\bx=)(?=.*\by=)(?=.*text-anchor="start")/);
+  for (const [, attributes] of runs) assert.match(attributes, /(?=.*\bx=)(?=.*\by=)/);
   assert.match(runs[1][1], /font-family="Noto Sans CJK JP"/);
   assert.equal((await set("harbor", source, withFallback)).source, source);
+});
+
+test("a line with several parts is written so that drawing programs draw it in the same place", async () => {
+  // Inkscape takes the alignment of a whole text from its first line, and drops spaces between two parts without places.
+  for (const attributes of ['data-width="900"', ""]) {
+    const { source } = await setText(text('A <tspan font-weight="700">picture </tspan><tspan font-size="24">explains</tspan> it', attributes));
+    const parts = [...source.matchAll(/<tspan([^>]*)>/g)].map((match) => match[1]);
+    assert.equal(parts.length, 4);
+    for (const part of parts) assert.match(part, /(?=.* x=)(?=.* y=)/);
+  }
+  const words = 'Which passage does a <tspan font-weight="700">picture</tspan><tspan> explain</tspan> better than words?';
+  for (const [anchor, centre] of [["middle", 0.5], ["end", 1]]) {
+    const { source } = await setText(text(words, `text-anchor="${anchor}" data-width="300"`));
+    assert.ok(lines(source).length > 2);
+    assert.match(source, new RegExp(`<text[^>]* text-anchor="start"[^>]* data-anchor="${anchor}"`));
+    assert.doesNotMatch(source, /<tspan[^>]*text-anchor/);
+    assert.doesNotMatch(source, /<tspan[^>]*> /);
+    await withGraphic(browser, "harbor", source, async ({ page }, again) => {
+      assert.equal(again.source, source);
+      const places = await page.locator("text").evaluate((el) => {
+        const found = {};
+        for (const span of el.children) {
+          const { x, y } = span.getStartPositionOfChar(0);
+          const end = x + span.getSubStringLength(0, span.textContent.trimEnd().length);
+          found[y] = [Math.min(x, found[y]?.[0] ?? x), end];
+        }
+        return Object.values(found);
+      });
+      for (const [start, end] of places) assert.ok(Math.abs(start + (end - start) * centre - 300) < 0.5, `${start} to ${end}`);
+    });
+    const plain = (await set("harbor", source.replace(/(<text[^>]*>).*?<\/text>/, "$1Boats</text>"))).source;
+    assert.match(plain, new RegExp(`<text[^>]* text-anchor="${anchor}"`));
+    assert.doesNotMatch(plain, /data-anchor/);
+  }
 });
 
 test("a bold word stays bold after breaking again at another width", async () => {

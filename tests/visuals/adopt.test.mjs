@@ -129,6 +129,29 @@ describe("adopt", { concurrency: 4 }, () => {
     assert.equal((await made.adopt()).status, "unchanged");
   });
 
+  test("edits made in Inkscape stay, everything else still follows the kit", async () => {
+    // Saved by Inkscape 1.4.4. An icon was moved and filled, a word added, a bar shortened and given a gradient, its label
+    // changed. Inkscape writes colors as styles beside the attributes, and a tspan of its own around a changed line.
+    const fixture = (name) => readFileSync(new URL(`fixtures/edited/${name}.svg`, import.meta.url), "utf8");
+    const made = await delivered(fixture("inkscape-before"));
+    const edited = fixture("inkscape-after");
+    writeFileSync(join(made.dir, "one.svg"), edited);
+    const { code, status, freed } = await made.adopt();
+    assert.deepEqual([code, status, freed], [0, "edited", ["icon-2", "text-2", "shape-4", "text-3"]]);
+    recolor(made);
+    const result = await made.graphic({ final: true });
+    assert.deepEqual([result.code, result.exports], [0, ["export/one.png"]]);
+    const svg = made.svg();
+    assert.match(svg, /id="icon-2" transform="matrix\(3\.3333,0,0,3\.3333,970,110\)" style="fill:#ff0000"/);
+    assert.equal(svg.match(/fill:#ff0000/g).length, 4);
+    assert.match(svg, />Dry the whole hull</);
+    assert.match(svg, /fill:url\(#linearGradient13\)/);
+    assert.match(svg, />New sails</);
+    assert.match(svg.slice(svg.indexOf('id="icon-1"'), svg.indexOf('id="text-1"')), /stroke="#a8431f"/);
+    assert.match(svg, /font-weight="700"[^>]*>first frost </);
+    assert.equal((await made.adopt()).status, "unchanged");
+  });
+
   test("another viewBox is accepted, and coordinates written new are left alone", async () => {
     const made = await delivered(graphicWith("harbor", boxes));
     made.edit(['viewBox="0 0 1200 600"', 'width="100%" viewBox="-100 -50 1400 700"']);

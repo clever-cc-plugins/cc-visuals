@@ -72,7 +72,7 @@ export function installPageTools() {
     });
 
   const HELP = ["data-width", "data-valign", "data-line-height", "data-fill", "data-stroke", "data-icon", "data-box", "data-color"];
-  const WRITTEN = ["data-line", "data-break", "data-fallback", "data-shift"];
+  const WRITTEN = ["data-anchor", "data-line", "data-break", "data-fallback", "data-shift"];
 
   // Elements in which the tool writes something. A text stands for its parts, a gradient for its stops.
   const helped = () =>

@@ -166,13 +166,19 @@ export function setTexts({ fallbacks, lang }) {
 
   const setText = (el) => {
     if (refuses(el)) return;
+    // Undoes what the last call wrote about the alignment, unless somebody has chosen another one since.
+    if (el.dataset.anchor && (el.getAttribute("text-anchor") ?? "start") === "start") el.setAttribute("text-anchor", el.dataset.anchor);
+    el.removeAttribute("data-anchor");
     const runs = splitByFont(el);
     if (!runs.length) return;
+    // Inkscape drops a space at the start of a tspan, so it goes to the end of the one before.
+    runs.forEach((run, i) => {
+      if (!i || !run.text.startsWith(" ")) return;
+      run.text = run.text.slice(1);
+      if (!runs[i - 1].text.endsWith(" ")) runs[i - 1].text += " ";
+    });
     const managed = el.hasAttribute("data-width") || el.hasAttribute("data-valign");
-    const { textAnchor, direction: reading } = getComputedStyle(el);
-    // Runs beside each other need places of their own if the line is centred, ends at x, or has raised letters.
-    const placing = runs.length > 1 && (textAnchor !== "start" || reading === "rtl" || runs.some((run) => run.attributes["data-shift"]));
-    if (!managed && !placing && !el.querySelector("[data-line]") && !runs.some((run) => "data-fallback" in run.attributes)) {
+    if (!managed && runs.length === 1 && !el.querySelector("[data-line]") && !("data-fallback" in runs[0].attributes)) {
       const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       while (words.nextNode()) {
         const composed = words.currentNode.data.normalize("NFC");
@@ -233,20 +239,26 @@ export function setTexts({ fallbacks, lang }) {
 
     const anchor = { middle: 0.5, end: 1 }[style.textAnchor] ?? 0;
     const forward = style.direction === "rtl" ? -1 : 1;
+    // Inkscape takes the alignment of the whole text from its first line. So the text starts at the left of every
+    // line as soon as one of them has several parts, and data-anchor keeps what was asked for.
+    const fixed = anchor > 0 && lines.some(({ parts }) => parts.length > 1);
+    if (fixed) {
+      el.setAttribute("data-anchor", style.textAnchor);
+      el.setAttribute("text-anchor", "start");
+    }
     const written = lines.flatMap(({ parts, before }, n) => {
       const baseline = first + n * step;
-      // Runs that stand beside each other each get a place of their own, or WeasyPrint draws them over each other.
-      const placed = parts.length > 1 && (anchor > 0 || forward < 0 || parts.some((part) => part.attributes["data-shift"]));
-      const start = placed ? x - forward * anchor * widthOf(parts) : x;
+      // Runs beside each other each get a place of their own. Otherwise WeasyPrint draws them over each other when the
+      // line is centred, and Inkscape drops the spaces between them.
+      const start = parts.length > 1 || fixed ? x - forward * anchor * widthOf(parts) : x;
       return parts.map((part, i) => {
         const span = tspan(part);
         if (i === 0) span.setAttribute("data-line", "");
         if (i === 0 && n > 0 && before !== "space") span.setAttribute("data-break", before);
-        if (i === 0 || placed) {
+        if (parts.length > 1 || i === 0) {
           span.setAttribute("x", round(start + (i ? forward * widthOf(parts.slice(0, i)) : 0)));
           span.setAttribute("y", round(baseline + Number(part.attributes["data-shift"] ?? 0)));
         }
-        if (placed) span.setAttribute("text-anchor", "start");
         return span;
       });
     });
