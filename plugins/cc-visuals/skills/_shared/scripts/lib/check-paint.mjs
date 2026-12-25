@@ -10,10 +10,37 @@ export function lintCentre(html, page = 1) {
   return [{ code: "centre-markup", severity: "block", page, slot: "centre", text: names.join(", "), detail: "A centre may only contain HTML text, inline SVG and its own styles." }];
 }
 
-async function checkFonts({ cdp }) {
+const usedFonts = async (cdp, nodeId) => (await cdp.send("CSS.getPlatformFontsForNode", { nodeId })).fonts;
+
+// Installed fonts of the kit that this machine does not have. The browser would quietly take another one.
+export async function missingInstalledFonts({ page, cdp }, kit) {
+  const families = [...new Set(kit.fonts.filter((f) => f.installed).map((f) => f.family))];
+  if (!families.length) return [];
+  await page.evaluate((names) => {
+    for (const name of names) {
+      const probe = document.body.appendChild(document.createElement("span"));
+      probe.className = "font-probe";
+      probe.style.fontFamily = CSS.escape(name);
+      probe.textContent = "a";
+    }
+  }, families);
+  const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+  const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: ".font-probe" });
+  const missing = [];
+  for (const [i, nodeId] of nodeIds.entries()) if ((await usedFonts(cdp, nodeId))[0]?.familyName !== families[i]) missing.push(families[i]);
+  await page.evaluate(() => document.querySelectorAll(".font-probe").forEach((el) => el.remove()));
+  return missing;
+}
+
+async function checkFonts(session, kit) {
+  const { cdp } = session;
   const findings = [];
   await cdp.send("DOM.enable");
   await cdp.send("CSS.enable");
+  const missing = await missingInstalledFonts(session, kit);
+  if (missing.length)
+    return missing.map((text) => ({ code: "font-missing", severity: "block", page: 0, text, detail: "The kit uses this installed font, but this machine does not have it. Install it here, or draw where it is installed." }));
+  const installed = new Set(kit.fonts.filter((f) => f.installed).map((f) => f.family));
   const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
   const attribute = (node, name) => {
     const i = (node.attributes ?? []).indexOf(name);
@@ -24,8 +51,7 @@ async function checkFonts({ cdp }) {
     slot = attribute(node, "data-slot") ?? slot;
     const text = (node.children ?? []).filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join("").trim();
     if (page && text && node.nodeName !== "STYLE") {
-      const { fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId: node.nodeId });
-      const foreign = fonts.filter((f) => !f.isCustomFont);
+      const foreign = (await usedFonts(cdp, node.nodeId)).filter((f) => !f.isCustomFont && !installed.has(f.familyName));
       if (foreign.length)
         findings.push({
           code: "font-foreign",
@@ -217,7 +243,7 @@ async function checkContrast({ browser, page, cdp, pageCount }) {
   return findings;
 }
 
-export async function checkPaint(session) {
+export async function checkPaint(session, kit) {
   const styles = (await session.page.evaluate(inspectStyles, CLEAR)).map(({ page, color, text }) => ({
     code: color ? "color-foreign" : "generated-content",
     severity: "block",
@@ -228,5 +254,5 @@ export async function checkPaint(session) {
       ? `${color} is not a color of this page's roles. Use var(--role-…), and opacity for lighter tones.`
       : "This exists only in a style, where neither text nor position can be checked. Write it as an element.",
   }));
-  return [...(await checkFonts(session)), ...styles, ...(await checkContrast(session))];
+  return [...(await checkFonts(session, kit)), ...styles, ...(await checkContrast(session))];
 }

@@ -44,13 +44,18 @@ export function copyProject(name, folder = "project") {
   return { project, kit: join(project, "kit") };
 }
 
-export function brokenKit(name, mutate, files = {}) {
-  const { project, kit } = copyProject(name);
+// Changes a copied kit in place: `json` gets kit.json, `files` maps paths to functions on their content.
+export function changeKit(kit, { json: mutate = () => {}, files = {} }) {
   const file = join(kit, "kit.json");
   const json = JSON.parse(readFileSync(file, "utf8"));
   mutate(json);
   writeFileSync(file, JSON.stringify(json));
   for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
+}
+
+export function brokenKit(name, json, files) {
+  const { project, kit } = copyProject(name);
+  changeKit(kit, { json, files });
   return loadKit(kit, project);
 }
 

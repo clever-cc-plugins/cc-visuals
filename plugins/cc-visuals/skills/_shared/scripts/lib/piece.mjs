@@ -25,6 +25,7 @@ export async function loadPiece(pieceDir, kit) {
     return { piece: null, errors: [{ field: "piece.json", message: error.message }] };
   }
 
+  if (!Object.keys(kit.frames).length) return { piece: null, errors: [{ field: "frames", message: "this kit has no frames for posts yet" }] };
   if (json.schema !== 1) fail("schema", "must be 1");
   if (!isLanguage(json.language)) fail("language", "a language code such as en or pt-BR is required");
   if (!isText(json.composition)) fail("composition", "name the kind of composition in a few words");

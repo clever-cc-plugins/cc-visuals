@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import { compose } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/compose.mjs";
 import { graphicColors } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit-graphics.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
-import { brokenKit, copyProject, kitDir, kitNames, makePiece, projectDir, runCli, stripNewFields } from "./helpers.mjs";
+import { brokenKit, changeKit, copyProject, kitDir, kitNames, makePiece, projectDir, runCli, stripNewFields } from "./helpers.mjs";
 
 const load = (name) => loadKit(kitDir(name), projectDir(name));
 
@@ -59,10 +57,7 @@ for (const name of kitNames)
       return { html, files };
     };
     const now = await composed();
-    const file = join(kitPath, "kit.json");
-    const json = JSON.parse(readFileSync(file, "utf8"));
-    stripNewFields(json);
-    writeFileSync(file, JSON.stringify(json));
+    changeKit(kitPath, { json: stripNewFields });
     assert.deepEqual(await composed(), now);
   });
 
@@ -138,10 +133,7 @@ for (const [label, mutate, field] of [
 
 test("validate reports warnings and the look of graphics", async () => {
   const { project, kit } = copyProject("harbor");
-  const file = join(kit, "kit.json");
-  const json = JSON.parse(readFileSync(file, "utf8"));
-  json.worlds.dusk.graphic.muted = "{color.haze}";
-  writeFileSync(file, JSON.stringify(json));
+  changeKit(kit, { json: (k) => (k.worlds.dusk.graphic.muted = "{color.haze}") });
   const { code, json: output } = await runCli(["validate", "--kit", kit, "--project", project]);
   assert.equal(code, 0);
   assert.equal(output.warnings.length, 1);

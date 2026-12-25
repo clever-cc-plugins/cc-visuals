@@ -72,7 +72,7 @@ const commands = {
       if (!kit) return { code: 1, output: { errors } };
       const { browser } = await launch({ dataDir: values.data });
       try {
-        const sizes = await centreSizes(browser, kit);
+        const sizes = Object.keys(kit.frames).length ? await centreSizes(browser, kit) : {};
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
         const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
         return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit) } };
