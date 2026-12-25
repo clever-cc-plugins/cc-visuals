@@ -1,6 +1,6 @@
 # cc-visuals stage 2: vector graphics for running text, and taking over a design system
 
-Date: 2026-12-25. Status: draft, waiting for the owner's approval. Inputs: `docs/skill-ideas.md`, the design and code of stage 1, a private inventory of two existing visual setups, and a throwaway test of two ways to make a standalone SVG.
+Date: 2026-12-25. Status: approved by the owner on 2026-12-25. Inputs: `docs/skill-ideas.md`, the design and code of stage 1, a private inventory of two existing visual setups, and a throwaway test of two ways to make a standalone SVG.
 
 Markers: **(owner)** = decided by the owner; **(call)** = decided by the designer, open to the owner's veto; **(builder)** = left to whoever builds it.
 
@@ -43,7 +43,7 @@ The second half of the stage is the ground this stands on: a project that alread
 - No new dependency for the user. Python and WeasyPrint arrive with stage 3.
 - Posts keep their canvas, their frames and their rule that text belongs in HTML.
 - An SVG used as an image on a website cannot use the project's font unless the visitor has it installed. In the test, the browser fell back to another typeface. This is why the website gets a PNG.
-- Known limits of WeasyPrint 70 with SVG, found in a project that uses it: it drops text after a nested `tspan`, picks a system font instead of the next one in the list for a missing character, and often paints no gradient unless it uses absolute coordinates. Graphics avoid all three.
+- Known limits of WeasyPrint 70 with SVG, found in a project that uses it: it drops text after a nested `tspan`, picks a system font instead of the next one in the list for a missing character, and often paints no gradient unless it uses absolute coordinates. Graphics avoid all three. Two more were found while planning: it draws the parts of a centred or right-aligned line over each other when the line mixes fonts or weights, which is solved by giving each part its own start position; and it puts right-to-left lines in the wrong order, for which none of the notations tried helped. Texts in such languages therefore get a PNG in documents too.
 
 ## 4. Approaches considered
 
