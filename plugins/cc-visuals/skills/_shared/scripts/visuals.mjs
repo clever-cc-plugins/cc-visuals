@@ -8,6 +8,7 @@ import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
 import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
@@ -73,7 +74,8 @@ const commands = {
       try {
         const sizes = await centreSizes(browser, kit);
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
-        return { code: 0, output: { errors, version: kit.version, worlds: Object.keys(kit.worlds), frames } };
+        const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
+        return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit) } };
       } finally {
         await browser.close();
       }

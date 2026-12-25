@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { readGraphics } from "./kit-graphics.mjs";
+import { colorWarnings, readGraphics } from "./kit-graphics.mjs";
 import { readTokens, tokensToCss } from "./tokens.mjs";
 
 export const MIN_TYPE = 33;
@@ -179,6 +179,6 @@ export async function loadKit(kitDir, projectDir) {
   if (!isObject(json.worlds) || !Object.hasOwn(json.worlds, json.defaultWorld ?? "")) fail("defaultWorld", "must name one of the worlds");
 
   if (errors.length) return { kit: null, errors };
-  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance, graphics, palettes, fallbackFonts, iconTags, worldUse, worldLogos };
+  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance, graphics, palettes, fallbackFonts, iconTags, worldUse, worldLogos, warnings: colorWarnings({ worlds, palettes }) };
   return { kit, errors };
 }

@@ -6,7 +6,7 @@ import { compose } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/com
 import { graphicColors } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit-graphics.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
-import { brokenKit, kitDir, kitNames, makePiece, projectDir, stripNewFields } from "./helpers.mjs";
+import { brokenKit, copyProject, kitDir, kitNames, makePiece, projectDir, runCli, stripNewFields } from "./helpers.mjs";
 
 const load = (name) => loadKit(kitDir(name), projectDir(name));
 
@@ -117,3 +117,35 @@ for (const [label, mutate, field, files] of [
   ["font with a file that is also installed", (k) => (k.fonts[0].installed = true), "fonts[0]"],
 ])
   test(label, async () => assert.deepEqual((await brokenKit("harbor", mutate, files)).errors.map((e) => e.field), [field]));
+
+for (const name of kitNames) test(`${name} has no color warnings`, async () => assert.deepEqual((await load(name)).kit.warnings, []));
+
+for (const [label, mutate, field] of [
+  ["weak text in a graphic", (k) => (k.worlds.dusk.graphic.muted = "{color.haze}"), "worlds.dusk.graphic.muted"],
+  ["weak text in a frame", (k) => (k.worlds.dusk.bold.muted = "{color.mint}"), "worlds.dusk.bold.muted"],
+  ["weak text on the soft area", (k) => (k.worlds.day.graphic.field = "{color.slate}"), "worlds.day.graphic.field"],
+  ["weak text on the accent", (k) => (k.worlds.day.graphic["on-accent"] = "{color.slate}"), "worlds.day.graphic.on-accent"],
+  ["weak line", (k) => (k.worlds.day.graphic.line = "{color.haze}"), "worlds.day.graphic.line"],
+  ["weak status text", (k) => (k.palettes.status.bad.text = "{color.blush}"), "palettes.status.bad.text"],
+  ["categories that look alike without green cones", (k) => (k.palettes.categories = ["{color.rust}", "{color.ochre}"]), "palettes.categories[1]"],
+])
+  test(`warns: ${label}`, async () => {
+    const { kit, errors } = await brokenKit("harbor", mutate);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(kit.warnings.map((w) => w.field), [field]);
+    assert.ok(kit.warnings[0].detail);
+  });
+
+test("validate reports warnings and the look of graphics", async () => {
+  const { project, kit } = copyProject("harbor");
+  const file = join(kit, "kit.json");
+  const json = JSON.parse(readFileSync(file, "utf8"));
+  json.worlds.dusk.graphic.muted = "{color.haze}";
+  writeFileSync(file, JSON.stringify(json));
+  const { code, json: output } = await runCli(["validate", "--kit", kit, "--project", project]);
+  assert.equal(code, 0);
+  assert.equal(output.warnings.length, 1);
+  assert.deepEqual(output.graphics, { font: "Space Grotesk", placements: { web: { kind: "website", width: 1600, minType: 20.4 } }, title: "inside", headerHeight: 180, margin: 40, corners: [0, "round"], connectors: "right-angled" });
+  assert.deepEqual(output.worlds.map((w) => w.name), ["day", "dusk"]);
+  assert.ok(output.worlds[1].use && output.worlds[1].colors.includes("category-1"));
+});

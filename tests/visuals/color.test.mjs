@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
-import { parseColor, toHex } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/color.mjs";
+import { contrast, distance, parseColor, toHex } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/color.mjs";
 
 const colors = [
   "hsl(210 50% 40%)", "hsl(210, 50%, 40%)", "hsl(-30deg 80% 60%)", "hsl(0.25turn 100% 25%)", "hsl(3.5rad 40% 70%)", "hsl(none 0% 50%)", "HSL(400 20 30)",
@@ -39,4 +39,19 @@ test("alpha in both notations, and no guesses", () => {
   assert.equal(parseColor("#11223380").alpha, 0.502);
   assert.equal(parseColor("hsl(1 2% 3%)").alpha, undefined);
   for (const text of ["hsl(1 2%)", "oklch(from red l c h)", "hsl(var(--h) 2% 3%)", "reddish", "#12345", "rgb(1 2 3 4)"]) assert.equal(parseColor(text), null, text);
+});
+
+test("contrast follows WCAG", () => {
+  assert.equal(contrast("#000000", "#ffffff"), 21);
+  assert.equal(contrast("#777777", "#777777"), 1);
+  assert.ok(Math.abs(contrast("#767676", "#ffffff") - 4.54) < 0.01);
+});
+
+test("red and green of the same lightness move together with a color vision deficiency", () => {
+  const [red, green] = ["#c8553d", "#6b8e23"];
+  const normal = distance(red, green);
+  assert.ok(distance(red, green, "deutan") < normal / 4);
+  assert.ok(distance(red, green, "protan") < normal * 0.7); // Red also looks darker, which helps a little.
+  assert.ok(distance("#1f4e9e", "#e0a030", "deutan") > 20);
+  assert.equal(distance(red, red), 0);
 });

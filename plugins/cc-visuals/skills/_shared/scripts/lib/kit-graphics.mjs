@@ -1,6 +1,7 @@
 // The part of a kit that graphics in texts need. All of it is optional.
 
 import { readFileSync } from "node:fs";
+import { contrast, distance } from "./color.mjs";
 
 const PX_PER_UNIT = { px: 1, mm: 96 / 25.4, pt: 96 / 72 };
 const NAME = /^[a-z][a-z0-9-]*$/;
@@ -92,4 +93,48 @@ export function graphicColors({ palettes, worlds }, world) {
   const numbered = (kind, name) => (palettes[kind] ?? []).map((color, i) => [`${name}-${i + 1}`, color]);
   const status = Object.entries(palettes.status ?? {}).flatMap(([name, parts]) => Object.entries(parts).map(([part, color]) => [`status-${name}-${part}`, color]));
   return { ...Object.fromEntries([...numbered("categories", "category"), ...numbered("steps", "step"), ...status]), ...worlds[world].graphic };
+}
+
+const TEXT = 4.5;
+const SHAPE = 3;
+const MIN_DISTANCE = 10;
+// [front, back, contrast needed, role to look at first]
+const PAIRS = [
+  ["text", "surface", TEXT, "text"],
+  ["muted", "surface", TEXT, "muted"],
+  ["accent", "surface", TEXT, "accent"],
+  ["on-accent", "accent", TEXT, "on-accent"],
+  ["line", "surface", SHAPE, "line"],
+  ["text", "field", TEXT, "field"],
+];
+
+// Weak spots in the colors. They are the owner's decision, so they never make a kit invalid.
+export function colorWarnings({ worlds, palettes }) {
+  const warnings = [];
+  const pair = (field, front, back, needed, names) => {
+    const ratio = contrast(front, back);
+    if (ratio < needed) warnings.push({ field, detail: `${names} has a contrast of ${ratio.toFixed(1)}:1, ${needed}:1 is needed to read it well.` });
+  };
+  for (const [world, uses] of Object.entries(worlds))
+    for (const [use, roles] of Object.entries(uses))
+      for (const [front, back, needed, role] of PAIRS)
+        if (roles[back]) pair(`worlds.${world}.${use}.${role}`, roles[front], roles[back], needed, `${front} on ${back}`);
+  for (const [name, { area, text }] of Object.entries(palettes.status ?? {})) pair(`palettes.status.${name}.text`, text, area, TEXT, "text on area");
+  for (const kind of ["categories", "steps"])
+    (palettes[kind] ?? []).slice(1).forEach((color, i) => {
+      const closest = Math.min(...[undefined, "protan", "deutan"].map((vision) => distance(palettes[kind][i], color, vision)));
+      if (closest < MIN_DISTANCE) warnings.push({ field: `palettes.${kind}[${i + 1}]`, detail: "Hard to tell from the color before it, at least with a color vision deficiency." });
+    });
+  return warnings;
+}
+
+// The smallest type a drawing of this width may have in a placement, in units of the drawing.
+export const minTypeIn = ({ minType, shownAt }, width) => (minType / shownAt) * width;
+
+// What someone who draws has to know, in units of the drawing.
+export function describeGraphics({ graphics }) {
+  if (!graphics) return null;
+  const { font, title, header, margin, corners, connectors } = graphics;
+  const placements = Object.entries(graphics.placements).map(([name, p]) => [name, { kind: p.kind, width: p.width, minType: Math.ceil(minTypeIn(p, p.width) * 10) / 10 }]);
+  return { font, placements: Object.fromEntries(placements), title, headerHeight: header?.height ?? 0, margin, corners, connectors };
 }
