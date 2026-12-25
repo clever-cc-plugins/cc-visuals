@@ -13,11 +13,12 @@ export function writeInside(dir, path, data) {
   renameSync(temporary, target);
 }
 
-const clip = (number, scale) => ({ x: 0, y: (number - 1) * HEIGHT, width: WIDTH, height: HEIGHT, scale });
+const POST = { width: WIDTH, height: HEIGHT };
 
-// `factor` is relative to the canvas: 1 gives 1080 px width, 2 the double resolution.
-export async function shoot({ cdp }, number, factor) {
-  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: clip(number, factor), captureBeyondViewport: true });
+// `factor` is relative to the canvas: 1 gives a post 1080 px width, 2 the double resolution.
+export async function shoot({ cdp }, number, factor, { width, height } = POST) {
+  const clip = { x: 0, y: (number - 1) * height, width, height, scale: factor };
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true });
   return Buffer.from(data, "base64");
 }
 
@@ -53,8 +54,9 @@ export function judgeExport(piece, data) {
   return [];
 }
 
-// Printed a third larger, so that a page is exactly 1080 × 1350 pt. At 1:1, Chromium rounds the height up.
-const printPdf = ({ page }) => page.pdf({ width: "1440px", height: "1800px", scale: 4 / 3, printBackground: true, tagged: true });
+// Printed a third larger, so that a page of a post is exactly 1080 × 1350 pt. At 1:1, Chromium rounds the height up.
+export const printPdf = ({ page }, { width, height } = POST, options = {}) =>
+  page.pdf({ width: `${(width * 4) / 3}px`, height: `${(height * 4) / 3}px`, scale: 4 / 3, printBackground: true, tagged: true, ...options });
 
 export async function exportFinal(session, piece, dir) {
   const [name, data] = piece.form === "image" ? ["image.png", await shoot(session, 1, 2)] : ["document.pdf", await printPdf(session)];
@@ -64,7 +66,7 @@ export async function exportFinal(session, piece, dir) {
   return { files: [name], findings };
 }
 
-function readManifest(dir) {
+export function readManifest(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   } catch {

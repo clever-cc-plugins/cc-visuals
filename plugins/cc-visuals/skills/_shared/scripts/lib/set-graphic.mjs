@@ -1,11 +1,13 @@
 // These functions run in the page. Each writes one kind of help into the graphic, always from its attributes,
 // so that a second call finds the same input and writes the same output.
 
-// Fills the header from the kit's drawing with the title and the kicker of the graphic.
+// Fills the header from the kit's drawing with the title and the kicker of the graphic. Returns what forbids that.
 export function setHeader(headerSvg) {
   const svg = globalThis.ccVisuals.graphic();
   const header = svg.querySelector("[data-header]");
-  if (!header || !headerSvg) return;
+  if (!header || !headerSvg) return [];
+  const active = globalThis.ccVisuals.lintPart(headerSvg);
+  if (active.length) return active;
   const drawing = document.importNode(new DOMParser().parseFromString(headerSvg, "image/svg+xml").documentElement, true);
   const words = { title: svg.querySelector(":scope > title")?.textContent ?? "", kicker: svg.dataset.kicker ?? "" };
   for (const slot of drawing.querySelectorAll("[data-slot]")) {
@@ -15,6 +17,7 @@ export function setHeader(headerSvg) {
   }
   drawing.querySelectorAll("[data-fill]:not([id]), [data-stroke]:not([id])").forEach((el, i) => (el.id = `header-${i + 1}`));
   header.replaceChildren(...drawing.childNodes);
+  return [];
 }
 
 // Font and direction for the whole graphic, a name for every element the tool helps with, and all colors.

@@ -162,3 +162,15 @@ export async function withGraphic(browser, kitName, source, use, change) {
     await session.close();
   }
 }
+
+// Writes graphics into a copy of a fixture project. `sources` maps file names to SVG sources.
+export function makeGraphics(kitName, sources, { folder = "graphics", change } = {}) {
+  const { project, kit } = copyProject(kitName);
+  if (change) changeKit(kit, change);
+  const dir = join(project, folder);
+  mkdirSync(dir, { recursive: true });
+  for (const [name, source] of Object.entries(sources)) writeFileSync(join(dir, name), source);
+  const command = (name, files, ...options) => runCli([name, ...files.map((file) => join(dir, file)), "--kit", kit, "--project", project, ...options]);
+  const read = (file) => readFileSync(join(dir, file), "utf8");
+  return { project, kitPath: kit, dir, command, read, manifest: () => JSON.parse(read("manifest.json")) };
+}

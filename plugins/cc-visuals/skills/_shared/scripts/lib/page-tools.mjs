@@ -69,5 +69,60 @@ export function installPageTools() {
       return el.querySelectorAll("[data-line]").length === 1 || !el.querySelector("[x], [y], [data-line]");
     });
 
-  globalThis.ccVisuals = { splitWords, letters, graphic, readRuns, familyOf, managedTexts };
+  // A style as the browser understands it, once with and once without its comments, because either can hide something.
+  const plainStyles = (style) => {
+    const plain = (text) => text.replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex) => String.fromCodePoint(Math.min(parseInt(hex, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/g, "$1");
+    return [plain(style), plain(style.replace(/\/\*[^]*?(\*\/|$)/g, ""))];
+  };
+  const HARMLESS = /^(#|data:(font\/|application\/(x-)?font|image\/(png|jpeg|webp|gif)[;,]))/i;
+
+  // Addresses in a style or an attribute that lead out of the file.
+  const outside = (style) =>
+    plainStyles(style).flatMap((text) => [
+      ...(text.match(/@import|\b(image-set|src)\(/gi) ?? []),
+      ...[...text.matchAll(/url\(\s*["']?\s*([^"')]*)/gi)].filter(([, target]) => !HARMLESS.test(target.trim())).map(([, target]) => `the address ${target.trim()}`),
+    ]);
+
+  const ACTIVE = /^(script|foreignobject|handler|listener|animate\w*|set|iframe|object|embed|audio|video|canvas)$/;
+  const FORMAT = /^(style|marker|filter|mask|image)$/;
+
+  // Reads the source the way a browser does, so that nothing can hide between the lines. Parsing alone runs nothing.
+  const lint = (source) => {
+    const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
+    const active = /<!ENTITY/i.test(source) ? ["an entity"] : [];
+    const format = parsed.doctype ? ["a DOCTYPE"] : [];
+    if (parsed.querySelector("parsererror")) return { active, format }; // Not SVG at all, which the caller reports.
+    const nodes = parsed.createTreeWalker(parsed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION);
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      if (node.nodeType === 7) {
+        if (node.target === "xml-stylesheet") active.push("a linked style sheet");
+        continue;
+      }
+      const name = node.localName.toLowerCase();
+      if (ACTIVE.test(name) || node.namespaceURI === "http://www.w3.org/1999/xhtml") active.push(`the element ${node.nodeName}`);
+      if (FORMAT.test(name)) format.push(`the element ${node.nodeName}`);
+      if (name === "style") active.push(...outside(node.textContent));
+      if (/^(linear|radial)gradient$/.test(name) && node.getAttribute("gradientUnits") !== "userSpaceOnUse") format.push('a gradient without gradientUnits="userSpaceOnUse"');
+      for (const attribute of node.attributes) {
+        const key = attribute.localName.toLowerCase();
+        const value = attribute.value.trim();
+        if (attribute.namespaceURI === "http://www.w3.org/2000/xmlns/") continue;
+        if (key.startsWith("on")) active.push(`the event handler ${attribute.name}`);
+        if (key === "href" && !HARMLESS.test(value)) active.push(`the link ${value}`);
+        if (attribute.name === "xml:base") active.push("the attribute xml:base");
+        if (["class", "style"].includes(attribute.name)) format.push(`the attribute ${attribute.name}`);
+        active.push(...outside(value));
+      }
+    }
+    return { active: [...new Set(active)], format: [...new Set(format)] };
+  };
+
+  // For icons and headers of the kit: a style sheet in them would change the whole graphic, so it is refused too.
+  const lintPart = (source) => {
+    const { active, format } = lint(source);
+    return [...active, ...format.filter((what) => /^the element (\w+:)?style$/.test(what))];
+  };
+
+  globalThis.ccVisuals = { lint, lintPart, splitWords, letters, graphic, readRuns, familyOf, managedTexts };
 }

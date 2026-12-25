@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { graphicFixture, graphicWith, makeGraphics, pngSize } from "./helpers.mjs";
+
+const run = (tool, ...args) => execFileSync(tool, args, { encoding: "utf8" });
+const label = (words, attributes = "") => `<text x="300" y="200" font-size="40" data-width="800" data-fill="text" ${attributes}>${words}</text>`;
+
+describe("graphic", { concurrency: 3 }, () => {
+  test("sets the file, writes previews and says what it did", async () => {
+    const made = makeGraphics("harbor", { "steps.svg": graphicFixture("harbor", "steps") });
+    const { code, json } = await made.command("graphic", ["steps.svg"]);
+    assert.equal(code, 0);
+    assert.match(json.browser.version, /^\d+\./);
+    assert.deepEqual(json.graphics, [{ file: join(made.dir, "steps.svg"), size: { width: 1200, height: 620 }, findings: [], previews: ["preview/steps.png", "preview/steps-phone.png"], exports: [] }]);
+    assert.match(made.read("steps.svg"), /data-line=""/);
+    assert.deepEqual(pngSize(readFileSync(join(made.dir, "preview/steps.png"))), [1200, 620]);
+    assert.deepEqual(pngSize(readFileSync(join(made.dir, "preview/steps-phone.png"))), [360, 186]);
+    const once = [made.read("steps.svg"), made.read("manifest.json")];
+    await made.command("graphic", ["steps.svg"]);
+    assert.deepEqual([made.read("steps.svg"), made.read("manifest.json")], once);
+  });
+
+  test("the record names what the tool wrote", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", `${label("Boats")}<g data-icon="leaf" data-box="100 300 48" data-color="accent"/>`) });
+    await made.command("graphic", ["one.svg"]);
+    const { sha256, elements, pluginVersion, ...record } = made.manifest().graphics.one;
+    assert.match(sha256, /^[0-9a-f]{64}$/);
+    assert.match(pluginVersion, /^\d+\.\d+\.\d+/);
+    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", kicker: "", edited: false, exports: [] });
+    assert.deepEqual(Object.keys(elements), ["shape-1", "text-1", "icon-1"]);
+    assert.deepEqual(elements["shape-1"], { text: "", fill: "#ffffff", stroke: "none", box: [0, 0, 1200, 600] });
+    assert.deepEqual([elements["text-1"].text, elements["text-1"].fill], ["Boats", "#14211d"]);
+    assert.equal(elements["icon-1"].stroke, "#17463a");
+  });
+
+  test("active content leaves the file as it was", async () => {
+    const source = graphicWith("harbor", `${label("Boats")}<script>1</script>`);
+    const made = makeGraphics("harbor", { "one.svg": source });
+    const { code, json } = await made.command("graphic", ["one.svg"], "--final");
+    assert.equal(code, 1);
+    assert.deepEqual(json.graphics[0].findings.map((f) => f.code), ["graphic-active"]);
+    assert.equal(made.read("one.svg"), source);
+    assert.ok(!existsSync(join(made.dir, "preview")) && !existsSync(join(made.dir, "manifest.json")));
+  });
+
+  test("a website gets a PNG, in double size on request, and a PDF on request", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicFixture("harbor", "steps") });
+    const { json } = await made.command("graphic", ["one.svg"], "--final", "--pdf");
+    assert.deepEqual(json.graphics[0].exports, ["export/one.png", "export/one.pdf"]);
+    assert.deepEqual(made.manifest().graphics.one.exports, ["export/one.png", "export/one.pdf"]);
+    assert.deepEqual(pngSize(readFileSync(join(made.dir, "export/one.png"))), [1200, 620]);
+    const pdf = join(made.dir, "export/one.pdf");
+    assert.match(run("pdfinfo", pdf), /Title:\s+From the water to the winter shed\n/);
+    assert.match(run("pdfinfo", pdf), /Pages:\s+1\n[^]*Page size:\s+1200 x (619\.9\d*|620) pts/);
+    assert.equal(run("pdfimages", "-list", pdf).trim().split("\n").length, 2);
+    for (const font of run("pdffonts", pdf).trim().split("\n").slice(2)) assert.match(font, /SpaceGrotesk.* yes yes yes/);
+    const again = await made.command("graphic", ["one.svg"], "--final", "--double");
+    assert.deepEqual(again.json.graphics[0].exports, ["export/one.png"]);
+    assert.ok(!existsSync(pdf));
+    assert.deepEqual(pngSize(readFileSync(join(made.dir, "export/one.png"))), [2400, 1240]);
+  });
+
+  test("a document uses the SVG, except for texts that document tools take apart", async () => {
+    const made = makeGraphics(
+      "orchard",
+      { "en.svg": graphicWith("orchard", label("Boats")), "ar.svg": graphicWith("orchard", label("القارب"), { lang: "ar" }), "hi.svg": graphicWith("orchard", label("नाव में"), { lang: "hi" }) },
+      { change: { json: (k) => (k.fallbackFonts = ["Bitter"]) } },
+    );
+    const { json } = await made.command("graphic", ["en.svg", "ar.svg", "hi.svg"], "--final");
+    assert.deepEqual(json.graphics.map((g) => g.exports), [[], ["export/ar.png"], ["export/hi.png"]]);
+    assert.deepEqual((await made.command("graphic", ["en.svg"], "--final", "--png")).json.graphics[0].exports, ["export/en.png"]);
+  });
+
+  test("a refused export removes the older one", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("Boats")), "two.svg": graphicWith("harbor", label("Sails")) });
+    await made.command("graphic", ["one.svg", "two.svg"], "--final");
+    writeFileSync(join(made.dir, "one.svg"), made.read("one.svg").replace('data-width="800"', 'data-width="20"'));
+    const { code, json } = await made.command("graphic", ["one.svg", "two.svg"], "--final");
+    assert.equal(code, 1);
+    assert.deepEqual(json.graphics.map((g) => g.exports), [[], ["export/two.png"]]);
+    assert.equal(existsSync(join(made.dir, "export/one.png")), false);
+    assert.deepEqual(made.manifest().graphics.one.exports, []);
+  });
+
+  test("Git sees the kept exports only", async () => {
+    const made = makeGraphics("harbor", { "a [1].svg": graphicWith("harbor", label("Boats")), "two.svg": graphicWith("harbor", label("Sails")) });
+    const git = (...args) => run("git", "-C", made.dir, "-c", "core.quotePath=false", ...args);
+    git("init", "-q");
+    const status = () => git("status", "--porcelain", "-uall", "--", ".").trim().split("\n").map((line) => line.slice(3).replaceAll('"', "")).sort();
+    await made.command("graphic", ["a [1].svg", "two.svg"], "--final", "--keep", join(made.dir, "export/a [1].png"));
+    const kept = [".gitignore", "a [1].svg", "export/a [1].png", "manifest.json", "two.svg"];
+    assert.deepEqual(status(), kept);
+    await made.command("graphic", ["two.svg"], "--final");
+    assert.deepEqual(status(), kept);
+    assert.equal((await made.command("graphic", ["two.svg"], "--keep", join(made.project, "elsewhere.png"))).code, 2);
+  });
+
+  test("a .gitignore of the project's own is left alone", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("Boats")), ".gitignore": "*.tmp\n" });
+    await made.command("graphic", ["one.svg"]);
+    assert.equal(made.read(".gitignore"), "*.tmp\n");
+  });
+
+  test("spaces and umlauts in names work", async () => {
+    const made = makeGraphics("harbor", { "ablauf prüfung.svg": graphicWith("harbor", label("Prüfung")) }, { folder: "Grafiken für Übersicht" });
+    const { code, json } = await made.command("graphic", ["ablauf prüfung.svg"], "--final");
+    assert.equal(code, 0);
+    assert.deepEqual(json.graphics[0].exports, ["export/ablauf prüfung.png"]);
+    assert.ok(existsSync(join(made.dir, "export/ablauf prüfung.png")));
+  });
+
+  test("a kit without the part for graphics names the field", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("Boats")) }, { change: { json: (k) => delete k.graphics } });
+    const { code, json } = await made.command("graphic", ["one.svg"]);
+    assert.deepEqual([code, json.errors.map((e) => e.field)], [1, ["graphics"]]);
+  });
+
+  test("wrong files are a usage error", async () => {
+    const made = makeGraphics("harbor", { "one.png": "x" });
+    mkdirSync(join(made.dir, "folder.svg"));
+    const results = await Promise.all([["one.png"], ["missing.svg"], ["folder.svg"], []].map((files) => made.command("graphic", files)));
+    assert.deepEqual(results.map((r) => r.code), [2, 2, 2, 2]);
+  });
+});

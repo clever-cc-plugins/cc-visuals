@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
 import { lintGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
+import { openIsolated } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/session.mjs";
 import { graphicFixture, graphicFixtures, graphicWith, kitNames, withGraphic } from "./helpers.mjs";
 
 let browser;
@@ -180,14 +181,14 @@ test("an installed font that is missing stops before anything is set", async () 
 });
 
 const svg = (content = "", root = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" lang="en" data-placements="web"') => `<svg ${root}>${content}</svg>`;
-for (const [source, code] of [
+const forbidden = [
   [svg("<script>1</script>"), "graphic-active"],
-  [svg("<svg:script xmlns:svg='http://www.w3.org/2000/svg'/>"), "graphic-active"],
+  [svg("<s:script xmlns:s='http://www.w3.org/2000/svg'/>"), "graphic-active"],
   [svg('<rect onclick="x()"/>'), "graphic-active"],
   [svg("<foreignObject/>"), "graphic-active"],
   [`<!DOCTYPE svg [<!ENTITY a "b">]>${svg()}`, "graphic-active"],
   [svg('<a href="https://example.com"/>'), "graphic-active"],
-  [svg('<use xlink:href="other.svg#a"/>'), "graphic-active"],
+  [svg('<use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="other.svg#a"/>'), "graphic-active"],
   [svg('<a href="&#106;avascript:x()"/>'), "graphic-active"],
   [svg('<rect fill="url(https://example.com/x)"/>'), "graphic-active"],
   [svg("<style>@import 'x';</style>"), "graphic-active"],
@@ -205,13 +206,49 @@ for (const [source, code] of [
   [svg('<image href="data:image/png;base64,AAAA"/>'), "graphic-format"],
   [`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">${svg()}`, "graphic-format"],
   [svg('<linearGradient id="a"/>'), "graphic-format"],
-])
-  test(`refused: ${source.replace(/ (xmlns|viewBox|lang|data-placements)="[^"]*"/g, "").slice(0, 90)}`, () => assert.equal(lintGraphic(source)[0]?.code, code));
+  // Ways to hide something from a check that reads the source as text.
+  [svg('<desc><![CDATA[<a "]]></desc><script/><desc>"</desc>'), "graphic-active"],
+  [svg("<?x <!-- ?><script/><?x --> ?>"), "graphic-active"],
+  [svg("<style>.a { fill: u\\72l(https://example.com/x) }</style>"), "graphic-active"],
+  [svg("<style>.a { fill: url/**/(x) } @im/**/port 'x'; @\\69mport 'x';</style>"), "graphic-active"],
+  [svg("<style>.a { background: image-set('https://example.com/x' 1x) }</style>"), "graphic-active"],
+  [svg('<g xml:base="https://example.com/"><use href="#a"/></g>'), "graphic-active"],
+  [svg('<h:iframe xmlns:h="http://www.w3.org/1999/xhtml"/>'), "graphic-active"],
+  [svg('<x:a xmlns:x="http://www.w3.org/2000/svg" xmlns:l="http://www.w3.org/1999/xlink" l:href="https://example.com"/>'), "graphic-active"],
+  [svg('<image href="data:image/svg+xml;base64,AAAA"/>'), "graphic-active"],
+];
 
-test("ordinary drawings are accepted", () => {
-  const good = '<!-- <script> in a comment --><defs><linearGradient id="a" gradientUnits="userSpaceOnUse"/></defs><use href="#a"/><rect fill="url(#a)"/><text>on = off, url(x), class="b"</text>';
-  assert.deepEqual(lintGraphic(svg(good)), []);
-  for (const file of graphicFixtures) assert.deepEqual(lintGraphic(graphicFixture("harbor", file)), []);
+describe("lint", () => {
+  let page;
+  let context;
+  before(async () => ({ page, context } = await openIsolated(browser, { html: "", files: new Map(), viewport: { width: 9, height: 9 }, onBlocked: () => {} })));
+  after(() => context.close());
+
+  for (const [source, code] of forbidden)
+    test(`refused: ${source.replace(/ (xmlns|viewBox|lang|data-placements)="[^"]*"/g, "").slice(0, 90)}`, async () => assert.equal((await lintGraphic(page, source))[0]?.code, code));
+
+  test("ordinary drawings are accepted", async () => {
+    const good = '<!-- <script> in a comment --><desc><![CDATA[<script>]]></desc><defs><linearGradient id="a" gradientUnits="userSpaceOnUse"/></defs><use href="#a"/><rect fill="url(#a)"/><rect fill="url( &quot;#a&quot; )"/><text>on = off, url(x), class="b"</text>';
+    assert.deepEqual(await lintGraphic(page, svg(good)), []);
+    for (const file of graphicFixtures) assert.deepEqual(await lintGraphic(page, graphicFixture("harbor", file)), []);
+  });
+});
+
+test("active content never reaches the open page, also not from the kit", async () => {
+  const active = (result) => assert.deepEqual(result.findings.map((f) => [f.code, f.severity]), [["graphic-active", "block"]]);
+  const source = graphicWith("harbor", "<script>1</script>");
+  await withGraphic(browser, "harbor", source, async (session, result) => {
+    active(result);
+    assert.equal(session.broken, true);
+    assert.equal(await session.page.evaluate(() => document.querySelector(".centre").shadowRoot.childElementCount), 0);
+  });
+  const evil = (svg) => svg.replace("</svg>", '<a href="https://example.com"/></svg>');
+  const icon = await set("harbor", graphicWith("harbor", '<g data-icon="leaf" data-box="0 0 9" data-color="text"/>'), { files: { "../brand/icons/leaf.svg": evil } });
+  const header = await set("harbor", graphicWith("harbor", '<g data-header=""/>'), { files: { "frames/graphic-header.svg": evil } });
+  for (const result of [icon, header]) {
+    active(result);
+    assert.ok(!result.source.includes("example.com"));
+  }
 });
 
 const root = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" lang="en" data-placements="web"';

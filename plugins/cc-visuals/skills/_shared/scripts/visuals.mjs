@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { keepExports, processGraphic } from "./lib/graphic-files.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -25,6 +26,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
+  graphic <file.svg>... --kit <dir> [--project <dir>] [--final] [--png] [--pdf] [--double] [--keep <export>]... [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -126,6 +128,30 @@ const commands = {
           }
         }
         return { code: blocked() ? 1 : 0, output: { findings, previews, files, browser: info } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  graphic: {
+    positionals: Infinity,
+    options: { ...kitOptions, final: { type: "boolean" }, png: { type: "boolean" }, pdf: { type: "boolean" }, double: { type: "boolean" }, keep: { type: "string", multiple: true, default: [] } },
+    async run({ values, positionals }) {
+      if (!values.kit || !positionals.length) throw new UsageError("graphic needs SVG files and --kit <dir>");
+      const files = positionals.map((file) => resolve(file));
+      for (const file of files) if (extname(file).toLowerCase() !== ".svg" || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not an SVG file`);
+      const folders = [...new Set(files.map((file) => dirname(file)))];
+      const keep = values.keep.map((file) => resolve(file));
+      for (const file of keep) if (!folders.some((dir) => dirname(file) === join(dir, "export"))) throw new UsageError(`${file} is not an export of these graphics`);
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const graphics = [];
+        for (const file of files) graphics.push(await processGraphic(browser, kit, file, values));
+        for (const dir of folders) keepExports(dir, keep);
+        return { code: graphics.some((g) => g.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { graphics, browser: info } };
       } finally {
         await browser.close();
       }
