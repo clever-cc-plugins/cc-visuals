@@ -2,11 +2,13 @@
 
 A Claude Code plugin that turns ideas and texts into ready-to-use visuals in the design of the project it runs in.
 
-Status: research phase, no skills yet, not in the marketplace. Order of work: research results in `docs/research/`, then the design (superpowers:brainstorming, continuing from `docs/skill-ideas.md`), then the implementation plan.
+Status: stage 1 (design kit and LinkedIn posts) is built: `social-post` and `visuals-onboarding`. Its design is in `docs/superpowers/specs/`, the implementation plan in `docs/superpowers/plans/`.
 
 ## Commands
 
 - Test the pre-commit stamping script: `bash tests/stamp-shared-files/test.sh`
+- Install the renderer's dependency (once per clone): `npm ci --ignore-scripts --prefix plugins/cc-visuals`
+- Test the renderer and its checks: `node --test "tests/visuals/*.test.mjs"`
 - Check docs across the plugin family: `python3 ../marketplace/scripts/check-doc-sync.py --root ..` (needs all family clones side by side)
 - Activate hooks (once per clone): `chmod +x .githooks/pre-commit && git config core.hooksPath .githooks`
 
@@ -39,7 +41,7 @@ Status: research phase, no skills yet, not in the marketplace. Order of work: re
 - Follow the [cc-plugin-repo-guideline](https://github.com/clever-cc-plugins/marketplace/blob/main/docs/cc-plugin-repo-guideline.md) for all structural decisions
 - Every change to skills, description or icon ends with the matching steps in `docs/family-docs.md`, in the same session, including the README files of the other repos
 - Releases are automatic once the first `v0.1.0` tag exists: `feat` → minor, `fix`/`perf` → patch, `!` or `BREAKING CHANGE:` → major, everything else → no release. Choose commit types accordingly
-- The plugin is written from scratch from requirements and public documentation. Don't copy code or rule texts from other projects, and don't open them as a template
+- The plugin is written from scratch from requirements and public documentation. Don't copy code or rule texts from other projects. Read them only when the owner points to them, and take over findings, not wording
 - Nothing project-specific goes into the plugin: colors, fonts, logos and layouts belong to the design kit of the project that uses it
 - The plugin never requires a sibling plugin; it uses one when it is installed
 

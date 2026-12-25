@@ -1,0 +1,37 @@
+# Design kit: <name of the project or brand>
+
+<One sentence: for whom this look stands. Name the documents the rules come from, with their paths.>
+
+## Character
+
+<Three to five words for what the look should feel like, each with what it means for a drawing and what it does not mean.>
+
+## Form rules
+
+<Corners, line widths, shapes, density, use of empty space. The device that makes the look recognisable, and where it appears. What the accent color is for.>
+
+## Icon style
+
+<Source and licence, line or filled, line width, corners. What to do when no icon fits.>
+
+## Do and don't
+
+<Rules from the project's own documents, in their wording. Forbidden pictures and phrases.>
+
+## Fonts
+
+<One line per font: file, licence as the user stated it, whether it may be used for rendering on this machine or a server.>
+
+## Preferences
+
+- Output folder:
+- Stop before drawing:
+- Account:
+- Language:
+- Address form:
+- Keep exports in Git:
+- Color world:
+
+## Open points
+
+<What is assumed, derived or still missing. Remove a line when it is settled.>

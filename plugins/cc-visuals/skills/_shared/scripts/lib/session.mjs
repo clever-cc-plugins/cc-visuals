@@ -1,0 +1,82 @@
+import { readFileSync } from "node:fs";
+import { extname } from "node:path";
+import { HEIGHT, WIDTH, compose } from "./compose.mjs";
+
+const ORIGIN = "http://kit.invalid";
+const TYPES = {
+  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+  ".ttf": "font/ttf", ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2",
+};
+
+// Tries the frame's title sizes from large to small. Returns the pages where none fits.
+function fitTitles(steps) {
+  // Measured line by line, because a title may stand at the bottom of its box and grow upwards.
+  const fitsIn = (title) => {
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const box = title.getBoundingClientRect();
+    return [...range.getClientRects()].every((line) => {
+      // The font reserves more height than a tight line height gives it. That part may stand out.
+      const spare = Math.max(0, line.height - (parseFloat(getComputedStyle(title).lineHeight) || line.height)) / 2;
+      const rounding = 2;
+      return line.left >= box.left - rounding && line.right <= box.right + rounding && line.top + spare >= box.top - rounding && line.bottom - spare <= box.bottom + rounding;
+    });
+  };
+  return steps.flatMap((sizes, i) => {
+    const title = document.querySelector(`[data-page="${i + 1}"] [data-slot="title"]`);
+    const fits = sizes.some((size) => {
+      title.style.fontSize = `${size}px`;
+      return fitsIn(title);
+    });
+    return fits ? [] : [{ page: i + 1, text: title.textContent }];
+  });
+}
+
+// Opens a piece in a page without scripts and network. Only files the kit and the piece name are served.
+export async function openPiece(browser, kit, piece) {
+  const { html, files, findings } = compose(kit, piece);
+  const context = await browser.newContext({
+    viewport: { width: WIDTH, height: HEIGHT },
+    javaScriptEnabled: false,
+    serviceWorkers: "block",
+  });
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.href === `${ORIGIN}/`) return route.fulfill({ contentType: "text/html", body: html });
+    const file = url.origin === ORIGIN && files.get(decodeURIComponent(url.pathname));
+    if (file) return route.fulfill({ contentType: TYPES[extname(file).toLowerCase()], body: readFileSync(file) });
+    const name = url.pathname.split("/").pop();
+    const page = piece.pages.findIndex((p) => p.centreHtml.includes(name)) + 1;
+    findings.push({ code: "blocked-resource", severity: "block", page: page || 1, text: url.href.replace(ORIGIN, ""), detail: "Only the kit's files and images in the piece's assets folder can be used." });
+    return route.abort();
+  });
+
+  const page = await context.newPage();
+  await page.goto(`${ORIGIN}/`);
+  const complete = await page.evaluate(() => [...document.querySelectorAll(".frame")].filter((f) => f.querySelectorAll("[data-slot]").length === 5 && f.querySelector(".centre")?.shadowRoot).length);
+  if (complete < piece.pages.length) {
+    // Something in this centre swallowed the rest of the document, so nothing after it can be judged.
+    findings.push({ code: "centre-markup", severity: "block", page: complete + 1, slot: "centre", detail: "A comment, style or other element is not closed." });
+    return { page, findings, broken: true, pageCount: piece.pages.length, close: () => context.close() };
+  }
+  const failed = await page.evaluate(() => document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === "error").map((f) => `${f.family} ${f.weight}`)));
+  for (const text of failed) findings.push({ code: "font-failed", severity: "block", page: 1, text, detail: "The font file could not be read." });
+  const steps = piece.pages.map((p) => kit.frames[p.frame].titleSteps);
+  for (const { page: number, text } of await page.evaluate(fitTitles, steps))
+    findings.push({ code: "title-too-long", severity: "block", page: number, slot: "title", text, detail: "The title does not fit in the smallest step. Shorten it, or split a long word." });
+
+  return { browser, page, cdp: await context.newCDPSession(page), findings, pageCount: piece.pages.length, close: () => context.close() };
+}
+
+// Size of the centre in each frame, which is what a drawing has to fit into.
+export async function centreSizes(browser, kit) {
+  const ids = Object.keys(kit.frames);
+  const pages = ids.map((frame) => ({ frame, kicker: "", title: "-", source: "", alt: "-", centreHtml: "" }));
+  const session = await openPiece(browser, kit, { dir: kit.dir, language: "en", world: kit.defaultWorld, pages });
+  try {
+    const sizes = await session.page.locator(".centre").evaluateAll((els) => els.map((el) => ({ width: el.clientWidth, height: el.clientHeight })));
+    return Object.fromEntries(ids.map((id, i) => [id, sizes[i]]));
+  } finally {
+    await session.close();
+  }
+}

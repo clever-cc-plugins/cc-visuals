@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
+import { lintCentre } from "./lib/check-paint.mjs";
+import { runChecks } from "./lib/checks.mjs";
+import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { loadKit } from "./lib/kit.mjs";
+import { loadPiece, newPieceDir } from "./lib/piece.mjs";
+import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
+import { centreSizes, openPiece } from "./lib/session.mjs";
+import { sideBySide } from "./lib/side-by-side.mjs";
+
+// Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
+class UsageError extends Error {}
+
+const usage = `Usage: visuals.mjs <command> [options]
+
+  setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
+  import-tokens <tokens.json of a Claude design system> --out <file>
+  validate --kit <dir> [--project <dir>] [--data <dir>]
+  new <output dir> --slug <slug> [--date YYYY-MM-DD]
+  render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
+  samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
+  side-by-side <image>... --out <file> [--data <dir>]
+`;
+
+const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
+
+const readOptional = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+
+const commands = {
+  setup: {
+    options: {
+      "install-library": { type: "boolean" },
+      "install-browser": { type: "boolean" },
+      "self-test": { type: "boolean" },
+    },
+    async run({ values }) {
+      if (values["install-library"]) {
+        if (!values.data) throw new UsageError("--install-library needs --data <dir>");
+        await installLibrary(values.data);
+      }
+      if (values["install-browser"]) await installBrowser(values.data);
+      const report = await setupReport({ dataDir: values.data, selfTest: values["self-test"] });
+      return { code: report.browser && report.node.ok ? 0 : 2, output: report };
+    },
+  },
+  "import-tokens": {
+    positionals: 1,
+    options: { out: { type: "string" } },
+    async run({ values, positionals: [input] }) {
+      if (!values.out) throw new UsageError("import-tokens needs --out <file>");
+      const { tokens, ignored } = importClaudeTokens(JSON.parse(readFileSync(input, "utf8")));
+      try {
+        writeFileSync(values.out, `${JSON.stringify(tokens, null, 2)}\n`, { flag: "wx" });
+      } catch (error) {
+        throw error.code === "EEXIST" ? new UsageError(`${values.out} already exists`) : error;
+      }
+      return { code: 0, output: { file: values.out, ignored } };
+    },
+  },
+  validate: {
+    options: kitOptions,
+    async run({ values }) {
+      if (!values.kit) throw new UsageError("validate needs --kit <dir>");
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        const sizes = await centreSizes(browser, kit);
+        const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
+        return { code: 0, output: { errors, version: kit.version, worlds: Object.keys(kit.worlds), frames } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  new: {
+    positionals: 1,
+    options: { slug: { type: "string" }, date: { type: "string" } },
+    async run({ values, positionals: [outDir] }) {
+      const date = values.date ?? new Date().toLocaleDateString("sv"); // The Swedish format is YYYY-MM-DD, in local time.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new UsageError("--date must look like 2026-01-31");
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(values.slug ?? "")) throw new UsageError("--slug needs lowercase letters, digits and hyphens");
+      return { code: 0, output: { dir: await newPieceDir(resolve(outDir), date, values.slug) } };
+    },
+  },
+  render: {
+    positionals: 1,
+    options: { ...kitOptions, final: { type: "boolean" } },
+    async run({ values, positionals: [dir] }) {
+      if (!values.kit) throw new UsageError("render needs --kit <dir>");
+      if (values.final) withdrawExport(dir);
+      const { kit, errors: kitErrors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors: kitErrors } };
+      const { piece, errors } = await loadPiece(dir, kit);
+      if (!piece) return { code: 1, output: { errors } };
+      const refused = piece.pages.flatMap((page, i) => lintCentre(page.centreHtml, i + 1));
+      if (refused.length) return { code: 1, output: { findings: refused, previews: [], files: [] } };
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const session = await openPiece(browser, kit, piece);
+        if (session.broken) return { code: 1, output: { findings: session.findings, previews: [], files: [] } };
+        const previews = await exportPreviews(session, piece.dir);
+        const facts = checkFacts({
+          ...piece,
+          planMd: readOptional(join(piece.dir, "plan.md")),
+          postMd: readOptional(join(piece.dir, "post.md")),
+          visibleText: await readVisibleText(session.page, piece),
+        });
+        const findings = [...session.findings, ...(await runChecks(session, kit, piece)), ...facts, ...checkRepetition(piece), ...checkSamplesStale(kit, info)];
+        const blocked = () => findings.some((f) => f.severity === "block");
+        const files = [];
+        if (values.final && !blocked()) {
+          const result = await exportFinal(session, piece, piece.dir);
+          findings.push(...result.findings);
+          if (!blocked()) {
+            writeManifest(piece.dir, { kit, piece, browser: info, files: result.files });
+            files.push(...result.files, "manifest.json");
+          }
+        }
+        return { code: blocked() ? 1 : 0, output: { findings, previews, files, browser: info } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  samples: {
+    options: { ...kitOptions, approve: { type: "boolean" }, compare: { type: "boolean" } },
+    async run({ values }) {
+      if (!values.kit) throw new UsageError("samples needs --kit <dir>");
+      if (Boolean(values.approve) === Boolean(values.compare)) throw new UsageError("samples needs either --approve or --compare");
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit);
+        if (!output) throw new UsageError("The samples were never approved. Look at them and run samples --approve first.");
+        return { code: output.findings.some((f) => f.severity === "block") ? 1 : 0, output };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  "side-by-side": {
+    positionals: Infinity,
+    options: { out: { type: "string" } },
+    async run({ values, positionals: images }) {
+      if (!images.length || !values.out) throw new UsageError("side-by-side needs images and --out <file>");
+      for (const image of images) if (!existsSync(image)) throw new UsageError(`${image} does not exist`);
+      if (existsSync(values.out)) throw new UsageError(`${values.out} already exists`);
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        writeFileSync(values.out, await sideBySide(browser, images), { flag: "wx" });
+      } finally {
+        await browser.close();
+      }
+      return { code: 0, output: { file: values.out } };
+    },
+  },
+};
+
+async function main([name, ...args]) {
+  const command = Object.hasOwn(commands, name ?? "") ? commands[name] : null;
+  if (!command) throw new UsageError(name ? `Unknown command: ${name}` : "No command given");
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options: { data: { type: "string" }, ...command.options }, allowPositionals: Boolean(command.positionals) });
+  } catch (error) {
+    throw new UsageError(error.message);
+  }
+  if (command.positionals !== Infinity && parsed.positionals.length !== (command.positionals ?? 0)) throw new UsageError(`${name} needs ${command.positionals} path(s)`);
+  return command.run(parsed);
+}
+
+try {
+  const { code, output } = await main(process.argv.slice(2));
+  console.log(JSON.stringify(output, null, 2));
+  process.exitCode = code;
+} catch (error) {
+  if (error instanceof SetupError) console.log(JSON.stringify(error.report, null, 2));
+  console.error(error instanceof UsageError ? `${error.message}\n\n${usage}` : error instanceof SetupError ? error.message : error.stack);
+  process.exitCode = 2;
+}

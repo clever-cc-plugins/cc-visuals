@@ -1,0 +1,126 @@
+import { spawn } from "node:child_process";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
+import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
+import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
+import { openPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/session.mjs";
+
+export const pluginRoot = fileURLToPath(new URL("../../plugins/cc-visuals/", import.meta.url));
+const cli = join(pluginRoot, "skills/_shared/scripts/visuals.mjs");
+
+export const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), "cc-visuals-")));
+
+export function runCli(args, { env = {}, cwd } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, ...env }, cwd });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      let json = null;
+      try {
+        json = JSON.parse(stdout);
+      } catch {
+        // Left as null: the assertion on json then shows the missing output.
+      }
+      resolve({ code, json, stderr });
+    });
+  });
+}
+
+export const kitNames = ["harbor", "orchard"];
+export const projectDir = (name) => fileURLToPath(new URL(`fixtures/kits/${name}`, import.meta.url));
+export const kitDir = (name) => join(projectDir(name), "kit");
+
+// A copy of a fixture project that a test may change.
+export function copyProject(name, folder = "project") {
+  const project = join(tempDir(), folder);
+  cpSync(projectDir(name), project, { recursive: true });
+  return { project, kit: join(project, "kit") };
+}
+
+export function brokenKit(name, mutate, files = {}) {
+  const { project, kit } = copyProject(name);
+  const file = join(kit, "kit.json");
+  const json = JSON.parse(readFileSync(file, "utf8"));
+  mutate(json);
+  writeFileSync(file, JSON.stringify(json));
+  for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
+  return loadKit(kit, project);
+}
+
+const boldFrame = { harbor: "poster", orchard: "card" };
+const quietFrame = { harbor: "sheet", orchard: "note" };
+export const frameFor = (name, role = "bold") => (role === "bold" ? boldFrame : quietFrame)[name];
+
+export const plainCentre = '<p style="font-size:40px;margin:60px;color:var(--role-text)">Plain text</p>';
+
+// Writes a piece into a copy of a fixture project. Each page may set `html` for its centre.
+export function makePiece(name, { pages = [{}], folder, ...piece } = {}) {
+  const { project, kit } = copyProject(name, folder);
+  const dir = join(project, "posts/2026-01-02-test");
+  mkdirSync(join(dir, "pages"), { recursive: true });
+  const full = pages.map(({ html = plainCentre, role, ...page }, i) => {
+    const centre = `pages/${String(i + 1).padStart(2, "0")}.html`;
+    writeFileSync(join(dir, centre), html);
+    return { frame: frameFor(name, role), kicker: "Kicker", title: "A short title", source: "", alt: `Alt ${String.fromCharCode(97 + i)}`, centre, ...page };
+  });
+  writeFileSync(join(dir, "piece.json"), JSON.stringify({ schema: 1, form: "image", language: "en", composition: "test", pages: full, ...piece }));
+  return { project, kitPath: kit, dir };
+}
+
+// Opens a generated piece and hands the session to `use`.
+export async function withPiece(browser, name, spec, use) {
+  const made = makePiece(name, spec);
+  const { kit, errors } = await loadKit(made.kitPath, made.project);
+  const loaded = await loadPiece(made.dir, kit);
+  const problems = [...errors, ...loaded.errors];
+  if (problems.length) throw new Error(JSON.stringify(problems));
+  const session = await openPiece(browser, kit, loaded.piece);
+  try {
+    return await use(session, { ...made, kit, piece: loaded.piece });
+  } finally {
+    await session.close();
+  }
+}
+
+export const pngSize = (buffer) => [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+
+// The findings of a one-page piece with the given centre. `page` overrides title, role and so on.
+export const findingsFor = (browser, name, html, page = {}) =>
+  withPiece(browser, name, { pages: [{ html, ...page }] }, async (session, { kit, piece }) => [...session.findings, ...(session.broken ? [] : await runChecks(session, kit, piece))]);
+
+// Findings of a plain piece whose frame has extra CSS.
+export async function brokenFrame(browser, name, frame, css, page = {}) {
+  const { project, kitPath, dir } = makePiece(name, { pages: [page] });
+  appendFileSync(join(kitPath, `frames/${frame}.css`), css);
+  const { kit } = await loadKit(kitPath, project);
+  const { piece } = await loadPiece(dir, kit);
+  const session = await openPiece(browser, kit, piece);
+  try {
+    return [...session.findings, ...(await runChecks(session, kit, piece))];
+  } finally {
+    await session.close();
+  }
+}
+
+// Checks many centres in one document, one page each, which is far quicker than one browser page per
+// centre. Resolves to a list of findings per page. Longer than a real document may be, so it skips loadPiece.
+export async function findingsPerPage(browser, name, pages, overrides = {}) {
+  const { project, kitPath, dir } = makePiece(name, { pages, ...overrides });
+  const { kit } = await loadKit(kitPath, project);
+  const json = JSON.parse(readFileSync(join(dir, "piece.json"), "utf8"));
+  const piece = { ...json, dir, world: kit.defaultWorld, pages: json.pages.map((page, i) => ({ ...page, centreHtml: pages[i].html ?? plainCentre })) };
+  const session = await openPiece(browser, kit, piece);
+  try {
+    const findings = [...session.findings, ...(await runChecks(session, kit, piece))];
+    return pages.map((_, i) => findings.filter((f) => f.page === i + 1));
+  } finally {
+    await session.close();
+  }
+}

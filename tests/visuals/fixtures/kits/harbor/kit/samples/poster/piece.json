@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "form": "image",
+  "language": "en",
+  "composition": "sample",
+  "pages": [
+    {
+      "frame": "poster",
+      "kicker": "Sample",
+      "title": "A sample title that runs over two lines",
+      "source": "Source: sample",
+      "centre": "centre.html",
+      "alt": "Sample page"
+    }
+  ]
+}
