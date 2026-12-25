@@ -144,7 +144,7 @@
     "placements": {
       "web": {
         "kind": "website",
-        "width": 1600,
+        "width": 1200,
         "shownAt": "1100px",
         "minType": "14px"
       }

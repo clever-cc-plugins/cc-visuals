@@ -26,7 +26,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
-  graphic <file.svg>... --kit <dir> [--project <dir>] [--final] [--png] [--pdf] [--double] [--keep <export>]... [--data <dir>]
+  graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--keep <export>]... [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -135,11 +135,13 @@ const commands = {
   },
   graphic: {
     positionals: Infinity,
-    options: { ...kitOptions, final: { type: "boolean" }, png: { type: "boolean" }, pdf: { type: "boolean" }, double: { type: "boolean" }, keep: { type: "string", multiple: true, default: [] } },
+    options: { ...kitOptions, text: { type: "string", multiple: true, default: [] }, final: { type: "boolean" }, png: { type: "boolean" }, pdf: { type: "boolean" }, double: { type: "boolean" }, keep: { type: "string", multiple: true, default: [] } },
     async run({ values, positionals }) {
       if (!values.kit || !positionals.length) throw new UsageError("graphic needs SVG files and --kit <dir>");
       const files = positionals.map((file) => resolve(file));
       for (const file of files) if (extname(file).toLowerCase() !== ".svg" || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not an SVG file`);
+      for (const file of values.text) if (!existsSync(file)) throw new UsageError(`${file} does not exist`);
+      const sourceText = values.text.map((file) => readFileSync(file, "utf8")).join("\n\n");
       const folders = [...new Set(files.map((file) => dirname(file)))];
       const keep = values.keep.map((file) => resolve(file));
       for (const file of keep) if (!folders.some((dir) => dirname(file) === join(dir, "export"))) throw new UsageError(`${file} is not an export of these graphics`);
@@ -149,7 +151,7 @@ const commands = {
       const { browser, info } = await launch({ dataDir: values.data });
       try {
         const graphics = [];
-        for (const file of files) graphics.push(await processGraphic(browser, kit, file, values));
+        for (const file of files) graphics.push(await processGraphic(browser, kit, file, { ...values, sourceText }));
         for (const dir of folders) keepExports(dir, keep);
         return { code: graphics.some((g) => g.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { graphics, browser: info } };
       } finally {

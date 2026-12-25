@@ -46,7 +46,7 @@ function importGraphic(source) {
   const language = attribute("lang") || attribute("xml:lang");
   document.documentElement.lang = language;
   document.title = root.querySelector(":scope > title")?.textContent ?? "";
-  return { lint, size, language, placements: attribute("data-placements").split(/\s+/).filter(Boolean), form: attribute("data-form"), title: root.querySelector(":scope > title")?.textContent ?? "", kicker: attribute("data-kicker"), world: attribute("data-world"), before: outside.slice(0, at), after: outside.slice(at + 1) };
+  return { lint, size, language, placements: attribute("data-placements").split(/\s+/).filter(Boolean), form: attribute("data-form"), title: root.querySelector(":scope > title")?.textContent ?? "", alt: root.querySelector(":scope > desc")?.textContent ?? "", kicker: attribute("data-kicker"), world: attribute("data-world"), before: outside.slice(0, at), after: outside.slice(at + 1) };
 }
 
 export async function openGraphic(browser, kit, source) {
@@ -92,7 +92,7 @@ html, body { margin: 0; }
 
   const [width, height] = read.size;
   await page.setViewportSize({ width: Math.ceil(width), height: Math.ceil(height) });
-  const { placements, form, title, kicker, language, before, after } = read;
+  const { placements, form, title, alt, kicker, language, before, after } = read;
   await page.evaluate(
     (roles) => {
       const frame = document.querySelector(".frame");
@@ -106,7 +106,7 @@ html, body { margin: 0; }
   const strictest = (minType) => Math.max(...places.map(({ shownAt }) => minTypeIn({ minType, shownAt }, width)));
   const minType = Math.max(...places.map((place) => minTypeIn(place, width)));
   const rules = { canvas: { width, height }, margin: kit.graphics.margin, minDistance: kit.minDistance, minType, minTypeSmall: minType, largeType: strictest(24), largeBoldType: strictest(18.66), svgText: true };
-  return { ...session, size: { width, height }, rules, world, placements, form, title, kicker, language, around: { before, after } };
+  return { ...session, size: { width, height }, rules, world, placements, form, title, alt, kicker, language, around: { before, after } };
 }
 
 const cssName = (family) => (/^[a-z][\w-]*( [a-z][\w-]*)*$/i.test(family) ? family : cssString(family).replace(/^"(.*)"$/, "'$1'"));

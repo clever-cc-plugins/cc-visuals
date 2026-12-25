@@ -32,7 +32,7 @@ const cases = [
 
 for (const name of kitNames)
   describe(name, { concurrency: 4 }, () => {
-    for (const file of graphicFixtures) test(`${file} has no findings`, async () => assert.deepEqual(await graphicFindings(browser, name, graphicFixture(name, file)), []));
+    for (const file of graphicFixtures) test(`${file} has no findings`, async () => assert.deepEqual(await graphicFindings(browser, name, graphicFixture(name, file), undefined, { sourceText: "40, 25, 10 and 1.34" }), []));
 
     for (const [label, code, fires, passes] of cases)
       test(label, async () => {

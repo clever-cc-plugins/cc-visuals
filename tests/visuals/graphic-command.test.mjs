@@ -70,6 +70,17 @@ describe("graphic", { concurrency: 3 }, () => {
     assert.deepEqual((await made.command("graphic", ["en.svg"], "--final", "--png")).json.graphics[0].exports, ["export/en.png"]);
   });
 
+  test("numbers may come from the text the graphic stands in", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("40 boats")), "text.md": "We counted 40 boats.\n" });
+    const bare = await made.command("graphic", ["one.svg"]);
+    assert.deepEqual([bare.code, bare.json.graphics[0].findings.map((f) => f.code)], [1, ["number-unsourced"]]);
+    const sourced = await made.command("graphic", ["one.svg"], "--text", join(made.dir, "text.md"));
+    assert.deepEqual([sourced.code, sourced.json.graphics[0].findings], [0, []]);
+    writeFileSync(join(made.dir, "plan.md"), "## Facts\n\n| Fact | Source |\n| --- | --- |\n| 40 boats | the request |\n");
+    assert.equal((await made.command("graphic", ["one.svg"])).code, 0);
+    assert.equal((await made.command("graphic", ["one.svg"], "--text", join(made.dir, "missing.md"))).code, 2);
+  });
+
   test("a refused export removes the older one", async () => {
     const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("Boats")), "two.svg": graphicWith("harbor", label("Sails")) });
     await made.command("graphic", ["one.svg", "two.svg"], "--final");

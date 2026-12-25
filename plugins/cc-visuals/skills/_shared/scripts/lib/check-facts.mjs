@@ -64,22 +64,30 @@ function readFacts(planMd) {
     .map(([fact = "", source = ""]) => ({ fact, source }));
 }
 
-// `visibleText` lists what the pages show: { page, slot, text, structural }, where `structural` holds the step numbers
-// that may appear without a fact. Findings in the post text and the document title have page 0.
-export function checkFacts({ planMd, postMd, visibleText, language, series }) {
-  const findings = [];
+// Every number the fact list of plan.md vouches for. `possible` holds readings with the marks of another language.
+function numbersOfFacts(planMd, language) {
   const { decimal } = marksOf(language);
-  const known = new Set();
-  const possible = new Set();
+  const [known, possible, findings] = [new Set(), new Set(), []];
   for (const { fact, source } of readFacts(planMd)) {
     if (!source) findings.push({ code: "fact-without-source", severity: "block", page: 0, slot: "plan", text: fact, detail: "Name the source of this fact in plan.md, or leave the fact out." });
-    for (const number of extractNumbers(fact, language)) {
-      known.add(dateKey(number));
-      if (dateKey(number) !== number) for (const part of number.split(/[./-]/)) known.add(plain(part)); // The date may be written out.
-    }
+    addNumbers(known, extractNumbers(fact, language));
     // A fact copied from a source in another language: 1.200 can be 1200 or 1.2.
     for (const number of extractNumbers(fact, language, decimal === "," ? "." : ",")) possible.add(number);
   }
+  return { known, possible, findings };
+}
+
+function addNumbers(known, numbers) {
+  for (const number of numbers) {
+    known.add(dateKey(number));
+    if (dateKey(number) !== number) for (const part of number.split(/[./-]/)) known.add(plain(part)); // The date may be written out.
+  }
+}
+
+// `visibleText` lists what the pages show: { page, slot, text, structural }, where `structural` holds the step numbers
+// that may appear without a fact. Findings in the post text and the document title have page 0.
+export function checkFacts({ planMd, postMd, visibleText, language, series }) {
+  const { known, possible, findings } = numbersOfFacts(planMd, language);
   // "2 of 3" in any language and order: both numbers close together, with no sentence mark between them.
   const between = "[^\\d\\n.:;!?。：；！？]{1,10}";
   const numbering = series && new RegExp(`(?<!\\d)(?:${series.part}${between}${series.of}|${series.of}${between}${series.part})(?!\\d)`, "gu");
@@ -92,6 +100,33 @@ export function checkFacts({ planMd, postMd, visibleText, language, series }) {
       if (possible.has(number)) add("number-ambiguous", "warn", "The fact list has this number with marks that mean another number in the language of the post. Check it, and write the fact as the post does.");
       else add("number-unsourced", "block", "This number is not in the fact list of plan.md. Add it with its source, or remove it.");
     }
+  }
+  return findings;
+}
+
+// The same for one graphic. Its numbers may also come from the text it stands in. Values of a chart need a visible
+// label; points may be named in the text or the fact list instead.
+export function checkGraphicFacts({ visibleText, values, sourceText, planMd, language }) {
+  const { known, possible, findings } = numbersOfFacts(planMd, language);
+  // Alternative texts and notes of graphics that already stand in the text would vouch for themselves.
+  addNumbers(known, extractNumbers(sourceText.replace(/!\[[^\]]*\]\([^)]*\)|<!--.*?-->/gs, ""), language));
+  const shown = new Set();
+  const reported = new Set();
+  for (const { slot, text, structural = "" } of visibleText) {
+    const steps = extractNumbers(structural, language);
+    for (const number of extractNumbers(text, language)) {
+      if (slot !== "alt") shown.add(number);
+      if (known.has(dateKey(number)) || steps.includes(number) || reported.has(number)) continue;
+      reported.add(number);
+      const add = (code, severity, detail) => findings.push({ code, severity, page: 1, slot, text: number, detail });
+      if (possible.has(number)) add("number-ambiguous", "warn", "The fact list has this number with marks that mean another number in the language of the graphic. Check it, and write the fact as the graphic does.");
+      else add("number-unsourced", "block", "This number stands neither in the text nor in the fact list of plan.md. Correct it, or add it there with its source.");
+    }
+  }
+  for (const { value, chart, slot } of values) {
+    const number = String(Math.abs(value));
+    if (shown.has(number) || (chart === "points" && known.has(number))) continue;
+    findings.push({ code: "chart-label", severity: "block", page: 1, slot, text: String(value), detail: chart === "points" ? "This value stands neither in the graphic nor in the text or the fact list." : "This value is not written in the graphic, so nobody can check the drawing. Label it with the same number." });
   }
   return findings;
 }

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openGraphic, setGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
+import { checkGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-graphic.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
@@ -175,6 +176,13 @@ export function makeGraphics(kitName, sources, { folder = "graphics", change } =
   return { project, kitPath: kit, dir, command, read, manifest: () => JSON.parse(read("manifest.json")) };
 }
 
-// All findings of a graphic, as the command would report them.
-export const graphicFindings = (browser, kitName, source, change) =>
-  withGraphic(browser, kitName, source, async (session, { findings }, kit) => [...session.findings, ...findings, ...(session.broken ? [] : await runChecks(session, kit))], change);
+// All findings of a graphic, as the command would report them. `input` holds planMd, sourceText and others.
+export const graphicFindings = (browser, kitName, source, change, input = {}) =>
+  withGraphic(browser, kitName, source, async (session, { findings }, kit) => [...session.findings, ...findings, ...(session.broken ? [] : [...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, input))])], change);
+
+// Only what checkGraphic finds, which is much faster than all checks.
+export const graphicRules = (browser, kitName, source, input = {}) =>
+  withGraphic(browser, kitName, source, (session, _, kit) => {
+    if (session.broken) throw new Error(JSON.stringify(session.findings));
+    return checkGraphic(session, kit, input);
+  });

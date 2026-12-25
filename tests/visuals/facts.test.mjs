@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkFacts, extractNumbers } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-facts.mjs";
+import { checkFacts, checkGraphicFacts, extractNumbers } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-facts.mjs";
 
 test("number formats are equal", () => {
   for (const [text, language] of [["1.200,5", "de"], ["1,200.5", "en"], ["1200.5", "en"], ["1\u202f200,5", "de"], ["1\u00a0200,5", "de"], ["1.200,50", "de"]])
@@ -109,4 +109,33 @@ test("the numbering of a series is no claim, other numbers still are", () => {
   assert.equal(check({ series, postMd: "3 boats sank" }).length, 1);
   assert.equal(check({ series, postMd: "Part 2: 3 boats sank" }).length, 2);
   assert.equal(check({ postMd: "Part 2 of 3" }).length, 2);
+});
+
+const graphicFacts = (input) => checkGraphicFacts({ visibleText: [], values: [], sourceText: "", planMd: "", language: "en", ...input }).map((f) => [f.code, f.severity, f.text]);
+const label = (text) => [{ slot: "text-1", text }];
+
+test("a number in a graphic comes from the text or from the fact list", () => {
+  const visibleText = label("40 boats");
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "We counted 40 boats." }), []);
+  assert.deepEqual(graphicFacts({ visibleText, planMd: plan("| 40 boats | the request |") }), []);
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "Many boats." }), [["number-unsourced", "block", "40"]]);
+  assert.deepEqual(graphicFacts({ visibleText: [{ ...label("Step 40")[0], structural: "40" }] }), []);
+});
+
+test("an alternative text already placed in the text is no source", () => {
+  const visibleText = label("40 boats");
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "Boats.\n\n![40 boats](graphics/boats.png)\n<!-- graphic: 40 boats -->" }).length, 1);
+});
+
+test("the same number is reported once", () => {
+  assert.equal(graphicFacts({ visibleText: [...label("40 boats"), { slot: "title", text: "40 boats" }] }).length, 1);
+});
+
+test("values of a chart have a visible label", () => {
+  const values = (value, chart = "bars") => [{ value, chart, slot: "shape-1" }];
+  const german = { language: "de", sourceText: "1.200,5 und −12 und 7", visibleText: label("1.200,5 und −12") };
+  assert.deepEqual(graphicFacts({ ...german, values: [...values(1200.5), ...values(-12)] }), []);
+  assert.deepEqual(graphicFacts({ ...german, values: values(7) }), [["chart-label", "block", "7"]]);
+  assert.deepEqual(graphicFacts({ ...german, values: values(7, "points") }), []);
+  assert.deepEqual(graphicFacts({ ...german, values: values(8, "points") }), [["chart-label", "block", "8"]]);
 });

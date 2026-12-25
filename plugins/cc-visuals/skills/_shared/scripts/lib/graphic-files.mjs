@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pluginVersion, printPdf, readManifest, removeInside, shoot, writeInside } from "./export.mjs";
+import { checkGraphic } from "./check-graphic.mjs";
 import { runChecks } from "./checks.mjs";
 import { describeElements, needsPicture, openGraphic, setGraphic } from "./graphic.mjs";
 
@@ -16,10 +17,17 @@ export function recordGraphic(dir, name, record) {
   writeInside(dir, "manifest.json", `${JSON.stringify({ schema: 1, graphics }, null, 2)}\n`);
 }
 
+const readOptional = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+
+const otherGraphics = (dir, name) =>
+  Object.entries(readRecords(dir))
+    .filter(([other]) => other !== name && existsSync(join(dir, `${other}.svg`)))
+    .map(([other, { form, language, title }]) => ({ file: `${other}.svg`, form, language, title }));
+
 const blocks = (findings) => findings.some((f) => f.severity === "block");
 
 // Sets one graphic, writes it back with its previews and, with `final`, its exports.
-export async function processGraphic(browser, kit, file, { final, png, pdf, double }) {
+export async function processGraphic(browser, kit, file, { final, png, pdf, double, sourceText }) {
   const dir = dirname(file);
   const name = basename(file).replace(/\.svg$/i, "");
   const before = readFileSync(file, "utf8");
@@ -37,7 +45,7 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
     if (session.broken) return refuse(session.findings);
     const { size } = session;
     const set = await setGraphic(session, kit);
-    const findings = [...session.findings, ...set.findings, ...(await runChecks(session, kit))];
+    const findings = [...session.findings, ...set.findings, ...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, { planMd: readOptional(join(dir, "plan.md")), sourceText, others: otherGraphics(dir, name) }))];
     if (set.source !== before) writeInside(dir, basename(file), set.source);
 
     const previews = [];
