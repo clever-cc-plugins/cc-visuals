@@ -24,6 +24,7 @@ function measure({ clear, svgText }) {
   };
 
   const scaleOf = (el) => {
+    if (svgText) return globalThis.ccVisuals.scaleOf(el);
     let scale = 1;
     for (let p = el; p; p = parentOf(p)) {
       const style = getComputedStyle(p);
@@ -101,30 +102,51 @@ function measure({ clear, svgText }) {
     return boxes;
   };
 
-  // The color a shape paints at this place, or null. `solid` is false where something shines through.
-  const paintAt = (shape, point) => {
+  // Everything about a shape that is the same for all points, read only once.
+  const painters = new Map();
+  const painterOf = (shape) => {
+    if (painters.has(shape)) return painters.get(shape);
     const r = shape.getBoundingClientRect();
     const style = getComputedStyle(shape);
     const reach = parseFloat(style.strokeWidth) * 2;
-    if (point.x < r.left - reach || point.x > r.right + reach || point.y < r.top - reach || point.y > r.bottom + reach) return null;
-    const local = point.matrixTransform(shape.getScreenCTM().inverse());
     let opacity = 1;
     for (let p = shape; p instanceof SVGElement; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
-    const paint = (color, own) => ({ color, solid: opacity * Number(own) === 1 && !/^rgba|\//.test(color) });
-    if (style.stroke !== "none" && !isClear(style.stroke) && shape.isPointInStroke(local)) return paint(style.stroke, style.strokeOpacity);
-    if (style.fill !== "none" && !isClear(style.fill) && shape.isPointInFill(local)) return paint(style.fill, style.fillOpacity);
+    const paint = (color, own) => color !== "none" && !isClear(color) && { color, solid: opacity * Number(own) === 1 && !/^rgba|\//.test(color) };
+    const painter = {
+      left: r.left - reach,
+      top: r.top - reach,
+      right: r.right + reach,
+      bottom: r.bottom + reach,
+      toLocal: shape.getScreenCTM().inverse(),
+      stroke: paint(style.stroke, style.strokeOpacity),
+      fill: paint(style.fill, style.fillOpacity),
+    };
+    painters.set(shape, painter);
+    return painter;
+  };
+
+  // The color a shape paints at this place, or null. `solid` is false where something shines through.
+  const paintAt = (shape, point) => {
+    const { left, top, right, bottom, toLocal, stroke, fill } = painterOf(shape);
+    if (point.x < left || point.x > right || point.y < top || point.y > bottom) return null;
+    const local = point.matrixTransform(toLocal);
+    if (stroke && shape.isPointInStroke(local)) return stroke;
+    if (fill && shape.isPointInFill(local)) return fill;
     return null;
   };
 
   // Of the points on the outline of shapes[index], those where a reader sees an edge: nothing solid lies on top, and
   // the color differs from what lies directly below.
-  const seen = (points, shapes, index, colors, surface) =>
-    points.filter(([x, y]) => {
+  const seen = (points, shapes, index, colors, surface) => {
+    const [above, below] = [shapes.slice(index + 1), shapes.slice(0, index).reverse()];
+    return points.filter(([x, y]) => {
       const point = new DOMPoint(x, y);
-      if (shapes.slice(index + 1).some((shape) => paintAt(shape, point)?.solid)) return false;
-      const below = shapes.slice(0, index).reverse().map((shape) => paintAt(shape, point)).find(Boolean)?.color ?? surface;
-      return colors.some((color) => color !== below);
+      if (above.some((shape) => paintAt(shape, point)?.solid)) return false;
+      const next = below.find((shape) => paintAt(shape, point));
+      const color = next ? paintAt(next, point).color : surface;
+      return colors.some((own) => own !== color);
     });
+  };
 
   const outline = (shape, index, shapes) => {
     const style = getComputedStyle(shape);

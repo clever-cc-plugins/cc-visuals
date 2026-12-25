@@ -28,7 +28,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
-  adopt <folder of graphics> --kit <dir> [--project <dir>] [--data <dir>]
+  adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
@@ -165,11 +165,13 @@ const commands = {
   },
   adopt: {
     positionals: 1,
-    options: kitOptions,
+    options: { ...kitOptions, edited: { type: "string", multiple: true, default: [] } },
     async run({ values, positionals: [folder] }) {
       if (!values.kit || !folder) throw new UsageError("adopt needs a folder of graphics and --kit <dir>");
       const dir = resolve(folder);
       if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${dir} is not a folder`);
+      const edited = values.edited.map((file) => resolve(file));
+      for (const file of edited) if (dirname(file) !== dir || !existsSync(file)) throw new UsageError(`${file} is not a graphic in ${dir}`);
       readRecords(dir);
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
@@ -178,7 +180,7 @@ const commands = {
       const { browser } = await launch({ dataDir: values.data });
       try {
         const files = [];
-        for (const name of names) files.push(await adoptGraphic(browser, kit, join(dir, name)));
+        for (const name of names) files.push(await adoptGraphic(browser, kit, join(dir, name), { isEdited: edited.includes(join(dir, name)) }));
         return { code: files.some((f) => f.findings.some((x) => x.severity === "block")) ? 1 : 0, output: { files } };
       } finally {
         await browser.close();

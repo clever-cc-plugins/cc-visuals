@@ -76,6 +76,7 @@ export function setIcons({ icons, colors }) {
     el.setAttribute("transform", `translate(${round(x + (size - width * scale) / 2 - left * scale)} ${round(y + (size - height * scale) / 2 - top * scale)}) scale(${round(scale)})`);
 
     const shapes = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    shapes.setAttribute("fill", "currentColor"); // Without any color an icon would be black.
     for (const { name, value } of drawing.attributes) if (/^(fill|stroke)/.test(name)) shapes.setAttribute(name, value);
     shapes.append(...[...drawing.children].filter((child) => !["title", "desc", "metadata"].includes(child.localName)));
     for (const part of [shapes, ...shapes.querySelectorAll("*")]) for (const { name, value } of [...part.attributes]) if (/^currentcolor$/i.test(value)) part.setAttribute(name, colors[color]);
@@ -263,7 +264,10 @@ export function setTexts({ fallbacks, lang }) {
       });
     });
     ruler.remove();
-    el.replaceChildren(...written);
+    const comments = document.createTreeWalker(el, NodeFilter.SHOW_COMMENT);
+    const kept = [];
+    while (comments.nextNode()) kept.push(comments.currentNode);
+    el.replaceChildren(...kept, ...written);
   };
 
   managedTexts().forEach(setText);

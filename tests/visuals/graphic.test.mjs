@@ -80,6 +80,12 @@ test("special characters and comments survive two calls", async () => {
   assert.ok(twice.source.includes(words) && twice.source.includes("<!-- keep < me -->"));
 });
 
+test("a comment inside a text stays when the tool writes its lines", async () => {
+  const once = await setText(text('Haul <!-- from the lake --><tspan font-weight="700">the boat<!-- or two --></tspan> out', 'data-width="300"'));
+  assert.match(once.source, /<!-- from the lake --><!-- or two --><tspan/);
+  assert.equal((await set("harbor", once.source)).source, once.source);
+});
+
 test("a centred line with a fallback run gets one start per run", async () => {
   const { source, findings } = await setText(text("Port 港 and more", 'text-anchor="middle" data-width="900"'), {}, withFallback);
   assert.deepEqual(findings, []);
@@ -222,6 +228,25 @@ test("an icon has its color, and is not doubled by a second call", async () => {
   assert.equal((await set("harbor", source)).source.match(/<circle/g).length, 1);
 });
 
+const leafAs = (svg) => ({ files: { "../brand/icons/leaf.svg": () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${svg}</svg>` } });
+const leaf = graphicWith("harbor", '<g data-icon="leaf" data-box="400 300 60" data-color="accent"/>');
+
+test("an icon that names no color at all gets the chosen one", async () => {
+  const { source, findings } = await set("harbor", leaf, leafAs('<path d="M2 2H22V22Z"/>'));
+  assert.deepEqual(findings, []);
+  assert.match(source, /<g fill="#17463a"><path d="M2 2H22V22Z"\/><\/g>/);
+});
+
+test("parts of the kit may use what is not for our own drawings, also in the second call", async () => {
+  const change = leafAs('<clipPath id="cut"><path d="M0 0H12V24H0Z"/></clipPath><path clip-path="url(#cut)" d="M2 2H22V22Z"/>');
+  const once = await set("harbor", leaf, change);
+  assert.match(once.source, /<clipPath/);
+  await withGraphic(browser, "harbor", once.source, async (session, twice) => {
+    assert.deepEqual([...session.findings, ...twice.findings], []);
+    assert.equal(twice.source, once.source);
+  }, change);
+});
+
 test("the header holds kicker and title, and follows a new title", async () => {
   const { source } = await setText('<g data-header=""/>', { attributes: 'data-kicker="A &amp; B"' });
   assert.match(source, /data-slot="kicker"[^>]*>A &amp; B</);
@@ -276,6 +301,7 @@ const forbidden = [
   [svg("<marker/>"), "graphic-format"],
   [svg("<filter/>"), "graphic-format"],
   [svg("<mask/>"), "graphic-format"],
+  [svg("<clipPath/>"), "graphic-format"],
   [svg('<image href="data:image/png;base64,AAAA"/>'), "graphic-format"],
   [`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">${svg()}`, "graphic-format"],
   [svg('<linearGradient id="a"/>'), "graphic-format"],

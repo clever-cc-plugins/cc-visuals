@@ -58,6 +58,7 @@ export async function loadKit(kitDir, projectDir) {
   } catch (error) {
     return { kit: null, errors: [{ field: "kit.json", message: error.message }] };
   }
+  if (!isObject(json)) return { kit: null, errors: [{ field: "kit.json", message: "must be an object" }] };
   const root = realpathSync(projectDir);
 
   const file = (field, path, extensions) => {
@@ -74,6 +75,7 @@ export async function loadKit(kitDir, projectDir) {
     fail(field, "at least one entry is required");
     return [];
   };
+  const isGroup = (field, value) => isObject(value) || fail(field, "must be an object");
 
   if (json.schema !== 1) fail("schema", "must be 1");
   if (!isText(json.version)) fail("version", "a version such as 1.0.0 is required");
@@ -107,6 +109,7 @@ export async function loadKit(kitDir, projectDir) {
   else
     json.fonts.forEach((font, i) => {
       const at = `fonts[${i}]`;
+      if (!isGroup(at, font)) return;
       if (!isText(font.family)) fail(`${at}.family`, "a family name is required");
       if (!/^\d{1,4}( \d{1,4})?$/.test(font.weight)) fail(`${at}.weight`, 'one weight such as "400" or a range such as "200 800" is required');
       if (!["normal", "italic"].includes(font.style)) fail(`${at}.style`, "must be normal or italic");
@@ -117,6 +120,7 @@ export async function loadKit(kitDir, projectDir) {
 
   const logos = {};
   for (const [name, logo] of json.logos === undefined ? [] : entries("logos", json.logos)) {
+    if (!isGroup(`logos.${name}`, logo)) continue;
     if (!isText(logo.alt)) fail(`logos.${name}.alt`, "an alternative text is required");
     logos[name] = { alt: logo.alt, file: file(`logos.${name}.file`, logo.file, IMAGES) };
   }
@@ -131,6 +135,7 @@ export async function loadKit(kitDir, projectDir) {
   const frames = {};
   for (const [id, frame] of json.frames === undefined ? [] : entries("frames", json.frames)) {
     const at = `frames.${id}`;
+    if (!isGroup(at, frame)) continue;
     if (!NAME.test(id)) fail(at, "names use lowercase letters, digits and hyphens");
     if (!FRAME_ROLES.includes(frame.role)) fail(`${at}.role`, "must be bold or quiet");
     const steps = frame.titleSteps;
@@ -161,6 +166,7 @@ export async function loadKit(kitDir, projectDir) {
       fail(`worlds.${name}`, "names use lowercase letters, digits and hyphens");
       continue;
     }
+    if (!isGroup(`worlds.${name}`, world) || !isGroup(`worlds.${name}.logos`, world.logos ?? {})) continue;
     worldUse[name] = world.use;
     worldLogos[name] = world.logos ?? {};
     for (const [from, to] of Object.entries(worldLogos[name]))

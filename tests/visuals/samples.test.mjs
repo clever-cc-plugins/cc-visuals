@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { changeKit, graphicFixture, kitNames, makeGraphics, makePiece, pngSize, runCli } from "./helpers.mjs";
+import { changeKit, graphicFixture, graphicWith, kitNames, makeGraphics, makePiece, pngSize, runCli } from "./helpers.mjs";
 
 const samples = ({ kitPath, project }, mode) => runCli(["samples", "--kit", kitPath, "--project", project, mode]);
 const css = (made, frame, extra) => appendFileSync(join(made.kitPath, `frames/${frame}.css`), extra);
@@ -104,6 +104,19 @@ describe("samples", { concurrency: 3 }, () => {
     assert.deepEqual([...new Set(json.findings.map((f) => `${f.code} ${f.sample}`))], ["sample-shifted steps"]);
     writeFileSync(file, graphicFixture("harbor", "steps").replace("<path", "<script/><path"));
     assert.deepEqual((await samples(made, "--approve")).json.findings.map((f) => f.code), ["graphic-active"]);
+  });
+
+  test("a chart in a sample needs labels only where the drawing alone has to show them", async () => {
+    const made = makePiece("harbor");
+    rmSync(join(made.kitPath, "samples"), { recursive: true });
+    mkdirSync(join(made.kitPath, "samples/chart"), { recursive: true });
+    const approve = async (chart) => {
+      writeFileSync(join(made.kitPath, "samples/chart/graphic.svg"), graphicWith("harbor", chart));
+      return (await samples(made, "--approve")).json.findings.map((f) => f.code);
+    };
+    const points = [[200, 340, 12], [600, 260, 20]].map(([x, y, value]) => `<circle cx="${x}" cy="${y}" r="10" data-fill="accent" data-value="${value}"/>`).join("");
+    assert.deepEqual(await approve(`<g data-chart="points" data-axis="y">${points}</g>`), []);
+    assert.deepEqual(await approve('<g data-chart="bars" data-axis="x"><rect x="100" y="200" width="400" height="60" data-fill="accent" data-value="40"/></g>'), ["chart-label"]);
   });
 
   test("the graphic command mentions samples approved with another version", async () => {

@@ -28,15 +28,15 @@ Read before step 4:
 node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CLAUDE_PLUGIN_DATA}"
 ```
 
-| Command                                                           | Use                                                                                |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `setup`                                                           | is everything there to render?                                                     |
-| `validate --kit <kit> --project <root>`                           | checks the kit; `graphics` lists placements, width, smallest type, margin, corners |
-| `adopt <folder> --kit <kit> --project <root>`                     | finds what the user edited in finished graphics, and keeps it                      |
-| `icons <word> <word> … --kit <kit> --project <root>`              | finds icons of the kit                                                             |
-| `graphic <file.svg> … --kit <kit> --project <root> --text <text>` | sets lines, colors and icons in the files, checks everything, writes `preview/`    |
-| `graphic … --final`                                               | the same, then writes the results to `export/` if nothing blocks                   |
-| `samples --kit <kit> --project <root> --compare`                  | has the look of the kit shifted?                                                   |
+| Command                                                           | Use                                                                                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `setup`                                                           | is everything there to render?                                                                                                         |
+| `validate --kit <kit> --project <root>`                           | checks the kit; `graphics` lists placements, width, smallest type, margin, corners                                                     |
+| `adopt <folder> --kit <kit> --project <root>`                     | finds what the user edited in finished graphics, and keeps it; `--edited <file>` confirms that changes in an unfinished one are theirs |
+| `icons <word> <word> … --kit <kit> --project <root>`              | finds icons of the kit                                                                                                                 |
+| `graphic <file.svg> … --kit <kit> --project <root> --text <text>` | sets lines, colors and icons in the files, checks everything, writes `preview/`                                                        |
+| `graphic … --final`                                               | the same, then writes the results to `export/` if nothing blocks                                                                       |
+| `samples --kit <kit> --project <root> --compare`                  | has the look of the kit shifted?                                                                                                       |
 
 Options of `graphic`: `--text` names the text whose numbers may be used, once per file. `--strict` lets findings block again in a file that counts as edited; use it when the user wants that. With `--final`: `--pdf` for a vector PDF, `--png` for a PNG where a document would only get the SVG, `--double` for a PNG in double size, `--keep <export file>` for each export that Git keeps.
 
@@ -47,7 +47,7 @@ Options of `graphic`: `--text` names the text whose numbers may be used, once pe
 3. Run `setup`, then `validate`. Read `kit.md`: its rules apply to every drawing, and its preferences decide the graphics folder, image or note, the most graphics per text, exports in Git, color world and whether to stop before drawing.
 4. Read the text the user named, from the first to the last line. Without a text, the request and the files it names are the source, and nothing is placed.
 5. Decide where the graphics appear: the placement of the kit that fits what the user said or what the text is. If nothing tells, take the first placement and name it at delivery.
-6. **When the graphics folder already exists,** run `adopt` on it before you touch anything in it, and follow "A second run on the same text" in `graphics-in-text.md`. In a file it calls `edited`, change only what the request or a changed text demands. What the user changed stays, even where it breaks a rule of the kit; name such places at delivery. If a command says that `manifest.json` cannot be read, stop and tell the user: without this record edits would be lost. A file that a drawing program wrote under a new name is reported as `new` and may lack its language and placement; ask which graphic it replaces, and then save it under that name before running `adopt` again.
+6. **When the graphics folder already exists,** run `adopt` on it before you touch anything in it, and follow "A second run on the same text" in `graphics-in-text.md`. In a file it calls `edited`, change only what the request or a changed text demands. What the user changed stays, even where it breaks a rule of the kit; name such places at delivery. A file it calls `unfinished` was changed while a drawing was still in progress, by an interrupted session or by the user, and nothing has been written yet. Ask who made the changes listed under `changed`. If the user did, or with `--auto`, run `adopt` again with `--edited <file>`; otherwise go on drawing. Then run `graphic` once on every file you are going to change, before your first edit, so that an interruption is noticed next time. If a command says that `manifest.json` cannot be read, stop and tell the user: without this record edits would be lost. A file that a drawing program wrote under a new name is reported as `new` and may lack its language and placement; ask which graphic it replaces, and then save it under that name before running `adopt` again.
 7. If you do not run on an Opus model, say in one line that Opus usually draws better, and go on without waiting.
 
 The graphics folder is `graphics/` next to the text, unless the preferences say otherwise. If it already serves another text, use a folder in it with the name of your text.
@@ -108,7 +108,7 @@ If it warns with `samples-stale`, run `samples --compare` before you go on. If s
 ## Step 5: Check and repair
 
 1. Repair everything that blocks and look at every warning. In an edited file nothing blocks; there, repair findings with `wouldBlock` that come from your own change or from a number, and leave what the user chose.
-2. **Open every image** in `preview/`, the full size and the `-phone` version. Read it as somebody who has not read the text. You drew it, so you will tend to see what you meant.
+2. **Open every image** in `preview/`, and the small version in `preview/phone/`. Read it as somebody who has not read the text. You drew it, so you will tend to see what you meant.
 3. Write the answers to the five questions from `../_shared/layout-and-legibility.md` and the three from `graphics-in-text.md` into `plan.md` under `## Review`, one short block per graphic, with what you actually see in the image. For the question about the phone it is enough that the topic is recognisable.
 4. For "no" or "not sure", draw again. Moving things by a few pixels does not repair a weak idea.
 5. With more than one graphic, look at them one after the other once more: type, colors, manner, no form twice without a reason.

@@ -59,6 +59,12 @@ export function installPageTools() {
     return runs.filter((run) => run.text);
   };
 
+  // How much larger or smaller an element of a drawing is shown than its own numbers say.
+  const scaleOf = (el) => {
+    const { c, d } = el.getScreenCTM();
+    return Math.hypot(c, d);
+  };
+
   // The first family of a run, which is the one the kit asked for.
   const familyOf = (run, el) => (run.attributes["font-family"] ?? getComputedStyle(el).fontFamily).split(",")[0].trim().replace(/^["']|["']$/g, "");
 
@@ -104,13 +110,14 @@ export function installPageTools() {
     ]);
 
   const ACTIVE = /^(script|foreignobject|handler|listener|animate\w*|set|iframe|object|embed|audio|video|canvas)$/;
-  const FORMAT = /^(style|marker|filter|mask|image)$/;
+  const FORMAT = /^(style|marker|filter|mask|clippath|image)$/;
 
   // Reads the source the way a browser does, so that nothing can hide between the lines. Parsing alone runs nothing.
   const lint = (source) => {
     const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
     const active = /<!ENTITY/i.test(source) ? ["an entity"] : [];
     const format = parsed.doctype ? ["a DOCTYPE"] : [];
+    const isOfKit = (el) => el.closest("[data-icon], [data-header]") !== null; // The kit decides how its own parts are drawn.
     if (parsed.querySelector("parsererror")) return { active, format }; // Cannot be read. The callers refuse that.
     const nodes = parsed.createTreeWalker(parsed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION);
     while (nodes.nextNode()) {
@@ -121,9 +128,9 @@ export function installPageTools() {
       }
       const name = node.localName.toLowerCase();
       if (ACTIVE.test(name) || node.namespaceURI === "http://www.w3.org/1999/xhtml") active.push(`the element ${node.nodeName}`);
-      if (FORMAT.test(name)) format.push(`the element ${node.nodeName}`);
+      if (FORMAT.test(name) && !isOfKit(node)) format.push(`the element ${node.nodeName}`);
       if (name === "style") active.push(...outside(node.textContent));
-      if (/^(linear|radial)gradient$/.test(name) && node.getAttribute("gradientUnits") !== "userSpaceOnUse") format.push('a gradient without gradientUnits="userSpaceOnUse"');
+      if (/^(linear|radial)gradient$/.test(name) && !isOfKit(node) && node.getAttribute("gradientUnits") !== "userSpaceOnUse") format.push('a gradient without gradientUnits="userSpaceOnUse"');
       for (const attribute of node.attributes) {
         const key = attribute.localName.toLowerCase();
         const value = attribute.value.trim();
@@ -131,7 +138,7 @@ export function installPageTools() {
         if (key.startsWith("on")) active.push(`the event handler ${attribute.name}`);
         if (key === "href" && !HARMLESS.test(value)) active.push(`the link ${value}`);
         if (attribute.name === "xml:base") active.push("the attribute xml:base");
-        if (["class", "style", "text-decoration"].includes(attribute.name)) format.push(`the attribute ${attribute.name}`);
+        if (["class", "style", "text-decoration"].includes(attribute.name) && !isOfKit(node)) format.push(`the attribute ${attribute.name}`);
         active.push(...outside(value));
       }
     }
@@ -145,5 +152,5 @@ export function installPageTools() {
     return [...active, ...format.filter((what) => /^the element (\w+:)?style$/.test(what))];
   };
 
-  globalThis.ccVisuals = { lint, lintPart, splitWords, letters, graphic, readRuns, familyOf, managedTexts, helped, release };
+  globalThis.ccVisuals = { lint, lintPart, splitWords, letters, graphic, readRuns, scaleOf, familyOf, managedTexts, helped, release };
 }

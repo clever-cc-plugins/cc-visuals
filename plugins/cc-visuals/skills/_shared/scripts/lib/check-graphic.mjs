@@ -35,8 +35,18 @@ function readDrawing() {
     return { slot: nameOf(el), text: words(runs), structural: el.closest("[data-structural]") ? words(runs) : runs.filter((run) => "data-structural" in run.attributes).map((run) => run.text).join(" ") };
   });
 
+  // A drawing without a ground shows what lies behind it. The middles of the four edges tell.
+  const { width, height } = origin;
+  const isSolid = (el) => {
+    let opacity = Number(getComputedStyle(el).fillOpacity);
+    for (let p = el; p; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
+    return el instanceof SVGGeometryElement && getComputedStyle(el).fill !== "none" && opacity === 1;
+  };
+  const hasGround = [[1, height / 2], [width - 1, height / 2], [width / 2, 1], [width / 2, height - 1]].every(([x, y]) => svg.getRootNode().elementsFromPoint(origin.x + x, origin.y + y).some(isSolid));
+
   return {
     texts,
+    hasGround,
     corners: own("rect").filter(free).map((el) => ({ slot: nameOf(el), radii: [el.rx.baseVal.value, el.ry.baseVal.value], half: Math.min(el.width.baseVal.value, el.height.baseVal.value) / 2 })),
     slanted: own("[data-connector]").filter((el) => free(el) && el instanceof SVGGeometryElement && isSlanted(el)).map(nameOf),
     items: own("[data-item]").length,
@@ -115,7 +125,8 @@ function checkChart({ slot: chartSlot, kind, axis, reversed, shapes: all }, rtl,
 }
 
 // `planMd` and `sourceText` may be empty. `others` are the records of the other graphics in the folder.
-export async function checkGraphic(session, kit, { planMd = "", sourceText = "", others = [] } = {}) {
+// The numbers of an example have no source.
+export async function checkGraphic(session, kit, { planMd = "", sourceText = "", others = [], isExample = false } = {}) {
   const findings = [];
   const add = (code, severity, slot, text, detail) => findings.push({ code, severity, page: 1, ...(slot && { slot }), ...(text !== undefined && { text }), detail });
   const drawing = await session.page.evaluate(readDrawing);
@@ -124,6 +135,7 @@ export async function checkGraphic(session, kit, { planMd = "", sourceText = "",
   if (!session.title.trim()) add("title-missing", "block", undefined, undefined, "The svg element needs a title element as its first child.");
   if (!session.alt.trim()) add("alt-missing", "block", undefined, undefined, "The svg element needs a desc element with the alternative text: what the graphic says, not what it looks like.");
 
+  if (!drawing.hasGround) add("ground-missing", "warn", undefined, undefined, "No shape fills the whole drawing. The PNG gets the surface color there, but the SVG and the PDF stay transparent, and the contrast on an unknown ground was not checked. Start with a rect in the surface color, unless this is intended.");
   for (const { slot, radii, half } of drawing.corners)
     for (const radius of new Set(radii)) {
       const allowed = radius === 0 || graphics.corners.some((c) => (c === "round" ? radius >= half - 0.01 : Math.abs(c - radius) < 0.01));
@@ -144,6 +156,7 @@ export async function checkGraphic(session, kit, { planMd = "", sourceText = "",
   if (Math.abs(session.size.width - width) > 0.5) add("width-unusual", "warn", undefined, String(session.size.width), `Drawings for ${session.placements[0]} are ${width} units wide in this kit. With another width, type and lines look different from the other graphics.`);
 
   const visibleText = [{ slot: "title", text: session.title }, { slot: "kicker", text: session.kicker }, { slot: "alt", text: session.alt, structural: drawing.texts.map((t) => t.structural).join(" ") }, ...drawing.texts];
-  const values = drawing.charts.flatMap(({ kind, shapes }) => shapes.filter((s) => Number.isFinite(Number(s.value ?? NaN))).map((s) => ({ value: Number(s.value), chart: kind, slot: s.slot })));
-  return [...findings, ...checkGraphicFacts({ visibleText, values, sourceText, planMd, language: session.language })];
+  const values = drawing.charts.filter(({ kind }) => !isExample || kind !== "points").flatMap(({ kind, shapes }) => shapes.filter((s) => Number.isFinite(Number(s.value ?? NaN))).map((s) => ({ value: Number(s.value), chart: kind, slot: s.slot })));
+  const facts = checkGraphicFacts({ visibleText, values, sourceText, planMd, language: session.language });
+  return [...findings, ...(isExample ? facts.filter((f) => f.code === "chart-label") : facts)];
 }

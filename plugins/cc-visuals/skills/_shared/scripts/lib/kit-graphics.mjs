@@ -16,8 +16,13 @@ function length(value) {
 function readPlacements(json, fail) {
   if (!isObject(json) || !Object.keys(json).length) return fail("graphics.placements", "at least one entry is required");
   const placements = {};
-  for (const [name, { kind, width, shownAt, minType }] of Object.entries(json)) {
+  for (const [name, placement] of Object.entries(json)) {
     const at = `graphics.placements.${name}`;
+    if (!isObject(placement)) {
+      fail(at, "must be an object");
+      continue;
+    }
+    const { kind, width, shownAt, minType } = placement;
     if (!NAME.test(name)) fail(at, "names use lowercase letters, digits and hyphens");
     if (!["website", "document"].includes(kind)) fail(`${at}.kind`, "must be website or document");
     if (!(typeof width === "number" && width > 0)) fail(`${at}.width`, "a number above 0 is required");
@@ -41,6 +46,7 @@ function readHeader(path, { fail, file, svgColor }) {
 
 function readSettings(json, tools) {
   const { fail, fontFamilies } = tools;
+  if (!isObject(json)) return fail("graphics", "must be an object");
   if (fontFamilies.length && !fontFamilies.includes(json.font)) fail("graphics.font", "must name a family from fonts");
   const placements = readPlacements(json.placements, fail);
   if (!["inside", "caption"].includes(json.title)) fail("graphics.title", "must be inside or caption");
@@ -55,6 +61,7 @@ function readSettings(json, tools) {
 
 function readPalettes(json, { fail, color }) {
   const palettes = {};
+  for (const [field, value] of [["palettes", json], ["palettes.status", json?.status ?? {}]]) if (!isObject(value)) return fail(field, "must be an object");
   for (const kind of ["categories", "steps"]) {
     if (json[kind] === undefined) continue;
     if (!Array.isArray(json[kind]) || !json[kind].length) fail(`palettes.${kind}`, "a list of color tokens is required");
@@ -83,7 +90,8 @@ export function readGraphics(json, tools) {
   const graphics = json.graphics === undefined ? null : readSettings(json.graphics, tools);
   const palettes = readPalettes(json.palettes ?? {}, tools);
   const fallbackFonts = json.fallbackFonts ?? [];
-  fallbackFonts.forEach((family, i) => tools.fontFamilies.includes(family) || tools.fail(`fallbackFonts[${i}]`, "must name a family from fonts"));
+  if (!Array.isArray(fallbackFonts)) tools.fail("fallbackFonts", "a list of families from fonts is required");
+  else fallbackFonts.forEach((family, i) => tools.fontFamilies.includes(family) || tools.fail(`fallbackFonts[${i}]`, "must name a family from fonts"));
   const iconTags = json.icons?.tags === undefined ? null : readTags(json.icons.tags, tools);
   return { graphics, palettes, fallbackFonts, iconTags };
 }

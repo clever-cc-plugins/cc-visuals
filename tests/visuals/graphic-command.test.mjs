@@ -14,13 +14,30 @@ describe("graphic", { concurrency: 3 }, () => {
     const { code, json } = await made.command("graphic", ["steps.svg"]);
     assert.equal(code, 0);
     assert.match(json.browser.version, /^\d+\./);
-    assert.deepEqual(json.graphics, [{ file: join(made.dir, "steps.svg"), size: { width: 1200, height: 620 }, findings: [], previews: ["preview/steps.png", "preview/steps-phone.png"], exports: [] }]);
+    assert.deepEqual(json.graphics, [{ file: join(made.dir, "steps.svg"), size: { width: 1200, height: 620 }, findings: [], previews: ["preview/steps.png", "preview/phone/steps.png"], exports: [] }]);
     assert.match(made.read("steps.svg"), /data-line=""/);
     assert.deepEqual(pngSize(readFileSync(join(made.dir, "preview/steps.png"))), [1200, 620]);
-    assert.deepEqual(pngSize(readFileSync(join(made.dir, "preview/steps-phone.png"))), [360, 186]);
+    assert.deepEqual(pngSize(readFileSync(join(made.dir, "preview/phone/steps.png"))), [360, 186]);
     const once = [made.read("steps.svg"), made.read("manifest.json")];
     await made.command("graphic", ["steps.svg"]);
     assert.deepEqual([made.read("steps.svg"), made.read("manifest.json")], once);
+  });
+
+  test("previews of two graphics never share a name", async () => {
+    const steps = graphicFixture("harbor", "steps");
+    const made = makeGraphics("harbor", { "boat.svg": steps, "boat-phone.svg": steps });
+    const { json } = await made.command("graphic", ["boat.svg", "boat-phone.svg"]);
+    assert.equal(new Set(json.graphics.flatMap((g) => g.previews)).size, 4);
+  });
+
+  test("a missing header is named when the kit puts titles inside", async () => {
+    const steps = graphicFixture("harbor", "steps");
+    const codes = async (kit, source) => {
+      const made = makeGraphics(kit, { "one.svg": source });
+      return (await made.command("graphic", ["one.svg"])).json.graphics[0].findings.map((f) => [f.code, f.severity]);
+    };
+    assert.deepEqual(await codes("harbor", steps.replace('<g data-header=""/>', "")), [["header-missing", "warn"]]);
+    assert.deepEqual(await codes("orchard", graphicFixture("orchard", "steps").replace('<g data-header=""/>', "")), []);
   });
 
   test("the record names what the tool wrote", async () => {
@@ -29,7 +46,7 @@ describe("graphic", { concurrency: 3 }, () => {
     const { sha256, elements, pluginVersion, ...record } = made.manifest().graphics.one;
     assert.match(sha256, /^[0-9a-f]{64}$/);
     assert.match(pluginVersion, /^\d+\.\d+\.\d+/);
-    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", alt: "Description", kicker: "", size: [1200, 600], edited: false, exports: [] });
+    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", alt: "Description", kicker: "", size: [1200, 600], edited: false, finished: false, exports: [] });
     assert.deepEqual(Object.keys(elements), ["shape-1", "text-1", "icon-1"]);
     assert.deepEqual(elements["shape-1"], { text: "", fill: "#ffffff", stroke: "none", box: [0, 0, 1200, 600] });
     assert.deepEqual([elements["text-1"].text, elements["text-1"].fill], ["Boats", "#14211d"]);
@@ -76,7 +93,7 @@ describe("graphic", { concurrency: 3 }, () => {
   });
 
   test("numbers may come from the text the graphic stands in", async () => {
-    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("40 boats")), "text.md": "We counted 40 boats.\n" });
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", `<g data-header=""/>${label("40 boats").replace('y="200"', 'y="300"')}`), "text.md": "We counted 40 boats.\n" });
     const bare = await made.command("graphic", ["one.svg"]);
     assert.deepEqual([bare.code, bare.json.graphics[0].findings.map((f) => f.code)], [1, ["number-unsourced"]]);
     const sourced = await made.command("graphic", ["one.svg"], "--text", join(made.dir, "text.md"));

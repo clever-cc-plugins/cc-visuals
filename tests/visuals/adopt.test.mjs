@@ -25,9 +25,9 @@ async function delivered(source, kit = "harbor") {
     assert.equal(path, file);
     return { code: code(result), ...result };
   };
-  const adopt = () => call((kit) => adoptGraphic(browser, kit, file));
+  const adopt = (options) => call((kit) => adoptGraphic(browser, kit, file, options));
   const graphic = (options = {}) => call((kit) => processGraphic(browser, kit, file, { sourceText: "", ...options }));
-  assert.equal((await graphic()).code, 0);
+  assert.equal((await graphic({ final: true })).code, 0);
   const edit = (...changes) => {
     let svg = made.read("one.svg");
     for (const [from, to] of changes) {
@@ -107,7 +107,7 @@ describe("adopt", { concurrency: 4 }, () => {
     const made = await delivered(graphicWith("harbor", boxes));
     made.edit([">Hull<", ">Bow<"], [/(<rect[^>]*id="shape-2"[^>]*) fill="[^"]*"/, '$1 fill="#a8431f"']);
     const { findings } = await made.graphic();
-    assert.deepEqual(findings, []);
+    assert.deepEqual(findings.map((f) => f.code), ["header-missing"]);
     assert.equal(paint(made.svg(), "shape-2"), "#17463a");
     assert.equal((await made.adopt()).status, "unchanged");
   });
@@ -324,6 +324,41 @@ describe("adopt", { concurrency: 4 }, () => {
     assert.deepEqual([code, findings.map((f) => f.code)], [1, ["number-unsourced"]]);
     assert.equal((await made.graphic()).code, 1);
     assert.match(made.svg(), / y="210"/);
+  });
+
+  test("a drawing that was never finished is not taken for an edit", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    await made.graphic(); // Somebody works on it again, and is interrupted after the next change.
+    made.edit([">Hull<", ">Bow<"], [/(<rect[^>]*id="shape-2"[^>]*) fill="[^"]*"/, '$1 fill="#a8431f"']);
+    const before = [made.svg(), made.read("manifest.json")];
+    assert.deepEqual(await made.adopt(), { code: 0, status: "unfinished", freed: [], changed: ["text-1", "shape-2"], findings: [] });
+    assert.deepEqual([made.svg(), made.read("manifest.json")], before);
+
+    // A person says that these edits are theirs.
+    const { code, json } = await made.command("adopt", ["."], "--edited", join(made.dir, "one.svg"));
+    assert.deepEqual([code, json.files[0].status, json.files[0].freed], [0, "edited", ["text-1", "shape-2"]]);
+    await made.graphic({ final: true });
+    assert.match(made.svg(), />Bow</);
+    assert.equal(paint(made.svg(), "shape-2"), "#a8431f");
+    made.edit([">Keel<", ">Stern<"]);
+    assert.equal((await made.adopt()).status, "edited");
+  });
+
+  test("a refused export leaves the drawing unfinished, a record from before says nothing", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    made.edit([">Hull<", ">41 hulls<"]);
+    assert.equal((await made.graphic({ final: true })).code, 1);
+    made.edit([">41 hulls<", ">Bow<"]);
+    assert.equal((await made.adopt()).status, "unfinished");
+    const manifest = made.manifest();
+    delete manifest.graphics.one.finished;
+    writeFileSync(join(made.dir, "manifest.json"), JSON.stringify(manifest));
+    assert.equal((await made.adopt()).status, "edited");
+  });
+
+  test("adopt --edited needs a graphic of this folder", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    assert.equal((await made.command("adopt", ["."], "--edited", join(made.dir, "other.svg"))).code, 2);
   });
 
   test("adopt needs a folder", async () => {

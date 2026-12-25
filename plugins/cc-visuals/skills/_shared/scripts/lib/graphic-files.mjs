@@ -53,6 +53,8 @@ function readSource(file) {
 
 const notUtf8 = { code: "graphic-invalid", severity: "block", page: 1, detail: "The file is not written in UTF-8. Export it again as UTF-8, or its special characters are lost." };
 
+const headerMissing = { code: "header-missing", severity: "warn", page: 1, detail: 'The kit puts titles inside the graphic, but this one has no header. Add <g data-header=""/> and start the drawing below it, unless it is left out on purpose.' };
+
 const checksum = (source) => createHash("sha256").update(source).digest("hex");
 
 // Whoever edited a file has decided. Only what could do something, or cannot be drawn, still blocks.
@@ -121,12 +123,13 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
     const { size } = session;
     const set = await setGraphic(session, kit);
     const all = [...session.findings, ...set.findings, ...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, { planMd: readOptional(join(dir, "plan.md")), sourceText, others: otherGraphics(dir, name) }))];
+    if (kit.graphics.title === "inside" && !record?.edited && !(await session.page.evaluate(() => globalThis.ccVisuals.graphic().querySelector("[data-header]")))) all.push(headerMissing);
     const findings = edited ? forEdited(all) : all;
     if (set.source !== before) writeInside(dir, basename(file), set.source);
 
     const previews = [];
-    for (const [suffix, factor] of [["", 1], ["-phone", PHONE / size.width]]) {
-      previews.push(`preview/${name}${suffix}.png`);
+    for (const [folder, factor] of [["preview", 1], ["preview/phone", PHONE / size.width]]) {
+      previews.push(`${folder}/${name}.png`);
       writeInside(dir, previews.at(-1), await shoot(session, 1, factor, size));
     }
 
@@ -141,7 +144,7 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
       if (pdf || older.pdf) write("pdf", await printPdf(session, size, { pageRanges: "1" }));
     }
 
-    recordGraphic(dir, name, { ...(await describe(session, kit, set.source, edited)), exports: final ? exports : kept });
+    recordGraphic(dir, name, { ...(await describe(session, kit, set.source, edited)), finished: Boolean(final) && !blocks(findings), exports: final ? exports : kept });
     return { file, size, findings, previews, exports, ...removed(exports) };
   } finally {
     await session.close();
@@ -180,7 +183,9 @@ async function adoptUnknown(browser, kit, file, source) {
 }
 
 // Finds out what somebody changed in a file since the tool last wrote it, and lets go of exactly these elements.
-export async function adoptGraphic(browser, kit, file) {
+// Changes in a drawing that was still being worked on may also come from work that was interrupted. Then nothing is
+// written until `isEdited` says that they are a person's.
+export async function adoptGraphic(browser, kit, file, { isEdited = false } = {}) {
   const dir = dirname(file);
   const name = basename(file).replace(/\.svg$/i, "");
   const source = readSource(file);
@@ -188,10 +193,12 @@ export async function adoptGraphic(browser, kit, file) {
   if (source === undefined) return { file, status: record ? "edited" : "new", freed: [], findings: [notUtf8] };
   if (!record) return adoptUnknown(browser, kit, file, source);
   if (checksum(source) === record.sha256) return { file, status: "unchanged", freed: [], findings: [] };
+  const isOpen = record.finished === false && !isEdited;
   const session = await openGraphic(browser, kit, source, record);
   try {
-    if (session.broken) return { file, status: "edited", freed: [], findings: session.findings };
+    if (session.broken) return { file, status: isOpen ? "unfinished" : "edited", freed: [], findings: session.findings };
     const { source: adopted, freed } = await adoptEdits(session, kit, record);
+    if (isOpen) return { file, status: "unfinished", freed: [], changed: freed, findings: [] };
     writeInside(dir, basename(file), adopted);
     recordGraphic(dir, name, { ...record, sha256: checksum(adopted), edited: true });
     return { file, status: "edited", freed, findings: [] };

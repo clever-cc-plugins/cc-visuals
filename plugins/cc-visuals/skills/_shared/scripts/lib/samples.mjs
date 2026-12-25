@@ -77,7 +77,7 @@ export async function approveSamples(browser, info, kit) {
     const blocking = await withSample(browser, kit, sample, async (session, piece) => {
       layouts[sample] = await session.page.evaluate(measureLayout);
       for (let i = 1; i <= session.pageCount; i++) images.push([`${sample}/approved-${String(i).padStart(2, "0")}.png`, await shoot(session, i, 1, session.rules.canvas)]);
-      const rules = piece ? [] : (await checkGraphic(session, kit)).filter((f) => !/^number-/.test(f.code)); // A sample is an example.
+      const rules = piece ? [] : await checkGraphic(session, kit, { isExample: true });
       return [...session.findings, ...(await runChecks(session, kit, piece)), ...rules].filter((f) => f.severity === "block");
     });
     findings.push(...blocking.map((f) => ({ ...f, sample })));

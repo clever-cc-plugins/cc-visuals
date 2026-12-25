@@ -83,6 +83,54 @@ test("large text may have less contrast, small text may not", async () => {
   assert.deepEqual((await at(24, 'font-weight="700"')).map((f) => f[0]), []);
 });
 
+test("type counts as large as it is drawn, also in a drawing inside the drawing", async () => {
+  const weak = { json: (k) => (k.worlds.day.graphic.muted = "{color.sand}"), files: { "kit.tokens.json": (s) => s.replace('"mint"', '"sand": { "$value": { "colorSpace": "srgb", "components": [0.549, 0.549, 0.549], "hex": "#8c8c8c" } }, "mint"') } };
+  const label = '<text x="100" y="200" font-size="30" data-fill="muted">Label</text>';
+  const within = (share) => [`<svg x="60" y="60" width="${1000 * share}" height="${400 * share}" viewBox="0 0 1000 400">${label}</svg>`, `<g transform="scale(${share})">${label}</g>`];
+  // At least 15.3 units, and from 26.2 on less contrast is enough.
+  for (const [share, codes] of [[1, []], [0.8, ["contrast-text"]], [0.5, ["contrast-text", "text-small"]]])
+    for (const content of within(share)) assert.deepEqual((await found("harbor", content, {}, weak)).map((f) => f[0]).sort(), codes, content);
+});
+
+test("a color fixed in an icon file is named with the way out", async () => {
+  const fixed = { files: { "../brand/icons/leaf.svg": () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#123456" d="M2 2H22V22Z"/></svg>' } };
+  const [finding, ...more] = await graphicFindings(browser, "harbor", graphicWith("harbor", '<g data-icon="leaf" data-box="400 300 60" data-color="accent"/>'), fixed);
+  assert.deepEqual([finding.code, finding.severity, more], ["color-foreign", "block", []]);
+  assert.match(finding.detail, /icon "leaf".*currentColor/);
+});
+
+test("a drawing without a ground is named, because an SVG stays transparent there", async () => {
+  const codes = async (ground) => (await graphicFindings(browser, "harbor", graphicWith("harbor", text(100, 300, "Label")).replace(/<rect[^>]*>/, ground))).map((f) => [f.code, f.severity]);
+  assert.deepEqual(await codes(""), [["ground-missing", "warn"]]);
+  assert.deepEqual(await codes(rect(60, 220, 600, 200, "field")), [["ground-missing", "warn"]]);
+  assert.deepEqual(await codes(rect(0, 0, 1200, 600, "surface", 'fill-opacity="0.5"')), [["ground-missing", "warn"]]);
+  assert.deepEqual(await codes(rect(0, 0, 800, 600, "surface") + rect(800, 0, 400, 600, "surface")), []);
+});
+
+test("many shapes are checked together, and each still counts on its own", async () => {
+  const pale = 'data-value="1" fill-opacity="0.2"';
+  const shapes = Array.from({ length: 300 }, (_, i) => rect(50 + (i % 25) * 44, 50 + Math.floor(i / 25) * 40, 30, 26, "accent", [40, 41, 200].includes(i) ? pale : 'data-value="1"')).join("");
+  // A pale shape partly behind a strong one, and a pale one on a strong one.
+  const overlapping = rect(700, 540, 60, 40, "accent", pale) + rect(740, 540, 60, 40, "accent") + rect(760, 550, 20, 20, "surface", pale);
+  await withGraphic(browser, "harbor", graphicWith("harbor", shapes + overlapping), async (session, _, kit) => {
+    let shots = 0;
+    const cdp = { send: (method, ...args) => ((shots += method === "Page.captureScreenshot"), session.cdp.send(method, ...args)) };
+    await session.page.evaluate(() => {
+      const { getScreenCTM } = SVGGraphicsElement.prototype;
+      window.places = 0;
+      SVGGraphicsElement.prototype.getScreenCTM = function () {
+        window.places++;
+        return getScreenCTM.call(this);
+      };
+    });
+    const findings = await runChecks({ ...session, cdp }, kit);
+    assert.deepEqual(findings.map((f) => [f.code, f.slot]), ["shape-42", "shape-43", "shape-202", "shape-302", "shape-304"].map((slot) => ["contrast-shape", slot]));
+    assert.ok(shots <= 12, `${shots} screenshots`);
+    const places = await session.page.evaluate(() => window.places);
+    assert.ok(places <= 5 * 304, `${places} places read`);
+  });
+});
+
 test("checking does not change the drawing", async () => {
   await withGraphic(browser, "harbor", graphicFixture("harbor", "steps"), async (session, _, kit) => {
     const markup = () => session.page.evaluate(() => globalThis.ccVisuals.graphic().outerHTML.replaceAll(' style=""', ""));
