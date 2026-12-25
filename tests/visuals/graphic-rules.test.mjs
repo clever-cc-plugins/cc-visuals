@@ -30,6 +30,9 @@ const rules = [
   ["a negative bar on the wrong side", "chart-baseline", "block", chart("bars", "x", bar(400, 100, 420, 40, 42) + bar(400, 200, 120, 40, -12)) + labels(42, "−12"), chart("bars", "x", bar(400, 100, 420, 40, 42) + bar(280, 200, 120, 40, -12)) + labels(42, "−12")],
   ["stacked parts with a gap", "chart-baseline", "block", chart("stacked", "x", bar(100, 100, 300, 40, 30) + bar(410, 100, 100, 40, 10)) + labels(30, 10), chart("stacked", "x", bar(100, 100, 300, 40, 30) + bar(400, 100, 100, 40, 10) + bar(100, 200, 200, 40, 20)) + labels(30, 10, 20)],
   ["a point off the scale", "chart-mismatch", "block", chart("points", "y", dot(100, 400, 10) + dot(200, 260, 20) + dot(300, 200, 30)) + labels(10, 20, 30), chart("points", "y", dot(100, 400, 10) + dot(200, 300, 20) + dot(300, 200, 30)) + labels(10, 20, 30)],
+  ["points that are higher for less", "chart-mismatch", "block", chart("points", "y", dot(100, 200, 10) + dot(200, 300, 20) + dot(300, 400, 30)) + labels(10, 20, 30), chart("points", "y", dot(100, 200, 10) + dot(200, 300, 20) + dot(300, 400, 30)).replace("<g ", '<g data-reversed="" ') + labels(10, 20, 30)],
+  ["points that are further right for less", "chart-mismatch", "block", chart("points", "x", dot(400, 100, 10) + dot(200, 200, 30)) + labels(10, 30), chart("points", "x", dot(200, 100, 10) + dot(400, 200, 30)) + labels(10, 30)],
+  ["a negative bar labelled as positive", "chart-label", "block", chart("bars", "x", bar(400, 100, 420, 40, 42) + bar(280, 200, 120, 40, -12)) + labels(42, 12), chart("bars", "x", bar(400, 100, 420, 40, 42) + bar(280, 200, 120, 40, -12)) + labels(42, "-12 %")],
   ["an area of the wrong size", "chart-mismatch", "block", chart("areas", "", bar(100, 100, 200, 200, 42) + bar(400, 100, 100, 100, 21)) + labels(42, 21), chart("areas", "", bar(100, 100, 200, 210, 42) + bar(400, 100, 100, 210, 21)) + labels(42, 21)],
   ["a bar without a label", "chart-label", "block", chart("bars", "x", bar(100, 100, 400, 40, 42) + bar(100, 200, 200, 40, 21)) + labels(42), chart("bars", "x", bar(100, 100, 400, 40, 42)) + labels(42)],
   ["a number from nowhere", "number-unsourced", "block", text(100, 200, "999 boats"), text(100, 200, "42 boats")],
@@ -49,6 +52,12 @@ describe("rules for graphics", { concurrency: 4 }, () => {
     });
 
   test("a kit with free connectors allows slanted ones", async () => assert.deepEqual(await graphicRules(browser, "orchard", graphicWith("orchard", line("M100 100L400 200", 'data-connector=""'))), []));
+
+  test("a notation may draw what the kit does not", async () => {
+    const drawing = rect(100, 100, 200, 90, "accent", 'rx="7"') + line("M100 300L400 400", 'data-connector=""');
+    assert.deepEqual(await check(`<g data-notation="UML">${drawing}</g>`), []);
+    assert.deepEqual(await check(drawing.replaceAll("/>", ' data-notation="UML"/>')), []);
+  });
 
   test("two points and equal values have nothing to compare", async () => {
     assert.deepEqual(await check(chart("points", "y", dot(100, 400, 10) + dot(200, 260, 20)) + labels(10, 20)), []);

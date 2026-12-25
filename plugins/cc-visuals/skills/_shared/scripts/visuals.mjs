@@ -7,7 +7,7 @@ import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
-import { adoptGraphic, keepExports, processGraphic } from "./lib/graphic-files.mjs";
+import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
@@ -27,7 +27,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
-  graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--keep <export>]... [--data <dir>]
+  graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
@@ -138,7 +138,7 @@ const commands = {
   },
   graphic: {
     positionals: Infinity,
-    options: { ...kitOptions, text: { type: "string", multiple: true, default: [] }, final: { type: "boolean" }, png: { type: "boolean" }, pdf: { type: "boolean" }, double: { type: "boolean" }, keep: { type: "string", multiple: true, default: [] } },
+    options: { ...kitOptions, text: { type: "string", multiple: true, default: [] }, final: { type: "boolean" }, png: { type: "boolean" }, pdf: { type: "boolean" }, double: { type: "boolean" }, strict: { type: "boolean" }, keep: { type: "string", multiple: true, default: [] } },
     async run({ values, positionals }) {
       if (!values.kit || !positionals.length) throw new UsageError("graphic needs SVG files and --kit <dir>");
       const files = positionals.map((file) => resolve(file));
@@ -148,6 +148,7 @@ const commands = {
       const folders = [...new Set(files.map((file) => dirname(file)))];
       const keep = values.keep.map((file) => resolve(file));
       for (const file of keep) if (!folders.some((dir) => dirname(file) === join(dir, "export"))) throw new UsageError(`${file} is not an export of these graphics`);
+      folders.forEach(readRecords); // Stops here if one cannot be read, before anything is written.
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
       if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
@@ -169,6 +170,7 @@ const commands = {
       if (!values.kit || !folder) throw new UsageError("adopt needs a folder of graphics and --kit <dir>");
       const dir = resolve(folder);
       if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${dir} is not a folder`);
+      readRecords(dir);
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
       if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
@@ -246,6 +248,6 @@ try {
   process.exitCode = code;
 } catch (error) {
   if (error instanceof SetupError) console.log(JSON.stringify(error.report, null, 2));
-  console.error(error instanceof UsageError ? `${error.message}\n\n${usage}` : error instanceof SetupError ? error.message : error.stack);
+  console.error(error instanceof UsageError ? `${error.message}\n\n${usage}` : error instanceof SetupError || error instanceof FolderError ? error.message : error.stack);
   process.exitCode = 2;
 }

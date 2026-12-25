@@ -38,7 +38,7 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 | `graphic … --final`                                               | the same, then writes the results to `export/` if nothing blocks                   |
 | `samples --kit <kit> --project <root> --compare`                  | has the look of the kit shifted?                                                   |
 
-Options of `graphic`: `--text` names the text whose numbers may be used, once per file. With `--final`: `--pdf` for a vector PDF, `--png` for a PNG where a document would only get the SVG, `--double` for a PNG in double size, `--keep <export file>` for each export that Git keeps.
+Options of `graphic`: `--text` names the text whose numbers may be used, once per file. `--strict` lets findings block again in a file that counts as edited; use it when the user wants that. With `--final`: `--pdf` for a vector PDF, `--png` for a PNG where a document would only get the SVG, `--double` for a PNG in double size, `--keep <export file>` for each export that Git keeps.
 
 ## Step 1: Context
 
@@ -47,7 +47,7 @@ Options of `graphic`: `--text` names the text whose numbers may be used, once pe
 3. Run `setup`, then `validate`. Read `kit.md`: its rules apply to every drawing, and its preferences decide the graphics folder, image or note, the most graphics per text, exports in Git, color world and whether to stop before drawing.
 4. Read the text the user named, from the first to the last line. Without a text, the request and the files it names are the source, and nothing is placed.
 5. Decide where the graphics appear: the placement of the kit that fits what the user said or what the text is. If nothing tells, take the first placement and name it at delivery.
-6. **When the graphics folder already exists,** run `adopt` on it before you touch anything in it, and follow "A second run on the same text" in `graphics-in-text.md`. In a file it calls `edited`, change only what the request or a changed text demands. What the user changed stays, even where it breaks a rule of the kit; name such places at delivery.
+6. **When the graphics folder already exists,** run `adopt` on it before you touch anything in it, and follow "A second run on the same text" in `graphics-in-text.md`. In a file it calls `edited`, change only what the request or a changed text demands. What the user changed stays, even where it breaks a rule of the kit; name such places at delivery. If a command says that `manifest.json` cannot be read, stop and tell the user: without this record edits would be lost. A file that a drawing program wrote under a new name is reported as `new` and may lack its language and placement; ask which graphic it replaces, and then save it under that name before running `adopt` again.
 7. If you do not run on an Opus model, say in one line that Opus usually draws better, and go on without waiting.
 
 The graphics folder is `graphics/` next to the text, unless the preferences say otherwise. If it already serves another text, use a folder in it with the name of your text.
@@ -117,7 +117,7 @@ At most three rounds for each graphic. If something still blocks, or an answer i
 
 ## Step 6: Place
 
-1. Run `graphic --final` with `--text`, and with `--keep` for each export the text will point to (or by the preference for exports).
+1. Run `graphic --final` with `--text`, and with `--keep` for each export the text will point to (or by the preference for exports). Exports made before are made again in the same size; delete a file that is no longer wanted. If the result lists files under `removed`, repair any link in the text that points to them.
 2. Insert the graphics into the text as "Placing it" in `graphics-in-text.md` describes: image or note by the preference, the PNG for a website, the SVG for a document, unless the tool also made a PNG there because of the script of the text. Small insertions with Edit, never a rewrite of the file. Notes for a graphic that a writing tool left in the text are replaced by the graphic they asked for.
 3. A text that is not Markdown stays as it is. Deliver the list of places.
 

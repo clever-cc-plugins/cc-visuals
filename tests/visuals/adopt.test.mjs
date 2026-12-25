@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
@@ -207,6 +207,100 @@ describe("adopt", { concurrency: 4 }, () => {
     assert.deepEqual(findings.filter((f) => f.code.startsWith("font-")), []);
     assert.match(element(made.svg(), "text-1"), /font-family="Space Grotesk"/);
     assert.match(element(made.svg(), "text-1"), /font-weight="700"/);
+  });
+
+  // Whatever the tool would write again, a person may have changed. Each of these has to be noticed and to survive.
+  const icon = /<g(?=[^>]*id="icon-1")[^]*?<\/g><\/g>/;
+  const inIcon = (from, to) => [icon, (all) => (assert.match(all, from), all.replace(from, to))];
+  const three = text(100, "Haul the boat out before the first frost comes over the lake").replace('"700"', '"300"');
+  const marked = text(100, 'Hull <tspan data-fill="accent">and</tspan> keel <tspan data-fill="text" font-weight="700">and</tspan> mast');
+  for (const [label, source, change, freed, kept] of [
+    ["the color of one part of an icon", boxes.replace("leaf", "anchor"), inIcon(/<path/, '<path stroke="#a8431f"'), "icon-1", /stroke="#a8431f"/],
+    ["the stroke width of an icon", boxes, inIcon(/stroke-width="2"/, 'stroke-width="3"'), "icon-1", /stroke-width="3"/],
+    ["an icon flipped in place", boxes, inIcon(/<g(?! data| id)([^>]*)>/, '<g$1 transform="matrix(-1 0 0 1 24 0)">'), "icon-1", /matrix\(-1 0 0 1 24 0\)/],
+    ["a part taken out of an icon", boxes.replace("leaf", "anchor"), inIcon(/<path[^>]*\/>/, ""), "icon-1", /<circle/],
+    ["the opacity of an icon", boxes, inIcon(/<path/, '<path opacity="0.5"'), "icon-1", /opacity="0.5"/],
+    ["one line of three moved", three, [/(<tspan[^>]* y=")137.5"/, '$1145"'], "text-1", / y="145"/],
+    ["a color given to a second word", marked, [/(<tspan[^>]*font-weight="700"[^>]*) fill="#14211d"/, '$1 fill="#17463a"'], "text-1", /font-weight="700"[^>]* fill="#17463a"/],
+  ])
+    test(`noticed and kept: ${label}`, async () => {
+      const made = await delivered(graphicWith("harbor", source));
+      made.edit(change);
+      const { status, freed: list } = await made.adopt();
+      assert.deepEqual([status, list], ["edited", [freed]]);
+      const edited = made.svg();
+      await made.graphic();
+      assert.match(made.svg(), kept);
+      assert.equal(made.svg(), edited);
+    });
+
+  test("noticed and kept: a shape added to the header, and one changed there", async () => {
+    for (const [from, to, kept] of [[/(<g[^>]*data-header=""[^>]*>)/, '$1<circle cx="1100" cy="90" r="20" fill="#17463a"/>', /<circle cx="1100"/], [/(<rect[^>]*) height="8"(?=[^>]*id="header-\d")/, '$1 height="9"', /height="9"/]]) {
+      const made = await delivered(graphicFixture("harbor", "steps"));
+      made.edit([from, to]);
+      assert.deepEqual((await made.adopt()).freed, ["header"]);
+      await made.graphic();
+      assert.match(made.svg(), kept);
+    }
+  });
+
+  test("a record that cannot be read stops everything, and nothing is written", async () => {
+    for (const record of ['<<<<<<< HEAD\n{ "schema": 1 }\n=======\n', '{ "name": "My app", "icons": [] }', '{ "schema": 1, "files": ["image.png"] }', "[]"]) {
+      const made = await delivered(graphicWith("harbor", boxes));
+      made.edit([/(<rect[^>]*id="shape-2"[^>]*) fill="[^"]*"/, '$1 fill="#a8431f"']);
+      writeFileSync(join(made.dir, "manifest.json"), record);
+      const before = made.svg();
+      for (const [name, file] of [["adopt", "."], ["graphic", "one.svg"]]) {
+        const { code, stderr } = await made.command(name, [file]);
+        assert.equal(code, 2);
+        assert.match(stderr, /manifest\.json/);
+        assert.doesNotMatch(stderr, /\n +at /);
+      }
+      assert.deepEqual([made.svg(), made.read("manifest.json")], [before, record]);
+    }
+  });
+
+  test("an edited file under a new name keeps its edits, a plain copy is new", async () => {
+    const made = await delivered(graphicFixture("harbor", "steps"));
+    const source = made.svg();
+    writeFileSync(join(made.dir, "copy.svg"), source);
+    writeFileSync(join(made.dir, "edited.svg"), source.replace(/(<g[^>]*id="icon-1"[^]*?)stroke-width="2"/, '$1stroke-width="3"').replace(">Repair &amp; dry<", ">Mend &amp; dry<"));
+    const { json } = await made.command("adopt", ["."]);
+    assert.deepEqual(json.files.map((f) => [f.status, f.freed]), [["new", []], ["edited", ["icon-1"]], ["unchanged", []]]);
+    const { code } = await made.command("graphic", ["edited.svg"], "--final");
+    assert.equal(code, 0);
+    assert.match(made.read("edited.svg"), /id="icon-1"[^]*?stroke-width="3"/);
+    assert.match(made.read("edited.svg"), />Mend &amp; dry</);
+    assert.equal(made.manifest().graphics.edited.edited, true);
+  });
+
+  test("other line endings are no edit", async () => {
+    const made = await delivered(graphicWith("harbor", `${boxes}\n`));
+    writeFileSync(join(made.dir, "one.svg"), made.svg().replaceAll("\n", "\r\n"));
+    assert.equal((await made.adopt()).status, "unchanged");
+  });
+
+  test("a file that is not in UTF-8 is refused and stays as it is", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    const latin = Buffer.from(made.svg().replace(">Hull<", ">Pr\u00fcfung<"), "latin1");
+    writeFileSync(join(made.dir, "one.svg"), latin);
+    for (const call of [made.adopt, made.graphic]) {
+      const { code, findings } = await call();
+      assert.deepEqual([code, findings.map((f) => f.code)], [1, ["graphic-invalid"]]);
+      assert.match(findings[0].detail, /UTF-8/);
+      assert.ok(readFileSync(join(made.dir, "one.svg")).equals(latin));
+    }
+  });
+
+  test("an edited file can be checked strictly again, and keeps its edits", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    made.edit([">Hull<", ">41 hulls<"], [/(<tspan[^>]*) y="200"/, '$1 y="210"']);
+    await made.adopt();
+    assert.equal((await made.graphic()).code, 0);
+    const { code, findings } = await made.graphic({ strict: true });
+    assert.deepEqual([code, findings.map((f) => f.code)], [1, ["number-unsourced"]]);
+    assert.equal((await made.graphic()).code, 1);
+    assert.match(made.svg(), / y="210"/);
   });
 
   test("adopt needs a folder", async () => {

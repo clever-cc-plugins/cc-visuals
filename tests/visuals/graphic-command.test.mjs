@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { graphicFixture, graphicWith, makeGraphics, pngSize, tempDir } from "./helpers.mjs";
@@ -58,8 +58,13 @@ describe("graphic", { concurrency: 3 }, () => {
     assert.equal(run("pdfimages", "-list", pdf).trim().split("\n").length, 2);
     for (const font of run("pdffonts", pdf).trim().split("\n").slice(2)) assert.match(font, /SpaceGrotesk.* yes yes yes/);
     const again = await made.command("graphic", ["one.svg"], "--final", "--double");
-    assert.deepEqual(again.json.graphics[0].exports, ["export/one.png"]);
-    assert.ok(!existsSync(pdf));
+    assert.deepEqual(again.json.graphics[0].exports, ["export/one.png", "export/one.pdf"]);
+    assert.ok(existsSync(pdf));
+    assert.deepEqual(pngSize(readFileSync(join(made.dir, "export/one.png"))), [2400, 1240]);
+    // What was exported once is made again. Whoever does not want it any more deletes it.
+    rmSync(pdf);
+    const last = await made.command("graphic", ["one.svg"], "--final");
+    assert.deepEqual(last.json.graphics[0].exports, ["export/one.png"]);
     assert.deepEqual(pngSize(readFileSync(join(made.dir, "export/one.png"))), [2400, 1240]);
   });
 
@@ -87,7 +92,7 @@ describe("graphic", { concurrency: 3 }, () => {
     writeFileSync(join(made.dir, "one.svg"), made.read("one.svg").replace('data-width="800"', 'data-width="20"'));
     const { code, json } = await made.command("graphic", ["one.svg", "two.svg"], "--final");
     assert.equal(code, 1);
-    assert.deepEqual(json.graphics.map((g) => g.exports), [[], ["export/two.png"]]);
+    assert.deepEqual(json.graphics.map((g) => [g.exports, g.removed]), [[[], ["export/one.png"]], [["export/two.png"], undefined]]);
     assert.equal(existsSync(join(made.dir, "export/one.png")), false);
     assert.deepEqual(made.manifest().graphics.one.exports, []);
   });
@@ -116,6 +121,14 @@ describe("graphic", { concurrency: 3 }, () => {
     assert.equal(code, 2);
     assert.match(stderr, /outside/);
     assert.equal(readFileSync(join(outside, "one.png"), "utf8"), "keep me");
+  });
+
+  test("lines somebody added to our .gitignore stay", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("Boats")) });
+    await made.command("graphic", ["one.svg"], "--final", "--keep", join(made.dir, "export/one.png"));
+    writeFileSync(join(made.dir, ".gitignore"), `${made.read(".gitignore")}\n# Drafts\n*.afdesign\n`.replaceAll("\n", "\r\n"));
+    for (let i = 0; i < 2; i++) await made.command("graphic", ["one.svg"]);
+    assert.deepEqual(made.read(".gitignore").split("\n").slice(1), ["preview/", "export/*", "!export/one.png", "", "# Drafts", "*.afdesign", ""]);
   });
 
   test("a .gitignore of the project's own is left alone", async () => {

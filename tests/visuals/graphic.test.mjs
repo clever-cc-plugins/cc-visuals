@@ -38,6 +38,40 @@ test("a text without data-width keeps its lines", async () => {
   assert.ok((await setText(own)).source.includes(own));
 });
 
+test("a raised letter keeps its height, in any unit", async () => {
+  const raised = (dy, attributes) => setText(text(`20 m<tspan dy="${dy}" font-size="20">2</tspan>`, attributes));
+  for (const attributes of ["", 'data-width="600"', 'text-anchor="middle"']) {
+    for (const dy of ["-0.4em", "-8", "-8px"]) {
+      const { source, findings } = await raised(dy, attributes);
+      assert.deepEqual(findings, []);
+      await withGraphic(browser, "harbor", source, async ({ page }) => {
+        const [base, high] = await page.locator("text").evaluate((el) => [0, el.getNumberOfChars() - 1].map((i) => el.getStartPositionOfChar(i).y));
+        assert.ok(Math.abs(high - base + 8) < 0.01, `${attributes} ${dy}: ${high - base}`);
+      });
+      assert.equal((await set("harbor", source)).source, source);
+    }
+  }
+});
+
+test("a text that needs no help is left alone", async () => {
+  const own = '<text x="300" y="200" font-size="30">20 m<!-- square --><tspan id="two" dx="3" font-size="20">2</tspan></text>';
+  assert.ok((await setText(own)).source.includes(own));
+});
+
+test("letters moved sideways are named where the tool writes the lines", async () => {
+  assert.deepEqual(codes((await setText(text('20 m<tspan dx="3">2</tspan>', 'data-width="600"'))).findings), [["graphic-invalid", "block", "dx"]]);
+});
+
+test("a wrong value in a help attribute is named, and the text stays as it was", async () => {
+  for (const [name, value, allowed] of [["data-width", "320px", /number/], ["data-width", "0", /number/], ["data-line-height", "1,4", /1\.25/], ["data-line-height", "0.4", /1\.25/], ["data-valign", "center", /middle/]]) {
+    const { source, findings } = await setText(text("Haul the boat out", `${name}="${value}"`));
+    assert.deepEqual(codes(findings), [["graphic-invalid", "block", value]]);
+    assert.match(findings[0].detail, new RegExp(name));
+    assert.match(findings[0].detail, allowed);
+    assert.ok(source.includes(">Haul the boat out</text>"));
+  }
+});
+
 test("special characters and comments survive two calls", async () => {
   const words = 'R&amp;D &lt; "Über" &gt; it\'s';
   const once = await setText(`<!-- keep < me -->${text(words, 'data-width="900"')}`);
@@ -211,6 +245,7 @@ const forbidden = [
   [svg('<image href="data:image/png;base64,AAAA"/>'), "graphic-format"],
   [`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">${svg()}`, "graphic-format"],
   [svg('<linearGradient id="a"/>'), "graphic-format"],
+  [svg('<text text-decoration="underline">a</text>'), "graphic-format"],
   // Ways to hide something from a check that reads the source as text.
   [svg('<desc><![CDATA[<a "]]></desc><script/><desc>"</desc>'), "graphic-active"],
   [svg("<?x <!-- ?><script/><?x --> ?>"), "graphic-active"],

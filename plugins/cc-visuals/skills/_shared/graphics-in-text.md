@@ -53,6 +53,7 @@ These extend the table in `visual-planning.md`. For every graphic weigh at least
 
 - Two forms in one graphic are fine when one leads: lanes with a gate, a timeline with an amount.
 - The same form twice in one text looks like a template, unless the content asks for a comparison.
+- **Notation of a field:** put its shapes into a group with `data-notation`, so that their corners and lines may differ from the kit. Colors, type and distances still come from the kit.
 - **Cause groups** and evidence chains carry strong claims. Every line needs its sentence in the text.
 - **Plans** take every measure from the source. A missing measure is asked for, or shown as open. Use a scale bar, because the size of the picture changes from place to place.
 
@@ -104,6 +105,8 @@ _Only a dry hull gets new paint. Limit from the boatyard's own instructions._
 > **Alternative text:** Flow with a gate: the hull dries, is measured, and is painted only below 15 per cent moisture.
 > **Caption:** Only a dry hull gets new paint. Limit from the boatyard's own instructions.
 ```
+
+Captions, notes and alternative texts are no source for the numbers in a graphic, because they were written from it. The tool recognises a caption when it follows the image directly and is set in italics or begins with a numbered label in bold (**Fig. 2: …**), and a note when it is a quotation that names the file. Follow the way the text already labels its pictures within these forms.
 
 A text in another format stays as it is: deliver a list of places, each with the last words before the graphic.
 

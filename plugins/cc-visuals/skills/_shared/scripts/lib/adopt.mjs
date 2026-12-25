@@ -1,7 +1,7 @@
 // Compares an edited graphic with the record of what the tool wrote. What was edited is let go, the rest still follows
 // the kit. Compared is what a reader sees, because programs write the same drawing in many ways.
 
-import { cssName, listElements } from "./graphic.mjs";
+import { cssName, describeDrawing } from "./graphic.mjs";
 
 const WEIGHTS = { thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300, regular: 400, normal: 400, roman: 400, book: 400, medium: 500, semibold: 600, demibold: 600, bold: 700, extrabold: 800, ultrabold: 800, black: 900, heavy: 900 };
 const plain = (name) => name.toLowerCase().replace(/[\s_-]/g, "");
@@ -59,14 +59,14 @@ export async function adoptEdits(session, kit, record) {
   const sameScale = Math.abs(size.width - record.size[0]) < 0.01;
   const near = (a, b) => Math.abs(a - b) <= 1;
   const samePaint = (now, then) => now.fill === then.fill && now.stroke === then.stroke && now.matrix === then.matrix;
-  const same = (now, then) => sameScale && samePaint(now, then) && now.text === then.text && now.box.every((n, i) => near(n, then.box[i]));
+  const same = (now, then) => sameScale && samePaint(now, then) && now.look === then.look && now.text === then.text && now.box.every((n, i) => near(n, then.box[i]));
   // Other words in the same place: the block may have become wider in any direction its alignment allows.
   const reworded = (now, then) => {
     const [[x, y, width], [oldX, oldY, oldWidth]] = [now.box, then.box];
     return sameScale && samePaint(now, then) && now.text !== then.text && near(y, oldY) && (near(x, oldX) || near(x + width, oldX + oldWidth) || near(x + width / 2, oldX + oldWidth / 2));
   };
 
-  const elements = await listElements(session);
+  const { elements, header: headerNow } = await describeDrawing(session);
   const seen = new Set();
   const words = {};
   const freed = [];
@@ -83,6 +83,12 @@ export async function adoptEdits(session, kit, record) {
   });
   if (Object.keys(record.elements).some((id) => id.startsWith("header-") && !seen.has(id))) header = true;
 
+  const ids = freed.map(([id]) => id);
+  if (headerNow && headerNow !== record.header && !header) {
+    header = true;
+    ids.push("header");
+  }
+
   const svg = await page.evaluate(release, { indexes: freed.map(([, i]) => i), words, header });
-  return { source: `${[...around.before, svg, ...around.after].join("\n")}\n`, freed: freed.map(([id]) => id) };
+  return { source: `${[...around.before, svg, ...around.after].join("\n")}\n`, freed: ids, changed: ids.length > 0 || Object.keys(words).length > 0 };
 }

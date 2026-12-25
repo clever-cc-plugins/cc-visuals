@@ -1,6 +1,7 @@
 // Rules that only graphics in texts have: form, charts, limits and where their numbers come from.
 
 import { checkGraphicFacts } from "./check-facts.mjs";
+import { direction } from "./compose.mjs";
 
 const LIMITS = { items: 9, connectors: 12, bars: 8, accents: 2 };
 const CHARTS = ["bars", "stacked", "points", "areas"];
@@ -15,6 +16,7 @@ function readDrawing() {
     const { x, y, width, height } = el.getBoundingClientRect();
     return { left: x - origin.x, top: y - origin.y, width, height };
   };
+  const free = (el) => !el.closest("[data-notation]"); // There the signs of the notation count, not the look of the kit.
   const own = (selector) => [...svg.querySelectorAll(selector)].filter((el) => !el.closest("[data-header], [data-icon], defs"));
 
   // Whether a line has a slanted or curved part. One slanted step is a corner that lies between two samples.
@@ -35,8 +37,8 @@ function readDrawing() {
 
   return {
     texts,
-    corners: own("rect").map((el) => ({ slot: nameOf(el), radii: [el.rx.baseVal.value, el.ry.baseVal.value], half: Math.min(el.width.baseVal.value, el.height.baseVal.value) / 2 })),
-    slanted: own("[data-connector]").filter((el) => el instanceof SVGGeometryElement && isSlanted(el)).map(nameOf),
+    corners: own("rect").filter(free).map((el) => ({ slot: nameOf(el), radii: [el.rx.baseVal.value, el.ry.baseVal.value], half: Math.min(el.width.baseVal.value, el.height.baseVal.value) / 2 })),
+    slanted: own("[data-connector]").filter((el) => free(el) && el instanceof SVGGeometryElement && isSlanted(el)).map(nameOf),
     items: own("[data-item]").length,
     connectors: own("[data-connector]").length,
     accents: own('[data-fill="accent"]').filter((el) => el instanceof SVGGeometryElement && !el.closest("[data-connector], [data-chart], [data-decor]")).length,
@@ -44,6 +46,7 @@ function readDrawing() {
       slot: nameOf(el),
       kind: el.dataset.chart,
       axis: el.dataset.axis,
+      reversed: el.hasAttribute("data-reversed"),
       shapes: [...el.querySelectorAll("rect, circle, ellipse, polygon, path, polyline, line")]
         .filter((shape) => !shape.closest("[data-icon], [data-decor], [data-connector]"))
         .filter((shape) => "value" in shape.dataset || /^(rect|circle|ellipse)$/.test(shape.localName) || (shape.localName !== "line" && getComputedStyle(shape).fill !== "none"))
@@ -53,7 +56,7 @@ function readDrawing() {
 }
 
 // Compares the drawn shapes of a chart with their values.
-function checkChart({ slot: chartSlot, kind, axis, shapes: all }, add) {
+function checkChart({ slot: chartSlot, kind, axis, reversed, shapes: all }, rtl, add) {
   if (!CHARTS.includes(kind)) return void add("graphic-invalid", "block", chartSlot, kind, `data-chart must be one of: ${CHARTS.join(", ")}.`);
   if (kind !== "areas" && !["x", "y"].includes(axis)) return void add("graphic-invalid", "block", chartSlot, axis ?? "", "data-axis must be x or y: the direction in which the values are read.");
 
@@ -81,6 +84,9 @@ function checkChart({ slot: chartSlot, kind, axis, shapes: all }, add) {
       const expected = middle(low) + share * (middle(high) - middle(low));
       if (differs(middle(s), expected, range)) mismatch(s, middle(s), expected, "position");
     }
+    // Readers expect more to be higher up, or further along the line. From right to left both are in use.
+    const up = axis === "y" ? middle(high) < middle(low) : middle(high) > middle(low);
+    if (range > 1 && up === reversed && !(axis === "x" && rtl)) add("chart-mismatch", "block", chartSlot, undefined, reversed ? "data-reversed says that more is lower or further back, but the points are drawn the usual way." : `More has to be ${axis === "y" ? "higher up" : "further to the right"}. If this scale runs the other way on purpose, as for ranks, say so in the graphic and set data-reversed on the chart.`);
     return;
   }
 
@@ -124,7 +130,7 @@ export async function checkGraphic(session, kit, { planMd = "", sourceText = "",
       if (!allowed) add("corner-foreign", "block", slot, String(radius), `The kit has these corner radii: ${graphics.corners.join(", ")}.`);
     }
   if (graphics.connectors === "right-angled") for (const slot of drawing.slanted) add("connector-slanted", "block", slot, undefined, "The kit asks for connectors that only run horizontally and vertically.");
-  for (const chart of drawing.charts) checkChart(chart, add);
+  for (const chart of drawing.charts) checkChart(chart, direction(session.language) === "rtl", add);
 
   const { items, connectors, accents } = drawing;
   if (items > LIMITS.items) add("many-items", "warn", undefined, undefined, `${items} elements, more than ${LIMITS.items} are hard to take in. Split into overview and detail, or leave something out.`);

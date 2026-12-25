@@ -148,13 +148,36 @@ export function setTexts({ fallbacks, lang }) {
     return el;
   };
 
+  const isPositive = (value) => /^\d+(\.\d+)?$/.test(value) && Number(value) > 0;
+  const RULES = {
+    "data-width": [isPositive, "a plain number of units above 0, as in 320"],
+    "data-line-height": [(value) => isPositive(value) && Number(value) >= 0.9, "a plain number of at least 0.9, as in 1.25"],
+    "data-valign": [(value) => ["top", "middle", "bottom"].includes(value), "top, middle or bottom"],
+  };
+
+  // Says what is wrong with the help a text asks for. Such a text stays as it is.
+  const refuses = (el) => {
+    const wrong = Object.entries(RULES).filter(([name, [fits]]) => el.hasAttribute(name) && !fits(el.getAttribute(name).trim()));
+    for (const [name, [, allowed]] of wrong) findings.push({ code: "graphic-invalid", slot: el.id, text: el.getAttribute(name), detail: `${name} must be ${allowed}.` });
+    const moved = el.querySelector("[dx]");
+    if (moved) findings.push({ code: "graphic-invalid", slot: el.id, text: "dx", detail: "The tool sets the places in this text, so dx would be lost. Use a space, or a text of its own." });
+    return wrong.length > 0 || Boolean(moved);
+  };
+
   const setText = (el) => {
+    if (refuses(el)) return;
     const runs = splitByFont(el);
     if (!runs.length) return;
     const managed = el.hasAttribute("data-width") || el.hasAttribute("data-valign");
-    if (!managed && runs.length === 1 && !runs[0].attributes["data-fallback"] && !el.children.length) {
-      const composed = el.textContent.normalize("NFC");
-      if (composed !== el.textContent) el.textContent = composed;
+    const { textAnchor, direction: reading } = getComputedStyle(el);
+    // Runs beside each other need places of their own if the line is centred, ends at x, or has raised letters.
+    const placing = runs.length > 1 && (textAnchor !== "start" || reading === "rtl" || runs.some((run) => run.attributes["data-shift"]));
+    if (!managed && !placing && !el.querySelector("[data-line]") && !runs.some((run) => "data-fallback" in run.attributes)) {
+      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) {
+        const composed = words.currentNode.data.normalize("NFC");
+        if (composed !== words.currentNode.data) words.currentNode.data = composed;
+      }
       return;
     }
 

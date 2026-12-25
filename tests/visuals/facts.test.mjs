@@ -127,6 +127,31 @@ test("an alternative text already placed in the text is no source", () => {
   assert.deepEqual(graphicFacts({ visibleText, sourceText: "Boats.\n\n![40 boats](graphics/boats.png)\n<!-- graphic: 40 boats -->" }).length, 1);
 });
 
+test("captions and notes of placed graphics are no source either", () => {
+  const visibleText = label("40 boats");
+  const image = "![Boats](graphics/boats.png)";
+  for (const placed of [
+    `${image}\n\n_40 boats. Counted in spring._`,
+    `${image}\n*40 boats.*`,
+    `${image}\n\n**Fig. 2: Boats.** All 40 boats of the yard.`,
+    "![A chart [all 40 boats]](graphics/boats.png)",
+    "![A chart \\] of 40 boats](graphics/boats.png)",
+    '<figure><img src="boats.png" alt="40 boats"><figcaption>40 boats</figcaption></figure>',
+    "> **Grafik:** `graphics/export/boats.png`\n> **Zweck:** zeigt alles\n> **Alternativtext:** 40 boats",
+  ])
+    assert.equal(graphicFacts({ visibleText, sourceText: `We counted 42.\n\n${placed}\n\nThe end.` }).length, 1, placed);
+  for (const own of [`${image}\n\nWe counted 40 boats.`, `${image}\n\n_Fig. 1_\n\n_All_ 40 boats.`, `${image}\n\n**Note:** 40 boats.`, "> 40 boats, says the harbour master.", "[Boats] are 40 ![Boats](a.png)", `![Boats]\n\n40 boats, see [here](a.md)`])
+    assert.deepEqual(graphicFacts({ visibleText, sourceText: own }), [], own);
+});
+
+test("the label of a negative value shows its sign", () => {
+  const found = (words, value = -12) => graphicFacts({ values: [{ value, chart: "bars", slot: "shape-1" }], sourceText: "12 and 10", visibleText: label(words) }).map((f) => f[0]);
+  for (const words of ["\u221212", "-12 %", "\u2212 12", "-\u20ac12", "\u2212$ 12", "(12)", "Loss: \u201312", "12-"]) assert.deepEqual(found(words), [], words);
+  for (const words of ["12", "10\u201312", "10 \u2013 12", "10-12", "Boat-12 has 12"]) assert.deepEqual(found(words), ["chart-label"], words);
+  for (const words of ["12", "10\u201312", "Hull - 12"]) assert.deepEqual(found(words, 12), [], words);
+  assert.deepEqual(found("\u221212", 12), ["chart-label"]);
+});
+
 test("the same number is reported once", () => {
   assert.equal(graphicFacts({ visibleText: [...label("40 boats"), { slot: "title", text: "40 boats" }] }).length, 1);
 });

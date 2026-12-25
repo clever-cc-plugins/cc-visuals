@@ -1,5 +1,6 @@
 // One graphic: an SVG file that is source and result at once.
 
+import { createHash } from "node:crypto";
 import { probeFonts, missingInstalledFonts } from "./check-paint.mjs";
 import { parseColor, toHex } from "./color.mjs";
 import { direction, fontFaces, fontFiles, iconMissing, readIcon } from "./compose.mjs";
@@ -186,25 +187,45 @@ export async function needsPicture({ page, language }) {
   return direction(language) === "rtl" || /[\p{M}\p{sc=Arab}\p{sc=Hebr}]/u.test(text);
 }
 
+const fingerprint = (look) => createHash("sha256").update(JSON.stringify(look)).digest("hex").slice(0, 16);
+
 // What the elements the tool helps with look like now, as [id, description]. Colors as they are drawn, places in units
 // of the drawing. A text lists all its colors, and its lines as they are seen. `matrix` is where its coordinates start.
-export async function listElements({ page }) {
-  const elements = await page.evaluate(() => {
+// `look` stands for everything else the tool would write again: every part of an icon, a gradient or a text with
+// several parts. `header` is the same for the header, without the words in it.
+export async function describeDrawing({ page }) {
+  const { elements, header } = await page.evaluate(() => {
     const { graphic, helped } = globalThis.ccVisuals;
     const svg = graphic();
     const origin = svg.getBoundingClientRect();
     const round = (n, digits = 10) => Math.round(n * digits) / digits || 0;
     const toRoot = svg.getScreenCTM().inverse();
     const unique = (list) => [...new Set(list)].join(" ");
-    return helped().map((el) => {
+    const STYLE = ["display", "visibility", "opacity", "fill", "fillOpacity", "fillRule", "stroke", "strokeOpacity", "strokeWidth", "strokeDasharray", "strokeLinecap", "strokeLinejoin", "filter", "mask", "clipPath"];
+    const LETTERS = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "textAnchor"];
+    const styleOf = (el, names = STYLE) => names.map((name) => getComputedStyle(el)[name]);
+    // Paint and place of one element. Five points along a line also show when it was turned or flipped in its place.
+    const lookOf = (el) => {
+      if (el.localName === "text") return [...styleOf(el, [...STYLE, ...LETTERS]), el.getAttribute("x"), el.getAttribute("y"), el.getAttribute("transform")];
+      if (!(el instanceof SVGGeometryElement)) return styleOf(el);
+      const matrix = toRoot.multiply(el.getScreenCTM());
+      const length = el.getTotalLength();
+      const points = [0, 0.2, 0.45, 0.7, 1].map((share) => el.getPointAtLength(length * share).matrixTransform(matrix));
+      return [...styleOf(el), Math.hypot(matrix.a, matrix.b).toFixed(3), ...points.flatMap(({ x, y }) => [round(x), round(y)])];
+    };
+    const partsOf = (el) => [...el.querySelectorAll("*")].filter((part) => part instanceof SVGGraphicsElement && !part.closest("text")?.contains(part.parentNode)).map(lookOf);
+
+    const group = svg.querySelector("[data-header]");
+    const elements = helped().map((el) => {
       const { x, y, width, height } = el.getBoundingClientRect();
       const box = [x - origin.x, y - origin.y, width, height].map((n) => round(n));
       const paints = (els, property) => unique(els.map((e) => getComputedStyle(e)[property].replaceAll(" ", "")));
-      if (/gradient$/i.test(el.localName)) return [el.id, { text: "", fill: paints([...el.children], "stopColor"), stroke: "none", box }];
+      if (/gradient$/i.test(el.localName)) return [el.id, { text: "", fill: paints([...el.children], "stopColor"), stroke: "none", box, look: [...el.children].map((stop) => styleOf(stop, ["stopColor", "stopOpacity"])) }];
       const isText = el.localName === "text";
       const isIcon = el.hasAttribute("data-icon");
       const drawn = isIcon ? [el.querySelector("path, circle, ellipse, rect, line, polyline, polygon") ?? el] : [el];
       const lines = [];
+      const runs = [];
       if (isText) {
         const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         let last;
@@ -214,7 +235,9 @@ export async function listElements({ page }) {
             if (lines.length) lines[lines.length - 1] += data;
             continue;
           }
-          const at = parent.getStartPositionOfChar(0).matrixTransform(parent.getScreenCTM()).y;
+          const start = parent.getStartPositionOfChar(0).matrixTransform(parent.getScreenCTM());
+          const at = start.y;
+          runs.push([...styleOf(parent, ["fill", "stroke"]), Math.round(start.x - origin.x), Math.round(start.y - origin.y)]);
           if (lines.length && Math.abs(at - last) < 0.5) lines[lines.length - 1] += data;
           else lines.push(data);
           last = at;
@@ -231,9 +254,12 @@ export async function listElements({ page }) {
           stroke: paints(drawn, "stroke"),
           box,
           ...((isText || isIcon) && matrix !== "1 0 0 1 0 0" && { matrix }),
+          ...(isIcon && { look: partsOf(el) }),
+          ...(runs.length > 1 && { look: runs }),
         },
       ];
     });
+    return { elements, header: group && partsOf(group) };
   });
   const colors = (values) =>
     values
@@ -241,7 +267,14 @@ export async function listElements({ page }) {
       .map((value) => parseColor(value))
       .map((parsed, i) => (parsed ? toHex(parsed.colorSpace, parsed.components) : values.split(" ")[i]))
       .join(" ");
-  return elements.map(([id, e]) => [id, { ...e, fill: colors(e.fill), stroke: colors(e.stroke) }]);
+  return {
+    elements: elements.map(([id, { look, ...e }]) => [id, { ...e, fill: colors(e.fill), stroke: colors(e.stroke), ...(look && { look: fingerprint(look) }) }]),
+    ...(header && { header: fingerprint(header) }),
+  };
 }
 
-export const describeElements = async (session) => Object.fromEntries((await listElements(session)).filter(([id]) => id));
+// The part of a record that says what the tool wrote.
+export async function recordDrawing(session) {
+  const { elements, header } = await describeDrawing(session);
+  return { ...(header && { header }), elements: Object.fromEntries(elements.filter(([id]) => id)) };
+}

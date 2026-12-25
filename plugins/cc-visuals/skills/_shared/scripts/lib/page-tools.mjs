@@ -49,7 +49,8 @@ export function installPageTools() {
         }
         const own = { ...attributes };
         for (const { name, value } of child.attributes) if (!NOT_KEPT.includes(name) && !(name === "font-family" && has("data-fallback"))) own[name] = value;
-        shift += Number(child.getAttribute("dy") ?? 0);
+        // In units of the drawing, whatever unit the file uses.
+        for (const { value } of child.dy?.baseVal ?? []) shift = Number((shift + value).toFixed(4));
         visit(child, own);
       }
     };
@@ -66,6 +67,7 @@ export function installPageTools() {
     [...graphic().querySelectorAll("text")].filter((el) => {
       if (el.querySelector("textPath, a")) return false;
       if (el.hasAttribute("data-width") || el.hasAttribute("data-valign")) return true;
+      if (el.querySelector("[dx]")) return false;
       return el.querySelectorAll("[data-line]").length === 1 || !el.querySelector("[x], [y], [data-line]");
     });
 
@@ -76,6 +78,7 @@ export function installPageTools() {
   const helped = () =>
     [...graphic().querySelectorAll("*")].filter((el) => {
       if (["tspan", "stop"].includes(el.localName)) return false;
+      if (el.matches("[data-header] [data-slot]")) return true;
       const parts = el.localName === "text" || /gradient$/i.test(el.localName) ? [el, ...el.querySelectorAll("*")] : [el];
       return parts.some((part) => HELP.some((name) => part.hasAttribute(name)));
     });
@@ -128,7 +131,7 @@ export function installPageTools() {
         if (key.startsWith("on")) active.push(`the event handler ${attribute.name}`);
         if (key === "href" && !HARMLESS.test(value)) active.push(`the link ${value}`);
         if (attribute.name === "xml:base") active.push("the attribute xml:base");
-        if (["class", "style"].includes(attribute.name)) format.push(`the attribute ${attribute.name}`);
+        if (["class", "style", "text-decoration"].includes(attribute.name)) format.push(`the attribute ${attribute.name}`);
         active.push(...outside(value));
       }
     }
