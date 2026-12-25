@@ -2,7 +2,7 @@
 name: visuals-onboarding
 description: >
   Use this skill to set up or change the design kit that gives visuals the look of this project: it finds existing colors, fonts, logos and rules, turns them into frames for social posts, lets the user choose, and registers the kit as context.
-  Invoke when the user says "set up visuals", "create a design kit", "use our brand design for posts", "add a frame", "change the design kit", "Richte das Design für Beiträge ein", "Lege ein Design-Kit an", "Übernimm unser Corporate Design" or "Ändere das Design-Kit", and when another skill of this plugin reports that no kit exists.
+  Invoke when the user says "set up visuals", "create a design kit", "use our brand design for posts", "take over our corporate design", "add a frame" or "change the design kit", in any language, and when another skill of this plugin reports that no kit exists.
   Do NOT use it to make a post (social-post).
 argument-hint: "[optional: files or folders with design material]"
 allowed-tools: Read, Write, Edit, Bash

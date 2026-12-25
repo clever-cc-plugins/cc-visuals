@@ -2,7 +2,7 @@
 name: social-post
 description: >
   Use this skill to turn a topic, an idea or a finished text into a LinkedIn post that is ready to publish: the visual (a single image, a document people swipe through, or a series) together with the post text and the alt text, in the look of the project's design kit.
-  Invoke when the user says "make a LinkedIn post with an image about…", "turn this into a carousel", "make a visual for this post", "create a series of posts", "Mach einen LinkedIn-Post mit Bild zu…", "Mach daraus ein Karussell", "Erstelle ein Dokument für LinkedIn", "Mach eine Serie daraus" or "Gestalte eine Grafik zu diesem Beitrag".
+  Invoke when the user says "make a LinkedIn post with an image about…", "turn this into a carousel", "create a document for LinkedIn", "make a visual for this post" or "create a series of posts", in any language.
   Do NOT use it for a post that is text only from the start, and do NOT use it to create or change the design kit (visuals-onboarding).
 argument-hint: "[topic, text or file] [--auto]"
 allowed-tools: Read, Write, Edit, Bash, Skill
