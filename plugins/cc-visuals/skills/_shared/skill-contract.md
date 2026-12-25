@@ -1,6 +1,6 @@
 # Skill contract
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 What every skill of this plugin does the same way. The SKILL.md names the steps; this file says how to behave in them.
 
@@ -47,9 +47,9 @@ Each SKILL.md contains the complete command under "Tool command". Copy it with i
 | 1         | something blocks                          | read `errors` (kit or piece files) or `findings` (the page), repair, repeat |
 | 2         | wrong call, or something is not set up    | read the message; for a missing setup see below                             |
 
-`errors` name a field and what is wrong with it. `findings` name a code, page and place; `layout-and-legibility.md` explains every code and its usual repair. Never edit the tool, and never build a way around it with another renderer.
+`errors` name a field and what is wrong with it. `findings` name a code, page and place; `layout-and-legibility.md` explains every code and its usual repair, for graphics together with `svg-format.md`. Never edit the tool, and never build a way around it with another renderer.
 
-Call the tool as a command of its own, not chained with other commands and not from a script, so that the user's permission rules can recognise it. Open files of the plugin and write files of the project with the Read and Write tools. The tool's source does not have to be read: what it expects stands in `kit-format.md` and in the SKILL.md, and `validate` names every mistake.
+Call the tool as a command of its own, not chained with other commands and not from a script, so that the user's permission rules can recognise it. Open files of the plugin and write files of the project with the Read and Write tools. The tool's source does not have to be read: what it expects stands in `kit-format.md`, `svg-format.md` and in the SKILL.md, and `validate` names every mistake.
 
 ## Setup
 
@@ -64,6 +64,8 @@ Run `setup` at the start of a run. It changes nothing. Its report says which bro
 - Write only into the folders the skill names, never into the plugin folder.
 - Before changing a file the user may have edited, read it and show the change.
 - Never overwrite an earlier output. `new` creates a folder that does not exist yet.
+- Graphics in texts are the exception, because one file stays in use for as long as the text does. Before changing them, `adopt` finds out what the user edited, and those edits stay.
+- In a text of the user, insert only. Never change their sentences.
 
 ## Learnings and feedback
 

@@ -1,6 +1,6 @@
 # Planning a visual
 
-_Last updated: 2026-12-24_
+_Last updated: 2026-12-25_
 
 How to decide whether something is worth drawing, what has to be true before a line is drawn, and which form says what. Figures in brackets come from research and are given where they settle a question. Everything called a default is a convention.
 
@@ -80,6 +80,7 @@ Each form makes a statement of its own, whatever its labels say. Choose the form
 Rules for choosing:
 
 - Three equal points are three equal items. They are not a pyramid, a cycle or a funnel.
+- More forms, for graphics inside longer texts, stand in `graphics-in-text.md`.
 - When two structures compete, draw the one that carries the claim in the title. The other one gets quieter means or a page of its own.
 - When no form fits, draw the situation itself: what stands where, what moves, what is in the way.
 - Forms can be combined and changed. The table names what they say, not what they have to look like.

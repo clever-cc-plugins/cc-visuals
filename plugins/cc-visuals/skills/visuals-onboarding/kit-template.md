@@ -31,6 +31,10 @@
 - Address form:
 - Keep exports in Git:
 - Color world:
+- Graphics folder:
+- Graphics in the text:
+- Most graphics per text:
+- Keep graphic exports:
 
 ## Open points
 
