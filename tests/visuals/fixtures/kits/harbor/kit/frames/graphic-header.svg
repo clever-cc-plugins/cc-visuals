@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 180">
+  <text data-slot="kicker" x="40" y="68" font-size="26" letter-spacing="2" data-fill="muted"/>
+  <text data-slot="title" x="40" y="132" font-size="56" font-weight="700" data-fill="text"/>
+  <rect x="40" y="158" width="120" height="8" data-fill="accent"/>
+</svg>

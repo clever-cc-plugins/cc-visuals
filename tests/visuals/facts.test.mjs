@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkFacts, extractNumbers } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-facts.mjs";
+import { checkFacts, checkGraphicFacts, extractNumbers } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-facts.mjs";
 
 test("number formats are equal", () => {
   for (const [text, language] of [["1.200,5", "de"], ["1,200.5", "en"], ["1200.5", "en"], ["1\u202f200,5", "de"], ["1\u00a0200,5", "de"], ["1.200,50", "de"]])
@@ -109,4 +109,77 @@ test("the numbering of a series is no claim, other numbers still are", () => {
   assert.equal(check({ series, postMd: "3 boats sank" }).length, 1);
   assert.equal(check({ series, postMd: "Part 2: 3 boats sank" }).length, 2);
   assert.equal(check({ postMd: "Part 2 of 3" }).length, 2);
+});
+
+const graphicFacts = (input) => checkGraphicFacts({ visibleText: [], values: [], sourceText: "", planMd: "", language: "en", ...input }).map((f) => [f.code, f.severity, f.text]);
+const label = (text) => [{ slot: "text-1", text }];
+
+test("a number in a graphic comes from the text or from the fact list", () => {
+  const visibleText = label("40 boats");
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "We counted 40 boats." }), []);
+  assert.deepEqual(graphicFacts({ visibleText, planMd: plan("| 40 boats | the request |") }), []);
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "Many boats." }), [["number-unsourced", "block", "40"]]);
+  assert.deepEqual(graphicFacts({ visibleText: [{ ...label("Step 40")[0], structural: "40" }] }), []);
+});
+
+test("an alternative text already placed in the text is no source", () => {
+  const visibleText = label("40 boats");
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "Boats.\n\n![40 boats](graphics/boats.png)\n<!-- graphic: 40 boats -->" }).length, 1);
+});
+
+test("captions and notes of placed graphics are no source either", () => {
+  const visibleText = label("40 boats");
+  const image = "![Boats](graphics/boats.png)";
+  for (const placed of [
+    `${image}\n\n_40 boats. Counted in spring._`,
+    `${image}\n*40 boats.*`,
+    `${image}\n\n**Fig. 2: Boats.** All 40 boats of the yard.`,
+    "![A chart [all 40 boats]](graphics/boats.png)",
+    "![A chart \\] of 40 boats](graphics/boats.png)",
+    '<figure><img src="boats.png" alt="40 boats"><figcaption>40 boats</figcaption></figure>',
+    "> **Grafik:** `graphics/export/boats.png`\n> **Zweck:** zeigt alles\n> **Alternativtext:** 40 boats",
+  ])
+    assert.equal(graphicFacts({ visibleText, sourceText: `We counted 42.\n\n${placed}\n\nThe end.` }).length, 1, placed);
+  for (const own of [`${image}\n\nWe counted 40 boats.`, `${image}\n\n_Fig. 1_\n\n_All_ 40 boats.`, `${image}\n\n**Note:** 40 boats.`, "> 40 boats, says the harbour master.", "[Boats] are 40 ![Boats](a.png)", `![Boats]\n\n40 boats, see [here](a.md)`])
+    assert.deepEqual(graphicFacts({ visibleText, sourceText: own }), [], own);
+});
+
+test("the label of a negative value shows its sign", () => {
+  const found = (words, value = -12) => graphicFacts({ values: [{ value, chart: "bars", slot: "shape-1" }], sourceText: "12 and 10", visibleText: label(words) }).map((f) => f[0]);
+  for (const words of ["\u221212", "-12 %", "\u2212 12", "-\u20ac12", "\u2212$ 12", "(12)", "Loss: \u201312", "12-"]) assert.deepEqual(found(words), [], words);
+  for (const words of ["12", "10\u201312", "10 \u2013 12", "10-12", "Boat-12 has 12"]) assert.deepEqual(found(words), ["chart-label"], words);
+  for (const words of ["12", "10\u201312", "Hull - 12"]) assert.deepEqual(found(words, 12), [], words);
+  assert.deepEqual(found("\u221212", 12), ["chart-label"]);
+});
+
+test("the same number is reported once", () => {
+  assert.equal(graphicFacts({ visibleText: [...label("40 boats"), { slot: "title", text: "40 boats" }] }).length, 1);
+});
+
+test("values of a chart have a visible label", () => {
+  const values = (value, chart = "bars") => [{ value, chart, slot: "shape-1" }];
+  const german = { language: "de", sourceText: "1.200,5 und −12 und 7", visibleText: label("1.200,5 und −12") };
+  assert.deepEqual(graphicFacts({ ...german, values: [...values(1200.5), ...values(-12)] }), []);
+  assert.deepEqual(graphicFacts({ ...german, values: values(7) }), [["chart-label", "block", "7"]]);
+  assert.deepEqual(graphicFacts({ ...german, values: values(7, "points") }), []);
+  assert.deepEqual(graphicFacts({ ...german, values: values(8, "points") }), [["chart-label", "block", "8"]]);
+});
+
+test("an image without an end does not hold up the check", () => {
+  const start = performance.now();
+  graphicFacts({ sourceText: `![](${"<>".repeat(20_000)}` });
+  assert.ok(performance.now() - start < 2000);
+});
+
+test("alternative texts of images that are named elsewhere are no source either", () => {
+  const visibleText = [{ slot: "text-1", text: "40 boats" }];
+  for (const image of ["![40 boats][boats]", "![40 boats][]", "![40 boats]", "![Boats][boats]\n\n_In all 40 boats._", "![40 boats](<a (b).png>)", "Boats. <!-- 40 boats"])
+    assert.equal(graphicFacts({ visibleText, sourceText: `Boats.\n\n${image}\n\n[boats]: boats.png` }).length, 1, image);
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "Boats <!-- a --> 40 <!-- b --> boats!" }), []);
+});
+
+test("a title that is not drawn is no label of a chart", () => {
+  const values = [{ value: 40, chart: "bars", slot: "shape-1" }];
+  assert.deepEqual(graphicFacts({ values, sourceText: "40", visibleText: [{ slot: "title", text: "40 boats", isMetadata: true }] }), [["chart-label", "block", "40"]]);
+  assert.deepEqual(graphicFacts({ values, sourceText: "40", visibleText: [{ slot: "header-title", text: "40 boats" }] }), []);
 });

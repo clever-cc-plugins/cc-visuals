@@ -37,14 +37,31 @@ function normalize(token, decimal) {
   return isGrouped && marks[0] !== decimal ? [plain(token)] : asDecimal;
 }
 
+// The signs a number is shown with: "-" with a minus sign or in brackets, "+" without. A dash can also stand between
+// two numbers or after a word, so "Hull - 12" is both.
+function signsOf(before, after) {
+  const [, lead, dash] = before.match(/(^|[^])([-\u2212\u2012\u2013\ufe63\uff0d])[\s\u00a0]?[^\d\s\p{L}]?[\s\u00a0]?$/u) ?? [];
+  const ahead = before.slice(0, before.lastIndexOf(dash)).trimEnd();
+  const between = dash && (/[\d%\p{Sc}]$/u.test(ahead) || /[\p{L}\d]/u.test(lead));
+  const trailing = /^[-\u2212](?![\d\p{L}])/u.test(after) && !dash;
+  if ((/\($/.test(before) && /^\)/.test(after)) || trailing) return ["-"];
+  if (!dash || between) return ["+"];
+  return !ahead || dash === "\u2212" ? ["-"] : ["+", "-"];
+}
+
 // The numbers a reader sees, in one normal form. Numbers inside names and list markers are left out.
-export function extractNumbers(text, language, decimal = marksOf(language).decimal) {
+export const extractNumbers = (text, language, decimal) => readNumbers(text, language, decimal).map(({ number }) => number);
+
+function readNumbers(text, language, decimal = marksOf(language).decimal) {
   let clean = plainDigits(text)
     .replace(/^\s*\d+[.)]\s/gm, "")
     .replace(/(?<=\d)\u066b(?=\d)/g, decimal) // Arabic decimal mark.
     .replace(/(?<=\d)[\u066c'’\u00a0\u202f\u2009](?=\d{3}(?!\d))/g, ""); // Marks that only ever separate thousands.
   if (marksOf(language).spaced) clean = clean.replace(/(?<![\d.,])\d{1,3}(?: \d{3})+(?!\d)/g, (n) => n.replaceAll(" ", ""));
-  return [...clean.matchAll(TOKEN)].flatMap(([token]) => normalize(token, decimal));
+  return [...clean.matchAll(TOKEN)].flatMap(({ 0: token, index }) => {
+    const signs = signsOf(clean.slice(0, index), clean.slice(index + token.length));
+    return normalize(token, decimal).map((number) => ({ number, signs }));
+  });
 }
 
 // The same for 24.12.2026, 12/24/2026 and 2026-12-24.
@@ -64,22 +81,30 @@ function readFacts(planMd) {
     .map(([fact = "", source = ""]) => ({ fact, source }));
 }
 
-// `visibleText` lists what the pages show: { page, slot, text, structural }, where `structural` holds the step numbers
-// that may appear without a fact. Findings in the post text and the document title have page 0.
-export function checkFacts({ planMd, postMd, visibleText, language, series }) {
-  const findings = [];
+// Every number the fact list of plan.md vouches for. `possible` holds readings with the marks of another language.
+function numbersOfFacts(planMd, language) {
   const { decimal } = marksOf(language);
-  const known = new Set();
-  const possible = new Set();
+  const [known, possible, findings] = [new Set(), new Set(), []];
   for (const { fact, source } of readFacts(planMd)) {
     if (!source) findings.push({ code: "fact-without-source", severity: "block", page: 0, slot: "plan", text: fact, detail: "Name the source of this fact in plan.md, or leave the fact out." });
-    for (const number of extractNumbers(fact, language)) {
-      known.add(dateKey(number));
-      if (dateKey(number) !== number) for (const part of number.split(/[./-]/)) known.add(plain(part)); // The date may be written out.
-    }
+    addNumbers(known, extractNumbers(fact, language));
     // A fact copied from a source in another language: 1.200 can be 1200 or 1.2.
     for (const number of extractNumbers(fact, language, decimal === "," ? "." : ",")) possible.add(number);
   }
+  return { known, possible, findings };
+}
+
+function addNumbers(known, numbers) {
+  for (const number of numbers) {
+    known.add(dateKey(number));
+    if (dateKey(number) !== number) for (const part of number.split(/[./-]/)) known.add(plain(part)); // The date may be written out.
+  }
+}
+
+// `visibleText` lists what the pages show: { page, slot, text, structural }, where `structural` holds the step numbers
+// that may appear without a fact. Findings in the post text and the document title have page 0.
+export function checkFacts({ planMd, postMd, visibleText, language, series }) {
+  const { known, possible, findings } = numbersOfFacts(planMd, language);
   // "2 of 3" in any language and order: both numbers close together, with no sentence mark between them.
   const between = "[^\\d\\n.:;!?。：；！？]{1,10}";
   const numbering = series && new RegExp(`(?<!\\d)(?:${series.part}${between}${series.of}|${series.of}${between}${series.part})(?!\\d)`, "gu");
@@ -92,6 +117,48 @@ export function checkFacts({ planMd, postMd, visibleText, language, series }) {
       if (possible.has(number)) add("number-ambiguous", "warn", "The fact list has this number with marks that mean another number in the language of the post. Check it, and write the fact as the post does.");
       else add("number-unsourced", "block", "This number is not in the fact list of plan.md. Add it with its source, or remove it.");
     }
+  }
+  return findings;
+}
+
+// Everything up to the end of a comment, also of one that is never closed.
+const withoutComments = (text) => text.split("<!--").map((part, i) => (i === 0 ? part : part.includes("-->") ? part.slice(part.indexOf("-->") + 3) : "")).join("");
+
+// Alternative texts, captions and notes of graphics that already stand in the text would vouch for themselves.
+function withoutGraphics(markdown) {
+  // With its address, or with the name of one that stands elsewhere: ![Boats](boats.png), ![Boats][boats], ![Boats].
+  // No two parts of the expression fit the same letters, or a broken image could take minutes.
+  const image = /!\[(?:\\.|[^\]\\\n]|\](?!\()|\n(?!\s*\n))*\]\((?:<[^<>\n]*>|<(?![^<>\n]*>)|[^()<\n]|\([^()\n]*\))*\)|!\[(?:\\.|[^[\]\\\n]|\n(?!\s*\n))*\](?:\[[^\]\n]*\])?(?!\()/;
+  // A caption is set in italics, or begins with a numbered label in bold: **Fig. 2: Boats.**
+  const caption = /[ \t]*\n\s*(?:([_*])(?![_*\s])(?:(?!\n\s*\n).)*?\1[ \t]*(?=\n|$(?![^]))|\*\*[^*\n]*\d[^*\n]*\*\*(?:(?!\n\s*\n).)*)/;
+  return withoutComments(markdown.replace(/\r\n/g, "\n"))
+    .replace(new RegExp(`(?:${image.source})(?:${caption.source})?`, "gs"), "")
+    .replace(/<figcaption\b.*?<\/figcaption>|<img\b[^>]*>/gis, "")
+    .replace(/(?:^[ \t]*>.*(?:\n|$(?![^])))+/gm, (quote) => (/`[^`\n]+\.(svg|png|pdf)`/i.test(quote) ? "" : quote));
+}
+
+// The same for one graphic. Its numbers may also come from the text it stands in. Values of a chart need a visible
+// label; points may be named in the text or the fact list instead.
+export function checkGraphicFacts({ visibleText, values, sourceText, planMd, language }) {
+  const { known, possible, findings } = numbersOfFacts(planMd, language);
+  addNumbers(known, extractNumbers(withoutGraphics(sourceText), language));
+  const shown = new Set(); // Each number with its sign.
+  const reported = new Set();
+  for (const { slot, text, structural = "", isMetadata = false } of visibleText) {
+    const steps = extractNumbers(structural, language);
+    for (const { number, signs } of readNumbers(text, language)) {
+      if (!isMetadata) for (const sign of signs) shown.add(sign + number);
+      if (known.has(dateKey(number)) || steps.includes(number) || reported.has(number)) continue;
+      reported.add(number);
+      const add = (code, severity, detail) => findings.push({ code, severity, page: 1, slot, text: number, detail });
+      if (possible.has(number)) add("number-ambiguous", "warn", "The fact list has this number with marks that mean another number in the language of the graphic. Check it, and write the fact as the graphic does.");
+      else add("number-unsourced", "block", "This number stands neither in the text nor in the fact list of plan.md. Correct it, or add it there with its source.");
+    }
+  }
+  for (const { value, chart, slot } of values) {
+    const number = String(Math.abs(value));
+    if ((value ? [value < 0 ? "-" : "+"] : ["-", "+"]).some((sign) => shown.has(sign + number)) || (chart === "points" && known.has(number))) continue;
+    findings.push({ code: "chart-label", severity: "block", page: 1, slot, text: String(value), detail: chart === "points" ? "This value stands neither in the graphic nor in the text or the fact list." : "This value is not written in the graphic, so nobody can check the drawing. Label it with the same number, a negative one with its minus sign." });
   }
   return findings;
 }

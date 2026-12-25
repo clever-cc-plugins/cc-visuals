@@ -2,7 +2,7 @@
 
 A Claude Code plugin that turns ideas and texts into ready-to-use visuals in the design of the project it runs in.
 
-Status: stage 1 (design kit and LinkedIn posts) is built: `social-post` and `visuals-onboarding`. Its design is in `docs/superpowers/specs/`, the implementation plan in `docs/superpowers/plans/`.
+Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboarding`) and stage 2 (graphics in texts: `text-graphics`) are built. The designs are in `docs/superpowers/specs/`, the implementation plans in `docs/superpowers/plans/`.
 
 ## Commands
 

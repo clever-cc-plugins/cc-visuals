@@ -1,23 +1,36 @@
-import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HEIGHT, WIDTH } from "./compose.mjs";
 import { isInside } from "./kit.mjs";
 
+function targetInside(dir, path) {
+  const target = join(dir, path);
+  let folder = dirname(target);
+  while (!existsSync(folder)) folder = dirname(folder);
+  if (!isInside(realpathSync(dir), realpathSync(folder))) throw new Error(`${path} leads outside ${dir}`);
+  return target;
+}
+
+export function removeInside(dir, path) {
+  if (existsSync(join(dir, path))) rmSync(targetInside(dir, path));
+}
+
 // Writes a file below `dir`. A link in the way is replaced, never followed out of the folder.
 export function writeInside(dir, path, data) {
-  const target = join(dir, path);
+  mkdirSync(dir, { recursive: true });
+  const target = targetInside(dir, path); // Before the folders on the way are made.
   mkdirSync(dirname(target), { recursive: true });
-  if (!isInside(realpathSync(dir), realpathSync(dirname(target)))) throw new Error(`${path} leads outside ${dir}`);
   const temporary = `${target}.${process.pid}.tmp`;
   writeFileSync(temporary, data, { flag: "wx" });
   renameSync(temporary, target);
 }
 
-const clip = (number, scale) => ({ x: 0, y: (number - 1) * HEIGHT, width: WIDTH, height: HEIGHT, scale });
+const POST = { width: WIDTH, height: HEIGHT };
 
-// `factor` is relative to the canvas: 1 gives 1080 px width, 2 the double resolution.
-export async function shoot({ cdp }, number, factor) {
-  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip: clip(number, factor), captureBeyondViewport: true });
+// `factor` is relative to the canvas: 1 gives a post 1080 px width, 2 the double resolution.
+export async function shoot({ cdp }, number, factor, { width, height } = POST) {
+  const clip = { x: 0, y: (number - 1) * height, width, height, scale: factor };
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", clip, captureBeyondViewport: true });
   return Buffer.from(data, "base64");
 }
 
@@ -53,8 +66,9 @@ export function judgeExport(piece, data) {
   return [];
 }
 
-// Printed a third larger, so that a page is exactly 1080 × 1350 pt. At 1:1, Chromium rounds the height up.
-const printPdf = ({ page }) => page.pdf({ width: "1440px", height: "1800px", scale: 4 / 3, printBackground: true, tagged: true });
+// Printed a third larger, so that a page of a post is exactly 1080 × 1350 pt. At 1:1, Chromium rounds the height up.
+export const printPdf = ({ page }, { width, height } = POST, options = {}) =>
+  page.pdf({ width: `${(width * 4) / 3}px`, height: `${(height * 4) / 3}px`, scale: 4 / 3, printBackground: true, tagged: true, ...options });
 
 export async function exportFinal(session, piece, dir) {
   const [name, data] = piece.form === "image" ? ["image.png", await shoot(session, 1, 2)] : ["document.pdf", await printPdf(session)];
@@ -64,7 +78,7 @@ export async function exportFinal(session, piece, dir) {
   return { files: [name], findings };
 }
 
-function readManifest(dir) {
+export function readManifest(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
   } catch {

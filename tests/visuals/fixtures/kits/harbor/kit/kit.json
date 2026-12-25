@@ -32,7 +32,8 @@
   },
   "icons": {
     "dir": "../brand/icons",
-    "license": "MIT"
+    "license": "MIT",
+    "tags": "../brand/icon-tags.json"
   },
   "worlds": {
     "day": {
@@ -50,6 +51,47 @@
         "text": "{color.charcoal}",
         "muted": "{color.slate}",
         "accent": "{color.forest}",
+        "on-accent": "{color.white}",
+        "line": "{color.slate}"
+      },
+      "graphic": {
+        "surface": "{color.white}",
+        "field": "{color.fog}",
+        "text": "{color.charcoal}",
+        "muted": "{color.slate}",
+        "accent": "{color.forest}",
+        "on-accent": "{color.white}",
+        "line": "{color.slate}"
+      }
+    },
+    "dusk": {
+      "use": "Topics that happen after work",
+      "logos": {
+        "light": "dark"
+      },
+      "bold": {
+        "surface": "{color.haze}",
+        "text": "{color.charcoal}",
+        "muted": "{color.forest}",
+        "accent": "{color.forest}",
+        "on-accent": "{color.white}",
+        "line": "{color.slate}"
+      },
+      "quiet": {
+        "surface": "{color.white}",
+        "head": "{color.fog}",
+        "text": "{color.charcoal}",
+        "muted": "{color.slate}",
+        "accent": "{color.forest}",
+        "on-accent": "{color.white}",
+        "line": "{color.slate}"
+      },
+      "graphic": {
+        "surface": "{color.white}",
+        "field": "{color.haze}",
+        "text": "{color.charcoal}",
+        "muted": "{color.slate}",
+        "accent": "{color.sky}",
         "on-accent": "{color.white}",
         "line": "{color.slate}"
       }
@@ -77,5 +119,43 @@
         54
       ]
     }
+  },
+  "palettes": {
+    "categories": [
+      "{color.forest}",
+      "{color.ochre}",
+      "{color.sky}"
+    ],
+    "status": {
+      "good": {
+        "area": "{color.dew}",
+        "line": "{color.forest}",
+        "text": "{color.forest}"
+      },
+      "bad": {
+        "area": "{color.blush}",
+        "line": "{color.rust}",
+        "text": "{color.brick}"
+      }
+    }
+  },
+  "graphics": {
+    "font": "Space Grotesk",
+    "placements": {
+      "web": {
+        "kind": "website",
+        "width": 1200,
+        "shownAt": "1100px",
+        "minType": "14px"
+      }
+    },
+    "title": "inside",
+    "header": "frames/graphic-header.svg",
+    "margin": 40,
+    "corners": [
+      0,
+      "round"
+    ],
+    "connectors": "right-angled"
   }
 }

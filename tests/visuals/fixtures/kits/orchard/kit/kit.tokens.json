@@ -27,7 +27,7 @@
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          1.0,
+          1,
           0.698,
           0.4196
         ],
@@ -65,6 +65,17 @@
           0.3725
         ],
         "hex": "#6b4a5f"
+      }
+    },
+    "rose": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6588,
+          0.4157,
+          0.5608
+        ],
+        "hex": "#a86a8f"
       }
     }
   }

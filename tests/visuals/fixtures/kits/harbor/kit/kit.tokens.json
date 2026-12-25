@@ -38,9 +38,9 @@
       "$value": {
         "colorSpace": "srgb",
         "components": [
-          1.0,
-          1.0,
-          1.0
+          1,
+          1,
+          1
         ],
         "hex": "#ffffff"
       }
@@ -76,6 +76,72 @@
           0.3098
         ],
         "hex": "#46564f"
+      }
+    },
+    "ochre": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6039,
+          0.4196,
+          0
+        ],
+        "hex": "#9a6b00"
+      }
+    },
+    "sky": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.1843,
+          0.4353,
+          0.6902
+        ],
+        "hex": "#2f6fb0"
+      }
+    },
+    "rust": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6588,
+          0.2627,
+          0.1216
+        ],
+        "hex": "#a8431f"
+      }
+    },
+    "brick": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.4784,
+          0.1804,
+          0.0745
+        ],
+        "hex": "#7a2e13"
+      }
+    },
+    "blush": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9725,
+          0.8745,
+          0.8392
+        ],
+        "hex": "#f8dfd6"
+      }
+    },
+    "dew": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8627,
+          0.9373,
+          0.902
+        ],
+        "hex": "#dcefe6"
       }
     }
   }

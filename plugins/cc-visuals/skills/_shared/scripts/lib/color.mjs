@@ -81,3 +81,48 @@ export function parseColor(text) {
   if (components.includes(null) || alpha === null) return null;
   return { colorSpace, components, ...(alpha === undefined ? {} : { alpha: alpha === "none" ? 0 : alpha }) };
 }
+
+// Linear light of a hex color, from 0 to 1 per channel. Alpha is ignored.
+const linear = (hex) =>
+  [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+
+const luminance = (hex) => linear(hex).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+
+// The color seen where `front`, which may be translucent, lies on `back`.
+export function over(front, back) {
+  const alpha = front.length > 7 ? parseInt(front.slice(7), 16) / 255 : 1;
+  const mixed = [1, 3, 5].map((i) => Math.round([front, back].map((hex) => parseInt(hex.slice(i, i + 2), 16)).reduce((f, b) => f * alpha + b * (1 - alpha))));
+  return `#${mixed.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// Contrast as in WCAG 2, from 1 to 21.
+export function contrast(a, b) {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+// What people without red or green cones see, in linear sRGB, after Viénot, Brettel and Mollon (1999).
+const DICHROMACY = {
+  protan: [[0.11238, 0.88762, 0], [0.11238, 0.88762, 0], [0.00401, -0.00401, 1]],
+  deutan: [[0.29275, 0.70725, 0], [0.29275, 0.70725, 0], [-0.02234, 0.02234, 1]],
+};
+
+// The way into OKLab, again by Björn Ottosson.
+function toOklab([r, g, b]) {
+  const [l, m, s] = [0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b].map(Math.cbrt);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+// How different two colors look, 0 to about 100. `kind` is protan, deutan or nothing for normal vision.
+export function distance(a, b, kind) {
+  const seen = (hex) => toOklab(kind ? DICHROMACY[kind].map((row) => row.reduce((sum, factor, i) => sum + factor * linear(hex)[i], 0)) : linear(hex));
+  const [p, q] = [seen(a), seen(b)];
+  return 100 * Math.hypot(...p.map((v, i) => v - q[i]));
+}

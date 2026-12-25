@@ -92,6 +92,7 @@ Split into two pages when two messages compete, when the type would have to shri
 | `blocked-resource`  | file that is neither in the kit nor in `assets/`          | remove it, or put the supplied image into the piece's `assets/` folder                                                  |
 | `icon-missing`      | the kit has no icon of that name                          | look into the kit's icon folder; draw a simple shape if none fits                                                       |
 | `font-failed`       | a font file of the kit cannot be read                     | repair the kit, not the page                                                                                            |
+| `font-missing`      | an installed font of the kit is not on this machine       | install it, or draw on a machine that has it; never swap the font for a similar one                                     |
 | `font-foreign`      | a letter was not set in a font of the kit                 | remove `font-family`; draw arrows and symbols as shapes; if the kit's font lacks the script, the kit needs another font |
 
 ### Color and contrast

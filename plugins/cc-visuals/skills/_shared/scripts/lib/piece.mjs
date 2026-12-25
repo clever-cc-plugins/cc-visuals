@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { isInside } from "./kit.mjs";
 
 // A language code as in "de" or "pt-BR". Whether the language is widely known does not matter.
-function isLanguage(code) {
+export function isLanguage(code) {
   try {
     return /^[a-z]{2,3}(-|$)/i.test(code) && Intl.getCanonicalLocales(code).length === 1;
   } catch {
@@ -25,6 +25,7 @@ export async function loadPiece(pieceDir, kit) {
     return { piece: null, errors: [{ field: "piece.json", message: error.message }] };
   }
 
+  if (!Object.keys(kit.frames).length) return { piece: null, errors: [{ field: "frames", message: "this kit has no frames for posts yet" }] };
   if (json.schema !== 1) fail("schema", "must be 1");
   if (!isLanguage(json.language)) fail("language", "a language code such as en or pt-BR is required");
   if (!isText(json.composition)) fail("composition", "name the kind of composition in a few words");

@@ -3,6 +3,8 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { openGraphic, setGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
+import { checkGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-graphic.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
@@ -44,13 +46,18 @@ export function copyProject(name, folder = "project") {
   return { project, kit: join(project, "kit") };
 }
 
-export function brokenKit(name, mutate, files = {}) {
-  const { project, kit } = copyProject(name);
+// Changes a copied kit in place: `json` gets kit.json, `files` maps paths to functions on their content.
+export function changeKit(kit, { json: mutate = () => {}, files = {} }) {
   const file = join(kit, "kit.json");
   const json = JSON.parse(readFileSync(file, "utf8"));
   mutate(json);
   writeFileSync(file, JSON.stringify(json));
   for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
+}
+
+export function brokenKit(name, json, files) {
+  const { project, kit } = copyProject(name);
+  changeKit(kit, { json, files });
   return loadKit(kit, project);
 }
 
@@ -124,3 +131,58 @@ export async function findingsPerPage(browser, name, pages, overrides = {}) {
     await session.close();
   }
 }
+
+// Turns a kit.json into one that v0.1.0 could have written.
+export function stripNewFields(json) {
+  for (const field of ["graphics", "palettes", "fallbackFonts"]) delete json[field];
+  delete json.icons?.tags;
+  for (const [name, world] of Object.entries(json.worlds)) {
+    if (name !== json.defaultWorld) delete json.worlds[name];
+    for (const field of ["graphic", "use", "logos"]) delete world[field];
+  }
+}
+
+const placementFor = { harbor: "web", orchard: "page" };
+export const graphicFixtures = ["steps", "bars", "formula"];
+export const graphicFixture = (kitName, file) => readFileSync(new URL(`fixtures/graphics/${file}.svg`, import.meta.url), "utf8").replace("PLACEMENT", placementFor[kitName]);
+
+// A graphic with the given content, 1200 units wide.
+export const graphicWith = (kitName, content, { lang = "en", attributes = "", height = 600 } = {}) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 ${height}" lang="${lang}" data-placements="${placementFor[kitName]}" data-form="test" ${attributes}><title>Title</title><desc>Description</desc><rect width="1200" height="${height}" data-fill="surface"/>${content}</svg>`;
+
+// Opens and sets a graphic. `use` gets the session, and the result of setGraphic. `change` goes to changeKit.
+export async function withGraphic(browser, kitName, source, use, change) {
+  const { project, kit: path } = change ? copyProject(kitName) : { project: projectDir(kitName), kit: kitDir(kitName) };
+  if (change) changeKit(path, change);
+  const { kit, errors } = await loadKit(path, project);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  const session = await openGraphic(browser, kit, source);
+  try {
+    return await use(session, session.broken ? { source, findings: session.findings } : await setGraphic(session, kit), kit);
+  } finally {
+    await session.close();
+  }
+}
+
+// Writes graphics into a copy of a fixture project. `sources` maps file names to SVG sources.
+export function makeGraphics(kitName, sources, { folder = "graphics", change } = {}) {
+  const { project, kit } = copyProject(kitName);
+  if (change) changeKit(kit, change);
+  const dir = join(project, folder);
+  mkdirSync(dir, { recursive: true });
+  for (const [name, source] of Object.entries(sources)) writeFileSync(join(dir, name), source);
+  const command = (name, files, ...options) => runCli([name, ...files.map((file) => join(dir, file)), "--kit", kit, "--project", project, ...options]);
+  const read = (file) => readFileSync(join(dir, file), "utf8");
+  return { project, kitPath: kit, dir, command, read, manifest: () => JSON.parse(read("manifest.json")) };
+}
+
+// All findings of a graphic, as the command would report them. `input` holds planMd, sourceText and others.
+export const graphicFindings = (browser, kitName, source, change, input = {}) =>
+  withGraphic(browser, kitName, source, async (session, { findings }, kit) => [...session.findings, ...findings, ...(session.broken ? [] : [...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, input))])], change);
+
+// Only what checkGraphic finds, which is much faster than all checks.
+export const graphicRules = (browser, kitName, source, input = {}) =>
+  withGraphic(browser, kitName, source, (session, _, kit) => {
+    if (session.broken) throw new Error(JSON.stringify(session.findings));
+    return checkGraphic(session, kit, input);
+  });

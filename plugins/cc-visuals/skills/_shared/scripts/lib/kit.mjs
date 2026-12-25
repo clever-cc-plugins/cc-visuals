@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { colorWarnings, readGraphics } from "./kit-graphics.mjs";
 import { readTokens, tokensToCss } from "./tokens.mjs";
 
 export const MIN_TYPE = 33;
@@ -57,6 +58,7 @@ export async function loadKit(kitDir, projectDir) {
   } catch (error) {
     return { kit: null, errors: [{ field: "kit.json", message: error.message }] };
   }
+  if (!isObject(json)) return { kit: null, errors: [{ field: "kit.json", message: "must be an object" }] };
   const root = realpathSync(projectDir);
 
   const file = (field, path, extensions) => {
@@ -73,10 +75,12 @@ export async function loadKit(kitDir, projectDir) {
     fail(field, "at least one entry is required");
     return [];
   };
+  const isGroup = (field, value) => isObject(value) || fail(field, "must be an object");
 
   if (json.schema !== 1) fail("schema", "must be 1");
   if (!isText(json.version)) fail("version", "a version such as 1.0.0 is required");
-  const margin = positive("margin", json.margin);
+  if (json.frames === undefined && json.graphics === undefined) fail("frames", "a kit needs frames, graphics or both");
+  const margin = json.frames && positive("margin", json.margin);
   const minDistance = positive("minDistance", json.minDistance);
 
   let tokens = null;
@@ -91,20 +95,32 @@ export async function loadKit(kitDir, projectDir) {
     }
   }
 
+  // The CSS value of a color token, given as a reference.
+  const color = (field, value) => {
+    const path = typeof value === "string" && value.match(/^\{([^{}]+)\}$/)?.[1];
+    if (value === undefined) fail(field, "a color is required");
+    else if (!path) fail(field, `must refer to a token such as "{color.name}", not "${value}"`);
+    else if (tokens && tokens.get(path)?.type !== "color") fail(field, `"${path}" is not a color token`);
+    else return tokens?.get(path).css;
+  };
+
   const fonts = [];
   if (!Array.isArray(json.fonts) || !json.fonts.length) fail("fonts", "at least one font is required");
   else
     json.fonts.forEach((font, i) => {
       const at = `fonts[${i}]`;
+      if (!isGroup(at, font)) return;
       if (!isText(font.family)) fail(`${at}.family`, "a family name is required");
       if (!/^\d{1,4}( \d{1,4})?$/.test(font.weight)) fail(`${at}.weight`, 'one weight such as "400" or a range such as "200 800" is required');
       if (!["normal", "italic"].includes(font.style)) fail(`${at}.style`, "must be normal or italic");
       if (!isText(font.license)) fail(`${at}.license`, "note the licence the user stated");
-      fonts.push({ ...font, weight: String(font.weight), file: file(`${at}.file`, font.file, FONTS) });
+      if (font.installed && font.file) fail(at, "a font is either installed or a file");
+      fonts.push({ ...font, weight: String(font.weight), ...(!font.installed && { file: file(`${at}.file`, font.file, FONTS) }) });
     });
 
   const logos = {};
   for (const [name, logo] of json.logos === undefined ? [] : entries("logos", json.logos)) {
+    if (!isGroup(`logos.${name}`, logo)) continue;
     if (!isText(logo.alt)) fail(`logos.${name}.alt`, "an alternative text is required");
     logos[name] = { alt: logo.alt, file: file(`logos.${name}.file`, logo.file, IMAGES) };
   }
@@ -117,8 +133,9 @@ export async function loadKit(kitDir, projectDir) {
   }
 
   const frames = {};
-  for (const [id, frame] of entries("frames", json.frames)) {
+  for (const [id, frame] of json.frames === undefined ? [] : entries("frames", json.frames)) {
     const at = `frames.${id}`;
+    if (!isGroup(at, frame)) continue;
     if (!NAME.test(id)) fail(at, "names use lowercase letters, digits and hyphens");
     if (!FRAME_ROLES.includes(frame.role)) fail(`${at}.role`, "must be bold or quiet");
     const steps = frame.titleSteps;
@@ -139,34 +156,35 @@ export async function loadKit(kitDir, projectDir) {
     frames[id] = { role: frame.role, titleSteps: steps, html, css };
   }
 
+  const { graphics, palettes, fallbackFonts, iconTags } = readGraphics(json, { fail, file, color, svgColor: htmlColor, fontFamilies: fonts.map((f) => f.family) });
+
   const rolesInUse = [...new Set(Object.values(frames).map((f) => f.role))].filter((r) => FRAME_ROLES.includes(r));
-  const worlds = {};
+  if (graphics) rolesInUse.push("graphic");
+  const [worlds, worldUse, worldLogos] = [{}, {}, {}];
   for (const [name, world] of entries("worlds", json.worlds)) {
     if (!NAME.test(name)) {
       fail(`worlds.${name}`, "names use lowercase letters, digits and hyphens");
       continue;
     }
-    for (const frameRole of rolesInUse) {
-      const at = `worlds.${name}.${frameRole}`;
-      if (!isObject(world[frameRole])) {
-        fail(at, `is needed, because a frame has the role ${frameRole}`);
+    if (!isGroup(`worlds.${name}`, world) || !isGroup(`worlds.${name}.logos`, world.logos ?? {})) continue;
+    worldUse[name] = world.use;
+    worldLogos[name] = world.logos ?? {};
+    for (const [from, to] of Object.entries(worldLogos[name]))
+      if (![from, to].every((logo) => Object.hasOwn(logos, logo))) fail(`worlds.${name}.logos.${from}`, "both names must be in logos");
+    for (const use of rolesInUse) {
+      const at = `worlds.${name}.${use}`;
+      if (!isObject(world[use])) {
+        fail(at, use === "graphic" ? "is needed for graphics" : `is needed, because a frame has the role ${use}`);
         continue;
       }
-      const values = {};
-      for (const role of new Set([...ROLES, ...Object.keys(world[frameRole])])) {
-        const value = world[frameRole][role];
-        const path = typeof value === "string" && value.match(/^\{([^{}]+)\}$/)?.[1];
-        if (value === undefined) fail(`${at}.${role}`, "this role is required");
-        else if (!path) fail(`${at}.${role}`, `must refer to a token such as "{color.name}", not "${value}"`);
-        else if (tokens && tokens.get(path)?.type !== "color") fail(`${at}.${role}`, `"${path}" is not a color token`);
-        else values[role] = tokens?.get(path).css;
-      }
-      (worlds[name] ??= {})[frameRole] = values;
+      const required = use === "graphic" ? [...ROLES, "field"] : ROLES;
+      const names = [...new Set([...required, ...Object.keys(world[use])])];
+      (worlds[name] ??= {})[use] = Object.fromEntries(names.map((role) => [role, color(`${at}.${role}`, world[use][role])]));
     }
   }
   if (!isObject(json.worlds) || !Object.hasOwn(json.worlds, json.defaultWorld ?? "")) fail("defaultWorld", "must name one of the worlds");
 
   if (errors.length) return { kit: null, errors };
-  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance };
+  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance, graphics, palettes, fallbackFonts, iconTags, worldUse, worldLogos, warnings: colorWarnings({ worlds, palettes }) };
   return { kit, errors };
 }

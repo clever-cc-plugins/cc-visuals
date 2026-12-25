@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { kitDir, pngSize, runCli, tempDir } from "./helpers.mjs";
+import { pngSize, runCli, tempDir } from "./helpers.mjs";
 
-const picture = join(kitDir("harbor"), "../brand/logo-light.svg");
+function drawing(width, height) {
+  const file = join(tempDir(), "picture.svg");
+  writeFileSync(file, `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}"/></svg>`);
+  return file;
+}
+const picture = drawing(1080, 1350);
 
 test("several previews become one picture to choose from", async () => {
   const dir = tempDir();
@@ -15,6 +20,15 @@ test("several previews become one picture to choose from", async () => {
   const [width, height] = pngSize(readFileSync(out));
   assert.equal(width, 3 * 540 + 4 * 40);
   assert.ok(height > 700 && height < 900, `height ${height}`);
+});
+
+test("landscape pictures keep their proportions and get more room", async () => {
+  const out = join(tempDir(), "choice.png");
+  const wide = drawing(1600, 900);
+  await runCli(["side-by-side", wide, wide, "--out", out]);
+  const [width, height] = pngSize(readFileSync(out));
+  assert.equal(width, 2 * 960 + 3 * 40);
+  assert.ok(height > 580 && height < 720, `height ${height}`);
 });
 
 test("an existing picture is not overwritten", async () => {

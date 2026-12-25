@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
+import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
 import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
@@ -24,6 +27,9 @@ const usage = `Usage: visuals.mjs <command> [options]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
+  graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
+  adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
+  icons <word>... --kit <dir> [--project <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -71,9 +77,10 @@ const commands = {
       if (!kit) return { code: 1, output: { errors } };
       const { browser } = await launch({ dataDir: values.data });
       try {
-        const sizes = await centreSizes(browser, kit);
+        const sizes = Object.keys(kit.frames).length ? await centreSizes(browser, kit) : {};
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
-        return { code: 0, output: { errors, version: kit.version, worlds: Object.keys(kit.worlds), frames } };
+        const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
+        return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit) } };
       } finally {
         await browser.close();
       }
@@ -127,6 +134,66 @@ const commands = {
       } finally {
         await browser.close();
       }
+    },
+  },
+  graphic: {
+    positionals: Infinity,
+    options: { ...kitOptions, text: { type: "string", multiple: true, default: [] }, final: { type: "boolean" }, png: { type: "boolean" }, pdf: { type: "boolean" }, double: { type: "boolean" }, strict: { type: "boolean" }, keep: { type: "string", multiple: true, default: [] } },
+    async run({ values, positionals }) {
+      if (!values.kit || !positionals.length) throw new UsageError("graphic needs SVG files and --kit <dir>");
+      const files = positionals.map((file) => resolve(file));
+      for (const file of files) if (extname(file).toLowerCase() !== ".svg" || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not an SVG file`);
+      for (const file of values.text) if (!existsSync(file)) throw new UsageError(`${file} does not exist`);
+      const sourceText = values.text.map((file) => readFileSync(file, "utf8")).join("\n\n");
+      const folders = [...new Set(files.map((file) => dirname(file)))];
+      const keep = values.keep.map((file) => resolve(file));
+      for (const file of keep) if (!folders.some((dir) => dirname(file) === join(dir, "export"))) throw new UsageError(`${file} is not an export of these graphics`);
+      folders.forEach(readRecords); // Stops here if one cannot be read, before anything is written.
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const graphics = [];
+        for (const file of files) graphics.push(await processGraphic(browser, kit, file, { ...values, sourceText }));
+        for (const dir of folders) keepExports(dir, keep);
+        return { code: graphics.some((g) => g.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { graphics, findings: checkSamplesStale(kit, info), browser: info } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  adopt: {
+    positionals: 1,
+    options: { ...kitOptions, edited: { type: "string", multiple: true, default: [] } },
+    async run({ values, positionals: [folder] }) {
+      if (!values.kit || !folder) throw new UsageError("adopt needs a folder of graphics and --kit <dir>");
+      const dir = resolve(folder);
+      if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${dir} is not a folder`);
+      const edited = values.edited.map((file) => resolve(file));
+      for (const file of edited) if (dirname(file) !== dir || !existsSync(file)) throw new UsageError(`${file} is not a graphic in ${dir}`);
+      readRecords(dir);
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
+      const names = readdirSync(dir).filter((name) => extname(name).toLowerCase() === ".svg").sort();
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        const files = [];
+        for (const name of names) files.push(await adoptGraphic(browser, kit, join(dir, name), { isEdited: edited.includes(join(dir, name)) }));
+        return { code: files.some((f) => f.findings.some((x) => x.severity === "block")) ? 1 : 0, output: { files } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  icons: {
+    positionals: Infinity,
+    options: kitOptions,
+    async run({ values, positionals: words }) {
+      if (!values.kit || !words.length) throw new UsageError("icons needs words and --kit <dir>");
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      return kit ? { code: 0, output: { icons: findIcons(kit, words) } } : { code: 1, output: { errors } };
     },
   },
   samples: {
@@ -183,6 +250,6 @@ try {
   process.exitCode = code;
 } catch (error) {
   if (error instanceof SetupError) console.log(JSON.stringify(error.report, null, 2));
-  console.error(error instanceof UsageError ? `${error.message}\n\n${usage}` : error instanceof SetupError ? error.message : error.stack);
+  console.error(error instanceof UsageError ? `${error.message}\n\n${usage}` : error instanceof SetupError || error instanceof FolderError ? error.message : error.stack);
   process.exitCode = 2;
 }
