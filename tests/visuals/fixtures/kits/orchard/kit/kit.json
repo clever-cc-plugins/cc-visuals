@@ -51,6 +51,15 @@
         "accent": "{color.apple}",
         "on-accent": "{color.cream}",
         "line": "{color.bark}"
+      },
+      "graphic": {
+        "surface": "{color.cream}",
+        "field": "{color.mauve}",
+        "text": "{color.plum}",
+        "muted": "{color.bark}",
+        "accent": "{color.apple}",
+        "on-accent": "{color.cream}",
+        "line": "{color.bark}"
       }
     }
   },
@@ -76,5 +85,35 @@
         52
       ]
     }
+  },
+  "palettes": {
+    "steps": [
+      "{color.mauve}",
+      "{color.rose}",
+      "{color.plum}"
+    ]
+  },
+  "graphics": {
+    "font": "Bitter",
+    "placements": {
+      "page": {
+        "kind": "document",
+        "width": 1200,
+        "shownAt": "160mm",
+        "minType": "7pt"
+      },
+      "margin-note": {
+        "kind": "document",
+        "width": 600,
+        "shownAt": "55mm",
+        "minType": "7pt"
+      }
+    },
+    "title": "caption",
+    "margin": 0,
+    "corners": [
+      12
+    ],
+    "connectors": "free"
   }
 }
