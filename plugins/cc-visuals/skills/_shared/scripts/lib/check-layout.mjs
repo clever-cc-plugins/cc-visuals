@@ -47,24 +47,13 @@ function measure(clear) {
   };
 
   const { lang } = document.documentElement;
-  const [wordParts, letters] = ["word", "grapheme"].map((granularity) => new Intl.Segmenter(lang, { granularity }));
-  // Splits at spaces, and inside scripts that write without them by the browser's dictionary.
-  const splitWords = (text) =>
-    [...text.matchAll(/\S+/g)].flatMap(({ 0: run, index }) => {
-      if (!/[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Laoo}\p{sc=Khmr}\p{sc=Mymr}]/u.test(run)) return [{ text: run, start: index }];
-      const parts = [];
-      for (const { segment, index: offset, isWordLike } of wordParts.segment(run)) {
-        if (isWordLike || !parts.length) parts.push({ text: segment, start: index + offset });
-        else parts.at(-1).text += segment; // Punctuation belongs to the word before it.
-      }
-      return parts;
-    });
+  const { splitWords, letters } = globalThis.ccVisuals;
 
   // A word that breaks across lines becomes one piece per line. Only the first counts as a word.
   const splitLines = (node, { text, start }) => {
     const pieces = [];
     const range = document.createRange();
-    for (const { segment, index } of letters.segment(text)) {
+    for (const { segment, index } of letters(text, lang)) {
       range.setStart(node, start + index);
       range.setEnd(node, start + index + segment.length);
       const r = [...range.getClientRects()].at(-1); // The first letter after a hyphenation also has the hyphen's box.
@@ -84,7 +73,7 @@ function measure(clear) {
     const el = node.parentElement;
     const style = getComputedStyle(el);
     canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    return splitWords(node.data).flatMap((word) => splitLines(node, word)).map(({ text, ...r }) => {
+    return splitWords(node.data, lang).flatMap((word) => splitLines(node, word)).map(({ text, ...r }) => {
       const m = canvas.measureText(style.textTransform === "uppercase" ? text.toLocaleUpperCase(lang) : text);
       const scale = r.height / (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent);
       const baseline = r.top + m.fontBoundingBoxAscent * scale;

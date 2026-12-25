@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { openGraphic, setGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
@@ -137,5 +138,27 @@ export function stripNewFields(json) {
   for (const [name, world] of Object.entries(json.worlds)) {
     if (name !== json.defaultWorld) delete json.worlds[name];
     for (const field of ["graphic", "use", "logos"]) delete world[field];
+  }
+}
+
+const placementFor = { harbor: "web", orchard: "page" };
+export const graphicFixtures = ["steps", "bars", "formula"];
+export const graphicFixture = (kitName, file) => readFileSync(new URL(`fixtures/graphics/${file}.svg`, import.meta.url), "utf8").replace("PLACEMENT", placementFor[kitName]);
+
+// A graphic with the given content, 1200 units wide.
+export const graphicWith = (kitName, content, { lang = "en", attributes = "", height = 600 } = {}) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 ${height}" lang="${lang}" data-placements="${placementFor[kitName]}" data-form="test" ${attributes}><title>Title</title><desc>Description</desc><rect width="1200" height="${height}" data-fill="surface"/>${content}</svg>`;
+
+// Opens and sets a graphic. `use` gets the session, and the result of setGraphic. `change` goes to changeKit.
+export async function withGraphic(browser, kitName, source, use, change) {
+  const { project, kit: path } = change ? copyProject(kitName) : { project: projectDir(kitName), kit: kitDir(kitName) };
+  if (change) changeKit(path, change);
+  const { kit, errors } = await loadKit(path, project);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  const session = await openGraphic(browser, kit, source);
+  try {
+    return await use(session, session.broken ? { source, findings: session.findings } : await setGraphic(session, kit), kit);
+  } finally {
+    await session.close();
   }
 }

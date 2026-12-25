@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" lang="en" data-placements="PLACEMENT" data-form="formula with notes">
+  <title>Speed of a hull</title>
+  <desc>The longer the waterline, the faster the hull.</desc>
+  <rect width="1200" height="400" data-fill="surface"/>
+  <text x="600" y="120" font-size="64" text-anchor="middle" data-fill="accent">v = 1.34 x L</text>
+  <circle cx="600" cy="200" r="6" data-fill="line"/>
+  <text x="60" y="260" font-size="30" data-width="480" data-valign="top" data-fill="text">The <tspan font-weight="700">waterline L</tspan> is measured in feet, and only <tspan data-fill="accent">while the boat floats</tspan>.</text>
+  <text x="1140" y="340" font-size="30" text-anchor="end" data-width="420" data-valign="bottom" data-line-height="1.4" data-fill="muted">A <tspan font-weight="700">longer</tspan> hull makes a longer wave &lt; and is faster</text>
+</svg>

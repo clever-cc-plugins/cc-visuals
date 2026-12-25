@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" lang="en" data-placements="PLACEMENT" data-form="bars">
+  <title>Repairs per season</title>
+  <desc>Hull 40, rigging 25, sails 10.</desc>
+  <defs>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="300" y1="0" x2="1100" y2="0">
+      <stop offset="0" data-fill="accent"/>
+      <stop offset="1" data-fill="text"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="460" data-fill="surface"/>
+  <text x="270" y="100" font-size="30" text-anchor="end" data-width="230" data-valign="middle" data-fill="text">Hull and keel below the waterline</text>
+  <rect x="300" y="60" width="800" height="80" fill="url(#fade)"/>
+  <text x="1080" y="100" font-size="30" font-weight="700" text-anchor="end" data-valign="middle" data-fill="on-accent">40</text>
+  <text x="270" y="230" font-size="30" text-anchor="end" data-width="230" data-valign="middle" data-fill="text">Rigging</text>
+  <rect x="300" y="190" width="500" height="80" data-fill="accent"/>
+  <text x="780" y="230" font-size="30" font-weight="700" text-anchor="end" data-valign="middle" data-fill="on-accent">25</text>
+  <text x="270" y="360" font-size="30" text-anchor="end" data-width="230" data-valign="middle" data-fill="text">Sails</text>
+  <rect x="300" y="320" width="200" height="80" data-fill="muted"/>
+  <text x="520" y="360" font-size="30" font-weight="700" data-valign="middle" data-fill="text">10</text>
+</svg>

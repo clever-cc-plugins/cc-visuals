@@ -34,5 +34,11 @@ jobs:
         run: |
           node plugins/cc-visuals/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell
           sudo apt-get install -y poppler-utils fonts-noto-cjk
+      - name: Install uv and Pango, which the comparison with WeasyPrint needs
+        run: |
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0
+          pipx install uv
       - name: Renderer and checks
+        env:
+          CC_VISUALS_REQUIRE_WEASYPRINT: 1
         run: node --test "tests/visuals/*.test.mjs"

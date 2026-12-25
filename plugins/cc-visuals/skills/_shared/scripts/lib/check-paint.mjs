@@ -18,24 +18,32 @@ export async function usedFonts(cdp, nodeId) {
   return fonts;
 }
 
+// The fonts that each { family, text } is really drawn with.
+export async function probeFonts({ page, cdp }, samples) {
+  await page.evaluate((list) => {
+    for (const { family, text } of list) {
+      const probe = document.body.appendChild(document.createElement("span"));
+      probe.className = "font-probe";
+      probe.style.fontFamily = CSS.escape(family);
+      probe.textContent = text;
+    }
+    return document.fonts.ready.then(() => {});
+  }, samples);
+  const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
+  const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: ".font-probe" });
+  const drawn = [];
+  for (const nodeId of nodeIds) drawn.push(await usedFonts(cdp, nodeId));
+  await page.evaluate(() => document.querySelectorAll(".font-probe").forEach((el) => el.remove()));
+  return drawn;
+}
+
 // Installed fonts of the kit that this machine does not have. The browser would quietly take another one.
 export async function missingInstalledFonts({ page, cdp }, kit) {
   const families = [...new Set(kit.fonts.filter((f) => f.installed).map((f) => f.family))];
   if (!families.length) return [];
-  await page.evaluate((names) => {
-    for (const name of names) {
-      const probe = document.body.appendChild(document.createElement("span"));
-      probe.className = "font-probe";
-      probe.style.fontFamily = CSS.escape(name);
-      probe.textContent = "a";
-    }
-  }, families);
-  const { root } = await cdp.send("DOM.getDocument", { depth: 0 });
-  const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: ".font-probe" });
-  const missing = [];
-  for (const [i, nodeId] of nodeIds.entries()) if ((await usedFonts(cdp, nodeId))[0]?.familyName !== families[i]) missing.push(families[i]);
-  await page.evaluate(() => document.querySelectorAll(".font-probe").forEach((el) => el.remove()));
-  return missing;
+  const drawn = await probeFonts({ page, cdp }, families.map((family) => ({ family, text: "a" })));
+  const missing = families.filter((family, i) => drawn[i][0]?.familyName !== family);
+  return missing.map((text) => ({ code: "font-missing", severity: "block", page: 0, text, detail: "The kit uses this installed font, but this machine does not have it. Install it here, or draw where it is installed." }));
 }
 
 async function checkFonts(session, kit) {
@@ -44,8 +52,7 @@ async function checkFonts(session, kit) {
   await cdp.send("DOM.enable");
   await cdp.send("CSS.enable");
   const missing = await missingInstalledFonts(session, kit);
-  if (missing.length)
-    return missing.map((text) => ({ code: "font-missing", severity: "block", page: 0, text, detail: "The kit uses this installed font, but this machine does not have it. Install it here, or draw where it is installed." }));
+  if (missing.length) return missing;
   const installed = new Set(kit.fonts.filter((f) => f.installed).map((f) => f.family));
   const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
   const attribute = (node, name) => {

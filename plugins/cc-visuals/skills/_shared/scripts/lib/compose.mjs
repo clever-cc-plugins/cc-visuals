@@ -34,14 +34,22 @@ function collectFiles(kit, piece) {
   return files;
 }
 
+// The source of an icon of the kit, or null.
+export function readIcon(kit, name) {
+  const file = /^[\w-]+$/.test(name) && kit.iconsDir ? join(kit.iconsDir, `${name}.svg`) : null;
+  return file && existsSync(file) && isInside(kit.root, realpathSync(file)) ? readFileSync(file, "utf8") : null;
+}
+
+export const iconMissing = (name, page) => ({ code: "icon-missing", severity: "block", page, text: name, detail: `The kit has no icon "${name}" inside the project.` });
+
 function inlineIcons(html, kit, page, findings) {
   return html.replace(/<i\b([^>]*?)\sdata-icon="([^"]*)"([^>]*)>\s*<\/i>/g, (_, before, name, after) => {
-    const file = /^[\w-]+$/.test(name) && kit.iconsDir ? join(kit.iconsDir, `${name}.svg`) : null;
-    if (!file || !existsSync(file) || !isInside(kit.root, realpathSync(file))) {
-      findings.push({ code: "icon-missing", severity: "block", page, text: name, detail: `The kit has no icon "${name}" inside the project.` });
+    const icon = readIcon(kit, name);
+    if (!icon) {
+      findings.push(iconMissing(name, page));
       return "";
     }
-    const svg = readFileSync(file, "utf8").match(/<svg\b([^>]*)>(.*)<\/svg>/s);
+    const svg = icon.match(/<svg\b([^>]*)>(.*)<\/svg>/s);
     const attributes = svg[1].replace(/\s(?:class|style|id|xmlns)="[^"]*"/g, "");
     return `<svg aria-hidden="true" data-icon="${name}"${attributes}${before}${after}>${svg[2]}</svg>`;
   });
@@ -52,7 +60,7 @@ function pageNumber(piece, i) {
   return piece.series ? `${piece.series.part}/${piece.series.of}` : "";
 }
 
-function direction(language) {
+export function direction(language) {
   const locale = new Intl.Locale(language);
   return (locale.getTextInfo?.() ?? locale.textInfo).direction; // Node 22 only has the property.
 }

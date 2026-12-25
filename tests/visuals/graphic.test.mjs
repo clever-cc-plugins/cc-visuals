@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
+import { lintGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
+import { graphicFixture, graphicFixtures, graphicWith, kitNames, withGraphic } from "./helpers.mjs";
+
+let browser;
+before(async () => ({ browser } = await launch()));
+after(() => browser.close());
+
+const set = (kitName, source, change) => withGraphic(browser, kitName, source, (_, result) => result, change);
+const setText = (text, options, change) => set("harbor", graphicWith("harbor", text, options), change);
+const codes = (findings) => findings.map((f) => [f.code, f.severity, f.text]);
+const lines = (source) => [...source.matchAll(/<tspan[^>]*data-line=""[^>]*>[^<]*/g)].map(([tag]) => tag.replace(/<[^>]*>/, ""));
+const text = (content, attributes = "") => `<text x="300" y="200" font-size="30" ${attributes}>${content}</text>`;
+const JAPANESE = "Noto Sans CJK JP";
+const withFallback = {
+  json: (k) => {
+    k.fonts.push({ family: JAPANESE, installed: true, weight: "400 700", style: "normal", license: "OFL-1.1" });
+    k.fallbackFonts = [JAPANESE];
+  },
+};
+
+describe("set", { concurrency: 4 }, () => {
+for (const name of kitNames)
+  for (const file of graphicFixtures)
+    test(`${name}/${file}: is set without findings, and a second call changes nothing`, async () => {
+      const first = await set(name, graphicFixture(name, file));
+      assert.deepEqual(first.findings, []);
+      assert.match(first.source, /data-line=""/);
+      const second = await set(name, first.source);
+      assert.equal(second.source, first.source);
+    });
+
+test("a text without data-width keeps its lines", async () => {
+  const own = '<text x="300" y="200" font-size="30"><tspan x="300" y="200">One</tspan><tspan x="300" y="260">Two</tspan></text>';
+  assert.ok((await setText(own)).source.includes(own));
+});
+
+test("special characters and comments survive two calls", async () => {
+  const words = 'R&amp;D &lt; "Über" &gt; it\'s';
+  const once = await setText(`<!-- keep < me -->${text(words, 'data-width="900"')}`);
+  const twice = await set("harbor", once.source);
+  assert.equal(twice.source, once.source);
+  assert.ok(twice.source.includes(words) && twice.source.includes("<!-- keep < me -->"));
+});
+
+test("a centred line with a fallback run gets one start per run", async () => {
+  const { source, findings } = await setText(text("Port 港 and more", 'text-anchor="middle" data-width="900"'), {}, withFallback);
+  assert.deepEqual(findings, []);
+  const runs = [...source.matchAll(/<tspan([^>]*)>([^<]*)/g)];
+  assert.deepEqual(runs.map((r) => r[2]), ["Port ", "港 ", "and more"]);
+  for (const [, attributes] of runs) assert.match(attributes, /(?=.*\bx=)(?=.*\by=)(?=.*text-anchor="start")/);
+  assert.match(runs[1][1], /font-family="Noto Sans CJK JP"/);
+  assert.equal((await set("harbor", source, withFallback)).source, source);
+});
+
+test("a bold word stays bold after breaking again at another width", async () => {
+  const content = 'Boats rest on <tspan font-weight="700">wooden blocks and stands</tspan> all winter';
+  const { source } = await setText(text(content, 'text-anchor="middle" data-width="260"'));
+  const wide = (await set("harbor", source.replace('data-width="260"', 'data-width="1000"'))).source;
+  assert.equal(lines(source).length > 2, true);
+  assert.equal(lines(wide).length, 1);
+  assert.match(wide, /<tspan[^>]*font-weight="700"[^>]*>wooden blocks and stands ?</);
+});
+
+test("a soft hyphen breaks, and joins again when the width grows", async () => {
+  const { source, findings } = await setText(text("Hafen\u00ADmeister\u00ADbüro", 'data-width="190"'));
+  assert.deepEqual(findings, []);
+  assert.equal(lines(source).join("").replaceAll(/[-\u00AD]/g, ""), "Hafenmeisterbüro");
+  assert.match(lines(source)[0], /^Hafen.*-$/);
+  const wide = (await set("harbor", source.replace('data-width="190"', 'data-width="600"'))).source;
+  assert.deepEqual(lines(wide), ["Hafen\u00ADmeister\u00ADbüro"]);
+});
+
+test("a written hyphen is a place to break, without a second hyphen", async () => {
+  const { source } = await setText(text("Boat-Harbour-Fee", 'data-width="190"'));
+  assert.equal(lines(source).join(""), "Boat-Harbour-Fee");
+  assert.ok(lines(source).length > 1);
+});
+
+test("a non-breaking space does not break", async () => {
+  assert.deepEqual(lines((await setText(text("about 40\u00A0m", 'data-width="110"'))).source), ["about", "40\u00A0m"]);
+});
+
+test("Japanese breaks without adding spaces", async () => {
+  const words = "冬の前に船を陸に上げて修理します";
+  const { source, findings } = await setText(text(words, 'data-width="200"'), { lang: "ja" }, withFallback);
+  assert.deepEqual(findings, []);
+  assert.ok(lines(source).length > 1);
+  assert.equal([...source.matchAll(/<tspan[^>]*>([^<]*)/g)].map((m) => m[1]).join(""), words);
+  assert.equal((await set("harbor", source, withFallback)).source, source);
+});
+
+test("letters with separate marks are stored as one letter", async () => {
+  assert.deepEqual(lines((await setText(text("Cafe\u0301", 'data-width="400"'))).source), ["Café"]);
+});
+
+test("right-to-left text says so in the file and runs from the right", async () => {
+  const { source } = await setText(text("القارب", 'data-width="400"'), { lang: "ar" });
+  assert.match(source, /<svg[^>]*direction="rtl"/);
+});
+
+test("a word wider than its block is named with both widths", async () => {
+  const { findings } = await setText(text("Die Donaudampf\u00ADschifffahrt", 'data-width="120"'));
+  assert.deepEqual(codes(findings), [["word-too-wide", "block", "Donaudampfschifffahrt"]]);
+  assert.match(findings[0].detail, /\d+.*120/);
+});
+
+for (const [valign, edge] of [["middle", (b) => b.y + b.height / 2], ["top", (b) => b.y], ["bottom", (b) => b.y + b.height]])
+  test(`${valign}: the block keeps its place when it gets more lines`, async () => {
+    const box = (words) =>
+      withGraphic(browser, "harbor", graphicWith("harbor", text(words, `data-width="200" data-valign="${valign}"`)), async ({ page }) =>
+        page.locator("text").evaluate((el) => {
+          const { y, height } = el.getBBox();
+          return { y, height };
+        }),
+      );
+    const [one, four] = await Promise.all([box("Boats"), box("Boats and sails and oars and ropes and anchors")]);
+    assert.ok(four.height > one.height * 2);
+    assert.ok(Math.abs(edge(one) - edge(four)) <= 1);
+  });
+
+test("the middle is the middle of the capitals", () =>
+  withGraphic(browser, "harbor", graphicWith("harbor", text("HHH", 'data-valign="middle"')), async (_, { source }) => {
+    const baseline = Number(source.match(/<tspan[^>]*\by="([\d.]+)"/)[1]);
+    assert.ok(baseline > 208 && baseline < 213, String(baseline)); // Capitals of Space Grotesk are 0.7 em high.
+  }));
+
+test("a role changes when the world changes", async () => {
+  const shape = '<rect x="100" y="100" width="50" height="50" data-fill="accent" data-stroke="line"/>';
+  const { source } = await setText(shape);
+  assert.match(source, /fill="#17463a" stroke="#46564f"/);
+  assert.match((await set("harbor", source.replace("<svg ", '<svg data-world="dusk" '))).source, /fill="#2f6fb0"/);
+});
+
+test("an unknown role or icon is named", async () => {
+  const { findings } = await setText('<rect id="box" width="9" height="9" data-fill="nope"/><g data-icon="missing" data-box="0 0 9" data-color="text"/><g data-icon="leaf" data-box="0 0" data-color="text"/>');
+  assert.deepEqual(codes(findings), [["color-unknown", "block", "nope"], ["icon-missing", "block", "missing"], ["graphic-invalid", "block", "0 0"]]);
+  assert.equal(findings[0].slot, "box");
+});
+
+test("an icon has its color, and is not doubled by a second call", async () => {
+  const { source } = await setText('<g data-icon="anchor" data-box="100 200 48" data-color="accent"/>');
+  assert.ok(!source.includes("currentColor"));
+  assert.match(source, /<g[^>]*transform="translate\(100 200\) scale\(2\)"/);
+  assert.equal(source.match(/<circle/g).length, 1);
+  assert.equal((await set("harbor", source)).source.match(/<circle/g).length, 1);
+});
+
+test("the header holds kicker and title, and follows a new title", async () => {
+  const { source } = await setText('<g data-header=""/>', { attributes: 'data-kicker="A &amp; B"' });
+  assert.match(source, /data-slot="kicker"[^>]*>A &amp; B</);
+  assert.match(source, /data-slot="title"[^>]*>Title</);
+  const next = (await set("harbor", source.replace("<title>Title", "<title>Another"))).source;
+  assert.match(next, /data-slot="title"[^>]*>Another</);
+  assert.equal(next.match(/data-slot="title"/g).length, 1);
+});
+
+test("a header without its attribute is left as it is", async () => {
+  const free = '<g id="mine"><text x="40" y="90" font-size="40">My own words</text></g>';
+  assert.ok((await setText(free)).source.includes(free));
+});
+
+test("every element the tool helps with has an id of its own", async () => {
+  const { source } = await setText(`<rect id="shape-1" width="9" height="9" data-fill="text"/><rect width="9" height="9" data-fill="text"/>${text("One", 'data-fill="text"')}`);
+  const ids = [...source.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, ["shape-2", "shape-1", "shape-3", "text-1"]);
+});
+
+test("a character that no font has does not stop the run", async () => assert.deepEqual((await setText(text("Port 港", 'data-width="900"'))).findings, []));
+
+test("an installed font that is missing stops before anything is set", async () => {
+  const source = graphicWith("harbor", text("One", 'data-width="900"'));
+  const change = { json: (k) => ((k.fonts = [{ family: "No Such Font", installed: true, weight: "400", style: "normal", license: "x" }]), (k.graphics.font = "No Such Font")) };
+  const result = await set("harbor", source, change);
+  assert.deepEqual(codes(result.findings), [["font-missing", "block", "No Such Font"]]);
+  assert.equal(result.source, source);
+});
+});
+
+const svg = (content = "", root = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" lang="en" data-placements="web"') => `<svg ${root}>${content}</svg>`;
+for (const [source, code] of [
+  [svg("<script>1</script>"), "graphic-active"],
+  [svg("<svg:script xmlns:svg='http://www.w3.org/2000/svg'/>"), "graphic-active"],
+  [svg('<rect onclick="x()"/>'), "graphic-active"],
+  [svg("<foreignObject/>"), "graphic-active"],
+  [`<!DOCTYPE svg [<!ENTITY a "b">]>${svg()}`, "graphic-active"],
+  [svg('<a href="https://example.com"/>'), "graphic-active"],
+  [svg('<use xlink:href="other.svg#a"/>'), "graphic-active"],
+  [svg('<a href="&#106;avascript:x()"/>'), "graphic-active"],
+  [svg('<rect fill="url(https://example.com/x)"/>'), "graphic-active"],
+  [svg("<style>@import 'x';</style>"), "graphic-active"],
+  [svg('<set attributeName="href" to="x"/>'), "graphic-active"],
+  [`<?xml-stylesheet href="x.css"?>${svg()}`, "graphic-active"],
+  [svg("<desc><![CDATA[<!--]]></desc><script/><!-- -->"), "graphic-active"],
+  [svg("<style><![CDATA[@import 'x';]]></style>"), "graphic-active"],
+  [svg("<style>.a { fill: url( 'https://example.com/x' ) }</style>"), "graphic-active"],
+  [svg("<style>.a { fill: red }</style>"), "graphic-format"],
+  [svg('<rect class="a"/>'), "graphic-format"],
+  [svg('<rect style="fill:red"/>'), "graphic-format"],
+  [svg("<marker/>"), "graphic-format"],
+  [svg("<filter/>"), "graphic-format"],
+  [svg("<mask/>"), "graphic-format"],
+  [svg('<image href="data:image/png;base64,AAAA"/>'), "graphic-format"],
+  [`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">${svg()}`, "graphic-format"],
+  [svg('<linearGradient id="a"/>'), "graphic-format"],
+])
+  test(`refused: ${source.replace(/ (xmlns|viewBox|lang|data-placements)="[^"]*"/g, "").slice(0, 90)}`, () => assert.equal(lintGraphic(source)[0]?.code, code));
+
+test("ordinary drawings are accepted", () => {
+  const good = '<!-- <script> in a comment --><defs><linearGradient id="a" gradientUnits="userSpaceOnUse"/></defs><use href="#a"/><rect fill="url(#a)"/><text>on = off, url(x), class="b"</text>';
+  assert.deepEqual(lintGraphic(svg(good)), []);
+  for (const file of graphicFixtures) assert.deepEqual(lintGraphic(graphicFixture("harbor", file)), []);
+});
+
+const root = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" lang="en" data-placements="web"';
+for (const [label, source] of [
+  ["not well-formed", svg("<g>")],
+  ["no viewBox", svg("", root.replace(/viewBox="[^"]*"/, ""))],
+  ["a viewBox that starts elsewhere", svg("", root.replace("0 0 9 9", "5 0 9 9"))],
+  ["unknown placement", svg("", root.replace('"web"', '"web tv"'))],
+  ["no placement", svg("", root.replace('"web"', '""'))],
+  ["no language", svg("", root.replace('lang="en"', ""))],
+  ["unknown world", svg("", `${root} data-world="nope"`)],
+  ["no svg", "<html/>"],
+])
+  test(`invalid: ${label}`, async () => {
+    const { findings } = await set("harbor", source);
+    assert.deepEqual(findings.map((f) => [f.code, f.severity]), [["graphic-invalid", "block"]]);
+  });

@@ -42,7 +42,7 @@ export async function tryLaunch(chromium) {
   const withoutSandbox = [];
   const attempt = async (kind, channel, chromiumSandbox) => {
     try {
-      const browser = await chromium.launch({ channel, chromiumSandbox });
+      const browser = await chromium.launch({ channel, chromiumSandbox, args: ["--disable-lcd-text"] });
       return { browser, info: { kind, version: browser.version(), sandbox: chromiumSandbox }, failures };
     } catch (error) {
       failures.push(`${kind}: ${error.message.split("\n")[0]}`);

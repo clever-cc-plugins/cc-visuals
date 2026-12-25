@@ -102,4 +102,25 @@ describe("setup and browser", { concurrency: 4 }, () => {
     assert.match(sandboxWarnings({ kind: "headless-shell", version: "1.0", sandbox: false })[0], /without its sandbox/);
     assert.deepEqual(sandboxWarnings({ kind: "chrome", version: "1.0", sandbox: true }), []);
   });
+
+  test("the edges of small letters have no colors", async () => {
+    const { browser } = await launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 300, height: 60 } });
+      await page.setContent('<body style="background:#fff;color:#000;font-size:16px">Many small letters in a row');
+      const data = (await page.screenshot()).toString("base64");
+      const strongest = await page.evaluate(async (png) => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        const { data: d } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+        let most = 0;
+        for (let i = 0; i < d.length; i += 4) most = Math.max(most, Math.abs(d[i] - d[i + 2]));
+        return most;
+      }, data);
+      assert.equal(strongest, 0);
+    } finally {
+      await browser.close();
+    }
+  });
 });

@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { isInside } from "./kit.mjs";
 
 // A language code as in "de" or "pt-BR". Whether the language is widely known does not matter.
-function isLanguage(code) {
+export function isLanguage(code) {
   try {
     return /^[a-z]{2,3}(-|$)/i.test(code) && Intl.getCanonicalLocales(code).length === 1;
   } catch {
