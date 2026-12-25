@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
 import { lintCentre } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-paint.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
-import { findingsFor, makePiece, runCli, withPiece } from "./helpers.mjs";
+import { findingsFor, makePiece, runCli, tempDir, withPiece } from "./helpers.mjs";
 
 let browser;
 before(async () => ({ browser } = await launch()));
@@ -46,6 +46,15 @@ test("numbers in alt texts and in the document title need a fact, step numbers d
   const { code, json } = await runCli(["render", dir, "--kit", kitPath, "--project", project]);
   assert.equal(code, 1);
   assert.deepEqual(json.findings.filter((f) => f.code === "number-unsourced").map((f) => [f.page, f.slot, f.text]), [[0, "documentTitle", "97"], [1, "alt", "4321"]]);
+});
+
+test("an icon that leads out of the project is not read", async () => {
+  const { dir, kitPath, project } = makePiece("harbor", { pages: [{ html: '<i data-icon="linked"></i>' }] });
+  const outside = join(tempDir(), "outside.svg");
+  writeFileSync(outside, '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/></svg>');
+  symlinkSync(outside, join(project, "brand/icons/linked.svg"));
+  const { code, json } = await runCli(["render", dir, "--kit", kitPath, "--project", project]);
+  assert.deepEqual([code, json.findings.map((f) => f.code)], [1, ["icon-missing"]]);
 });
 
 test("the render command stops before rendering when the markup is refused", async () => {

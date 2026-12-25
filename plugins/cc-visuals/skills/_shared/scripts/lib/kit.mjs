@@ -167,6 +167,6 @@ export async function loadKit(kitDir, projectDir) {
   if (!isObject(json.worlds) || !Object.hasOwn(json.worlds, json.defaultWorld ?? "")) fail("defaultWorld", "must name one of the worlds");
 
   if (errors.length) return { kit: null, errors };
-  const kit = { dir, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance };
+  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance };
   return { kit, errors };
 }

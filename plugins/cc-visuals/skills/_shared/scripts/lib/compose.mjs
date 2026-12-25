@@ -28,8 +28,8 @@ function collectFiles(kit, piece) {
 function inlineIcons(html, kit, page, findings) {
   return html.replace(/<i\b([^>]*?)\sdata-icon="([^"]*)"([^>]*)>\s*<\/i>/g, (_, before, name, after) => {
     const file = /^[\w-]+$/.test(name) && kit.iconsDir ? join(kit.iconsDir, `${name}.svg`) : null;
-    if (!file || !existsSync(file)) {
-      findings.push({ code: "icon-missing", severity: "block", page, text: name, detail: `The kit has no icon "${name}".` });
+    if (!file || !existsSync(file) || !isInside(kit.root, realpathSync(file))) {
+      findings.push({ code: "icon-missing", severity: "block", page, text: name, detail: `The kit has no icon "${name}" inside the project.` });
       return "";
     }
     const svg = readFileSync(file, "utf8").match(/<svg\b([^>]*)>(.*)<\/svg>/s);
