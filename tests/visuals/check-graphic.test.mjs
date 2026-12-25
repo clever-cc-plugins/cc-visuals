@@ -131,6 +131,12 @@ test("many shapes are checked together, and each still counts on its own", async
   });
 });
 
+test("an opaque patch on a translucent area of the same name has edges", async () => {
+  const patch = (share) => rect(100, 100, 800, 300, "field", `fill-opacity="${share}"`) + rect(440, 200, 120, 60, "field") + text(500, 230, "Label", middle);
+  assert.deepEqual(await found("harbor", patch(1)), []);
+  assert.deepEqual(await found("harbor", patch(0.3)), [["text-too-near", "block", "text-1"]]);
+});
+
 test("checking does not change the drawing", async () => {
   await withGraphic(browser, "harbor", graphicFixture("harbor", "steps"), async (session, _, kit) => {
     const markup = () => session.page.evaluate(() => globalThis.ccVisuals.graphic().outerHTML.replaceAll(' style=""', ""));

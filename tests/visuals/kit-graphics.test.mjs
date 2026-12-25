@@ -135,6 +135,13 @@ for (const [label, mutate, field] of [
     assert.ok(kit.warnings[0].detail);
   });
 
+test("a color with transparency is judged as it is seen", async () => {
+  const clear = { "kit.tokens.json": (s) => s.replace('"mint"', '"ghost": { "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "alpha": 0.1 } }, "mint"') };
+  const { kit, errors } = await brokenKit("harbor", (k) => (k.worlds.day.graphic.muted = "{color.ghost}"), clear);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(kit.warnings.map((w) => w.field), ["worlds.day.graphic.muted"]);
+});
+
 test("validate reports warnings and the look of graphics", async () => {
   const { project, kit } = copyProject("harbor");
   changeKit(kit, { json: (k) => (k.worlds.dusk.graphic.muted = "{color.haze}") });

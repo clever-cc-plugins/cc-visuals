@@ -5,7 +5,9 @@ import { isInside } from "./kit.mjs";
 
 function targetInside(dir, path) {
   const target = join(dir, path);
-  if (!isInside(realpathSync(dir), realpathSync(dirname(target)))) throw new Error(`${path} leads outside ${dir}`);
+  let folder = dirname(target);
+  while (!existsSync(folder)) folder = dirname(folder);
+  if (!isInside(realpathSync(dir), realpathSync(folder))) throw new Error(`${path} leads outside ${dir}`);
   return target;
 }
 
@@ -15,8 +17,9 @@ export function removeInside(dir, path) {
 
 // Writes a file below `dir`. A link in the way is replaced, never followed out of the folder.
 export function writeInside(dir, path, data) {
-  mkdirSync(dirname(join(dir, path)), { recursive: true });
-  const target = targetInside(dir, path);
+  mkdirSync(dir, { recursive: true });
+  const target = targetInside(dir, path); // Before the folders on the way are made.
+  mkdirSync(dirname(target), { recursive: true });
   const temporary = `${target}.${process.pid}.tmp`;
   writeFileSync(temporary, data, { flag: "wx" });
   renameSync(temporary, target);

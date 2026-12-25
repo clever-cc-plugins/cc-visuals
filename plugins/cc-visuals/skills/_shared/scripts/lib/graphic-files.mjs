@@ -19,7 +19,7 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 // The record says what the tool wrote. Without it nobody can tell what a person edited, so it is never guessed at.
 export function readRecords(dir) {
   const file = join(dir, "manifest.json");
-  if (!existsSync(file)) return {};
+  if (!existsSync(file)) return Object.create(null);
   let manifest;
   try {
     manifest = JSON.parse(readFileSync(file, "utf8"));
@@ -27,7 +27,7 @@ export function readRecords(dir) {
     throw new FolderError(`${file} cannot be read, perhaps after a merge conflict. Put it right, or bring back an older version. It says which edits have to stay, so do not simply delete it.`);
   }
   if (!isObject(manifest) || !isObject(manifest.graphics)) throw new FolderError(`${file} belongs to something else. Use another folder for the graphics.`);
-  return manifest.graphics;
+  return Object.assign(Object.create(null), manifest.graphics); // A graphic may be called constructor.svg.
 }
 
 export function recordGraphic(dir, name, record) {
@@ -98,21 +98,26 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
   const record = readRecords(dir)[name];
   const edited = Boolean(record?.edited) && !strict;
   const kept = final ? [] : (record?.exports ?? []);
-  const older = { png: false, pdf: false };
+  // The formats and the size of earlier exports, also of those that a refused run has taken away.
+  const older = { png: false, pdf: false, double: false, ...(final && record?.withdrawn) };
+  const gone = [];
   if (final)
     for (const ending of ["png", "pdf"]) {
       const path = `export/${name}.${ending}`;
       if (!record?.exports.includes(path) || !existsSync(join(dir, path))) continue;
       older[ending] = true;
-      if (ending === "png") double ||= pngWidth(join(dir, path)) > record.size[0] * 1.5;
+      gone.push(path);
+      if (ending === "png") older.double = pngWidth(join(dir, path)) > record.size[0] * 1.5;
       removeInside(dir, path); // Before anything else, so that a refused export leaves no outdated file that looks finished.
     }
+  double ||= older.double;
+  const withdrawn = older.png || older.pdf ? { withdrawn: older } : {};
   const removed = (exports) => {
-    const paths = Object.keys(older).filter((ending) => older[ending]).map((ending) => `export/${name}.${ending}`).filter((path) => !exports.includes(path));
+    const paths = gone.filter((path) => !exports.includes(path));
     return paths.length ? { removed: paths } : {};
   };
   const refuse = (findings) => {
-    if (record) recordGraphic(dir, name, { ...record, exports: kept });
+    if (record) recordGraphic(dir, name, { ...record, ...withdrawn, exports: kept });
     return { file, findings, previews: [], exports: [], ...removed([]) };
   };
   if (before === undefined) return refuse([notUtf8]);
@@ -125,7 +130,7 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
     const all = [...session.findings, ...set.findings, ...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, { planMd: readOptional(join(dir, "plan.md")), sourceText, others: otherGraphics(dir, name) }))];
     if (kit.graphics.title === "inside" && !record?.edited && !(await session.page.evaluate(() => globalThis.ccVisuals.graphic().querySelector("[data-header]")))) all.push(headerMissing);
     const findings = edited ? forEdited(all) : all;
-    if (set.source !== before) writeInside(dir, basename(file), set.source);
+    const description = await describe(session, kit, set.source, edited);
 
     const previews = [];
     for (const [folder, factor] of [["preview", 1], ["preview/phone", PHONE / size.width]]) {
@@ -144,7 +149,10 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
       if (pdf || older.pdf) write("pdf", await printPdf(session, size, { pageRanges: "1" }));
     }
 
-    recordGraphic(dir, name, { ...(await describe(session, kit, set.source, edited)), finished: Boolean(final) && !blocks(findings), exports: final ? exports : kept });
+    // Side by side at the very end: whatever fails before, the drawing and its record still belong together.
+    const finished = Boolean(final) && !blocks(findings);
+    if (set.source !== before) writeInside(dir, basename(file), set.source);
+    recordGraphic(dir, name, { ...description, finished, ...(final ? !finished && withdrawn : record?.withdrawn && { withdrawn: record.withdrawn }), exports: final ? exports : kept });
     return { file, size, findings, previews, exports, ...removed(exports) };
   } finally {
     await session.close();

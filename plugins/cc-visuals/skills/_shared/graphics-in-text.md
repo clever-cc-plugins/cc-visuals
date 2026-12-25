@@ -106,7 +106,7 @@ _Only a dry hull gets new paint. Limit from the boatyard's own instructions._
 > **Caption:** Only a dry hull gets new paint. Limit from the boatyard's own instructions.
 ```
 
-Captions, notes and alternative texts are no source for the numbers in a graphic, because they were written from it. The tool recognises a caption when it follows the image directly and is set in italics or begins with a numbered label in bold (**Fig. 2: …**), and a note when it is a quotation that names the file. Follow the way the text already labels its pictures within these forms.
+Captions, notes and alternative texts are no source for the numbers in a graphic, because they were written from it. The tool recognises a caption when it follows the image directly and is set in italics or begins with a numbered label in bold (**Fig. 2: …**), and a note when it is a quotation that names the file in backticks. Follow the way the text already labels its pictures within these forms.
 
 A text in another format stays as it is: deliver a list of places, each with the last words before the graphic.
 

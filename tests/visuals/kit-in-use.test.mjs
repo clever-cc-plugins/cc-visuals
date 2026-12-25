@@ -34,6 +34,11 @@ test("a world can replace a logo", () => {
   ]);
 });
 
+test("a logo may be named like a built-in property", () =>
+  open({}, { json: (k) => (k.logos.constructor = k.logos.light), files: { "frames/poster.html": (s) => s.replace('data-logo="light"', 'data-logo="constructor"') } }, async ({ page }) =>
+    assert.equal(await page.locator("img[data-logo]").evaluate((img) => new URL(img.src).pathname), "/logo/constructor.svg"),
+  ));
+
 const installed = (family) => ({
   json: (k) => {
     k.fonts = [{ family, installed: true, weight: "400 700", style: "normal", license: "commercial" }];

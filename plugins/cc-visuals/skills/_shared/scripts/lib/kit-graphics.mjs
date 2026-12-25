@@ -1,7 +1,7 @@
 // The part of a kit that graphics in texts need. All of it is optional.
 
 import { readFileSync } from "node:fs";
-import { contrast, distance } from "./color.mjs";
+import { contrast, distance, over } from "./color.mjs";
 
 const PX_PER_UNIT = { px: 1, mm: 96 / 25.4, pt: 96 / 72 };
 const NAME = /^[a-z][a-z0-9-]*$/;
@@ -120,13 +120,13 @@ const PAIRS = [
 export function colorWarnings({ worlds, palettes }) {
   const warnings = [];
   const pair = (field, front, back, needed, names) => {
-    const ratio = contrast(front, back);
+    const ratio = contrast(over(front, back), back);
     if (ratio < needed) warnings.push({ field, detail: `${names} has a contrast of ${ratio.toFixed(1)}:1, ${needed}:1 is needed to read it well.` });
   };
   for (const [world, uses] of Object.entries(worlds))
     for (const [use, roles] of Object.entries(uses))
       for (const [front, back, needed, role] of PAIRS)
-        if (roles[back]) pair(`worlds.${world}.${use}.${role}`, roles[front], roles[back], needed, `${front} on ${back}`);
+        if (roles[back]) pair(`worlds.${world}.${use}.${role}`, roles[front], over(roles[back], roles.surface), needed, `${front} on ${back}`);
   for (const [name, { area, text }] of Object.entries(palettes.status ?? {})) pair(`palettes.status.${name}.text`, text, area, TEXT, "text on area");
   for (const kind of ["categories", "steps"])
     (palettes[kind] ?? []).slice(1).forEach((color, i) => {

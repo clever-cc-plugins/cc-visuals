@@ -164,3 +164,22 @@ test("values of a chart have a visible label", () => {
   assert.deepEqual(graphicFacts({ ...german, values: values(7, "points") }), []);
   assert.deepEqual(graphicFacts({ ...german, values: values(8, "points") }), [["chart-label", "block", "8"]]);
 });
+
+test("an image without an end does not hold up the check", () => {
+  const start = performance.now();
+  graphicFacts({ sourceText: `![](${"<>".repeat(20_000)}` });
+  assert.ok(performance.now() - start < 2000);
+});
+
+test("alternative texts of images that are named elsewhere are no source either", () => {
+  const visibleText = [{ slot: "text-1", text: "40 boats" }];
+  for (const image of ["![40 boats][boats]", "![40 boats][]", "![40 boats]", "![Boats][boats]\n\n_In all 40 boats._", "![40 boats](<a (b).png>)", "Boats. <!-- 40 boats"])
+    assert.equal(graphicFacts({ visibleText, sourceText: `Boats.\n\n${image}\n\n[boats]: boats.png` }).length, 1, image);
+  assert.deepEqual(graphicFacts({ visibleText, sourceText: "Boats <!-- a --> 40 <!-- b --> boats!" }), []);
+});
+
+test("a title that is not drawn is no label of a chart", () => {
+  const values = [{ value: 40, chart: "bars", slot: "shape-1" }];
+  assert.deepEqual(graphicFacts({ values, sourceText: "40", visibleText: [{ slot: "title", text: "40 boats", isMetadata: true }] }), [["chart-label", "block", "40"]]);
+  assert.deepEqual(graphicFacts({ values, sourceText: "40", visibleText: [{ slot: "header-title", text: "40 boats" }] }), []);
+});

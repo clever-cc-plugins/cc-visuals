@@ -356,6 +356,20 @@ describe("adopt", { concurrency: 4 }, () => {
     assert.equal((await made.adopt()).status, "edited");
   });
 
+  test("another font for the whole drawing stays", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    made.edit([/(<svg[^>]*) font-family="[^"]*"/, '$1 font-family="Noto Sans CJK JP"']);
+    assert.equal((await made.adopt()).status, "edited");
+    await made.graphic();
+    for (const id of ["text-1", "text-2"]) assert.match(element(made.svg(), id), /font-family="[^"]*Noto Sans CJK JP/);
+  });
+
+  test("a color that became translucent is an edit", async () => {
+    const made = await delivered(graphicWith("harbor", boxes));
+    made.edit([/(<rect[^>]*id="shape-2"[^>]*) fill="#17463a"/, '$1 fill="rgba(23,70,58,0.5)"']);
+    assert.deepEqual((await made.adopt()).freed, ["shape-2"]);
+  });
+
   test("adopt --edited needs a graphic of this folder", async () => {
     const made = await delivered(graphicWith("harbor", boxes));
     assert.equal((await made.command("adopt", ["."], "--edited", join(made.dir, "other.svg"))).code, 2);

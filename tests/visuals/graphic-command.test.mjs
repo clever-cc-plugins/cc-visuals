@@ -46,7 +46,7 @@ describe("graphic", { concurrency: 3 }, () => {
     const { sha256, elements, pluginVersion, ...record } = made.manifest().graphics.one;
     assert.match(sha256, /^[0-9a-f]{64}$/);
     assert.match(pluginVersion, /^\d+\.\d+\.\d+/);
-    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", alt: "Description", kicker: "", size: [1200, 600], edited: false, finished: false, exports: [] });
+    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", alt: "Description", kicker: "", size: [1200, 600], edited: false, finished: false, font: "Space Grotesk", exports: [] });
     assert.deepEqual(Object.keys(elements), ["shape-1", "text-1", "icon-1"]);
     assert.deepEqual(elements["shape-1"], { text: "", fill: "#ffffff", stroke: "none", box: [0, 0, 1200, 600] });
     assert.deepEqual([elements["text-1"].text, elements["text-1"].fill], ["Boats", "#14211d"]);
@@ -112,6 +112,34 @@ describe("graphic", { concurrency: 3 }, () => {
     assert.deepEqual(json.graphics.map((g) => [g.exports, g.removed]), [[[], ["export/one.png"]], [["export/two.png"], undefined]]);
     assert.equal(existsSync(join(made.dir, "export/one.png")), false);
     assert.deepEqual(made.manifest().graphics.one.exports, []);
+  });
+
+  test("an export refused in between comes back in the same formats and size", async () => {
+    const good = graphicWith("harbor", label("Boats"));
+    const made = makeGraphics("harbor", { "one.svg": good });
+    const final = (...options) => made.command("graphic", ["one.svg"], "--final", ...options);
+    await final("--pdf", "--double");
+    writeFileSync(join(made.dir, "one.svg"), graphicWith("harbor", label("999 boats")));
+    assert.deepEqual((await final()).json.graphics[0].removed, ["export/one.png", "export/one.pdf"]);
+    assert.equal((await final()).json.graphics[0].removed, undefined);
+    writeFileSync(join(made.dir, "one.svg"), good);
+    assert.deepEqual((await final()).json.graphics[0].exports, ["export/one.png", "export/one.pdf"]);
+    assert.equal(pngSize(readFileSync(join(made.dir, "export/one.png")))[0], 2400);
+    assert.equal("withdrawn" in made.manifest().graphics.one, false);
+  });
+
+  test("a preview that cannot be written leaves the drawing as it was", async () => {
+    const source = graphicWith("harbor", label("Boats"));
+    const made = makeGraphics("harbor", { "one.svg": source, preview: "in the way" });
+    assert.notEqual((await made.command("graphic", ["one.svg"])).code, 0);
+    assert.equal(made.read("one.svg"), source);
+  });
+
+  test("a graphic may be named like a built-in property", async () => {
+    const made = makeGraphics("harbor", { "constructor.svg": graphicWith("harbor", label("Boats")) });
+    assert.equal((await made.command("adopt", ["."])).json.files[0].status, "new");
+    assert.equal((await made.command("graphic", ["constructor.svg"], "--final")).code, 0);
+    assert.equal((await made.command("adopt", ["."])).json.files[0].status, "unchanged");
   });
 
   test("Git sees the kept exports only", async () => {

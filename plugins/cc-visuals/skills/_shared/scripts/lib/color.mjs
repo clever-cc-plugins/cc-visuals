@@ -91,6 +91,13 @@ const linear = (hex) =>
 
 const luminance = (hex) => linear(hex).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 
+// The color seen where `front`, which may be translucent, lies on `back`.
+export function over(front, back) {
+  const alpha = front.length > 7 ? parseInt(front.slice(7), 16) / 255 : 1;
+  const mixed = [1, 3, 5].map((i) => Math.round([front, back].map((hex) => parseInt(hex.slice(i, i + 2), 16)).reduce((f, b) => f * alpha + b * (1 - alpha))));
+  return `#${mixed.map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+}
+
 // Contrast as in WCAG 2, from 1 to 21.
 export function contrast(a, b) {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);

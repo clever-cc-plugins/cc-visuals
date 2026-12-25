@@ -1,7 +1,7 @@
 // Compares an edited graphic with the record of what the tool wrote. What was edited is let go, the rest still follows
 // the kit. Compared is what a reader sees, because programs write the same drawing in many ways.
 
-import { cssName, describeDrawing } from "./graphic.mjs";
+import { cssName, describeDrawing, rootFont } from "./graphic.mjs";
 
 const WEIGHTS = { thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300, regular: 400, normal: 400, roman: 400, book: 400, medium: 500, semibold: 600, demibold: 600, bold: 700, extrabold: 800, ultrabold: 800, black: 900, heavy: 900 };
 const plain = (name) => name.toLowerCase().replace(/[\s_-]/g, "");
@@ -37,6 +37,14 @@ function fonts(found) {
   });
 }
 
+// Runs in the page. The tool writes the kit's font into the svg element again, so a font that somebody chose for the
+// whole drawing is given to its texts.
+function keepFont() {
+  const svg = globalThis.ccVisuals.graphic();
+  const { fontFamily } = getComputedStyle(svg);
+  for (const el of svg.querySelectorAll("text")) if (getComputedStyle(el).fontFamily === fontFamily) el.setAttribute("font-family", fontFamily.replaceAll('"', "'"));
+}
+
 // Runs in the page. Lets go of elements by their place in helped(), and writes edited words of the header back.
 function release({ indexes, words, header }) {
   const { graphic, helped, release: letGo } = globalThis.ccVisuals;
@@ -55,6 +63,8 @@ export async function adoptEdits(session, kit, record) {
   const families = [...new Set(kit.fonts.map((f) => f.family))];
   const found = Object.fromEntries(names.filter((name) => !families.includes(name)).map((name) => [name, findFont(name, families)]).filter(([, font]) => font));
   if (Object.keys(found).length) await page.evaluate(fonts, found);
+
+  if (record.font && (await rootFont(session)) !== record.font) await page.evaluate(keepFont);
 
   const sameScale = Math.abs(size.width - record.size[0]) < 0.01;
   const near = (a, b) => Math.abs(a - b) <= 1;

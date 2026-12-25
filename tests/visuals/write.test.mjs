@@ -15,6 +15,13 @@ test("writing replaces a link instead of following it", () => {
   assert.deepEqual(readdirSync(dir), ["image.png"]);
 });
 
+test("no folder is made behind a link that leads outside", () => {
+  const [dir, outside] = [tempDir(), tempDir()];
+  symlinkSync(outside, join(dir, "preview"));
+  assert.throws(() => writeInside(dir, "preview/phone/01.png", "new"), /outside/);
+  assert.deepEqual(readdirSync(outside), []);
+});
+
 test("a linked folder that leads outside is refused", () => {
   const [dir, outside] = [tempDir(), tempDir()];
   symlinkSync(outside, join(dir, "preview"));

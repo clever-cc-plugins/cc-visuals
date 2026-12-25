@@ -48,7 +48,8 @@ function importGraphic({ source, kept }) {
   centre.append(document.importNode(root, true));
   const strict = root.getAttribute("viewBox")?.trim().match(/^0[\s,]+0[\s,]+([\d.]+)[\s,]+([\d.]+)$/)?.slice(1).map(Number);
   const free = root.getAttribute("viewBox")?.trim().split(/[\s,]+/).slice(2).map(Number) ?? ["width", "height"].map((name) => parseFloat(root.getAttribute(name)));
-  const size = strict ?? (kept && free.length === 2 && free.every((n) => n > 0 && n < Infinity) ? free : undefined);
+  const isSize = (numbers) => numbers?.length === 2 && numbers.every((n) => n > 0 && n < Infinity);
+  const size = (isSize(strict) ? strict : undefined) ?? (kept && isSize(free) ? free : undefined);
   if (size) {
     const sheet = new CSSStyleSheet();
     const place = `width: ${size[0]}px; height: ${size[1]}px;`;
@@ -261,20 +262,24 @@ export async function describeDrawing({ page }) {
     });
     return { elements, header: group && partsOf(group) };
   });
-  const colors = (values) =>
-    values
-      .split(" ")
-      .map((value) => parseColor(value))
-      .map((parsed, i) => (parsed ? toHex(parsed.colorSpace, parsed.components) : values.split(" ")[i]))
-      .join(" ");
+  const paint = (value) => {
+    const parsed = parseColor(value);
+    if (!parsed) return value;
+    const { colorSpace, components, alpha = 1 } = parsed;
+    return `${toHex(colorSpace, components)}${alpha < 1 ? `/${alpha}` : ""}`;
+  };
+  const colors = (values) => values.split(" ").map(paint).join(" ");
   return {
     elements: elements.map(([id, { look, ...e }]) => [id, { ...e, fill: colors(e.fill), stroke: colors(e.stroke), ...(look && { look: fingerprint(look) }) }]),
     ...(header && { header: fingerprint(header) }),
   };
 }
 
+// The font the whole drawing asks for.
+export const rootFont = ({ page }) => page.evaluate(() => globalThis.ccVisuals.familyOf({ attributes: {} }, globalThis.ccVisuals.graphic()));
+
 // The part of a record that says what the tool wrote.
 export async function recordDrawing(session) {
   const { elements, header } = await describeDrawing(session);
-  return { ...(header && { header }), elements: Object.fromEntries(elements.filter(([id]) => id)) };
+  return { font: await rootFont(session), ...(header && { header }), elements: Object.fromEntries(elements.filter(([id]) => id)) };
 }

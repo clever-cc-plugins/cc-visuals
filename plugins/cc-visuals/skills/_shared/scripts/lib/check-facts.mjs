@@ -121,15 +121,19 @@ export function checkFacts({ planMd, postMd, visibleText, language, series }) {
   return findings;
 }
 
+// Everything up to the end of a comment, also of one that is never closed.
+const withoutComments = (text) => text.split("<!--").map((part, i) => (i === 0 ? part : part.includes("-->") ? part.slice(part.indexOf("-->") + 3) : "")).join("");
+
 // Alternative texts, captions and notes of graphics that already stand in the text would vouch for themselves.
 function withoutGraphics(markdown) {
-  const image = /!\[(?:\\.|[^\]\\\n]|\](?!\()|\n(?!\s*\n))*\]\((?:<[^>\n]*>|[^()\n]|\([^()\n]*\))*\)/;
+  // With its address, or with the name of one that stands elsewhere: ![Boats](boats.png), ![Boats][boats], ![Boats].
+  // No two parts of the expression fit the same letters, or a broken image could take minutes.
+  const image = /!\[(?:\\.|[^\]\\\n]|\](?!\()|\n(?!\s*\n))*\]\((?:<[^<>\n]*>|<(?![^<>\n]*>)|[^()<\n]|\([^()\n]*\))*\)|!\[(?:\\.|[^[\]\\\n]|\n(?!\s*\n))*\](?:\[[^\]\n]*\])?(?!\()/;
   // A caption is set in italics, or begins with a numbered label in bold: **Fig. 2: Boats.**
   const caption = /[ \t]*\n\s*(?:([_*])(?![_*\s])(?:(?!\n\s*\n).)*?\1[ \t]*(?=\n|$(?![^]))|\*\*[^*\n]*\d[^*\n]*\*\*(?:(?!\n\s*\n).)*)/;
-  return markdown
-    .replace(/\r\n/g, "\n")
-    .replace(new RegExp(`${image.source}(?:${caption.source})?`, "gs"), "")
-    .replace(/<!--.*?-->|<figcaption\b.*?<\/figcaption>|<img\b[^>]*>/gis, "")
+  return withoutComments(markdown.replace(/\r\n/g, "\n"))
+    .replace(new RegExp(`(?:${image.source})(?:${caption.source})?`, "gs"), "")
+    .replace(/<figcaption\b.*?<\/figcaption>|<img\b[^>]*>/gis, "")
     .replace(/(?:^[ \t]*>.*(?:\n|$(?![^])))+/gm, (quote) => (/`[^`\n]+\.(svg|png|pdf)`/i.test(quote) ? "" : quote));
 }
 
@@ -140,10 +144,10 @@ export function checkGraphicFacts({ visibleText, values, sourceText, planMd, lan
   addNumbers(known, extractNumbers(withoutGraphics(sourceText), language));
   const shown = new Set(); // Each number with its sign.
   const reported = new Set();
-  for (const { slot, text, structural = "" } of visibleText) {
+  for (const { slot, text, structural = "", isMetadata = false } of visibleText) {
     const steps = extractNumbers(structural, language);
     for (const { number, signs } of readNumbers(text, language)) {
-      if (slot !== "alt") for (const sign of signs) shown.add(sign + number);
+      if (!isMetadata) for (const sign of signs) shown.add(sign + number);
       if (known.has(dateKey(number)) || steps.includes(number) || reported.has(number)) continue;
       reported.add(number);
       const add = (code, severity, detail) => findings.push({ code, severity, page: 1, slot, text: number, detail });

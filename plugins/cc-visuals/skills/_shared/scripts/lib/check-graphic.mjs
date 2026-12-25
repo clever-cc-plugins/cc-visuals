@@ -29,7 +29,15 @@ function readDrawing() {
     return slanted.some((s, i) => s && slanted[i + 1]);
   };
 
-  const texts = [...svg.querySelectorAll("text")].map((el) => {
+  // Of polygons and paths the share of their box that is filled, counted on a grid.
+  const filled = (el) => {
+    if (!/^(polygon|polyline|path)$/.test(el.localName)) return 1;
+    const { x, y, width, height } = el.getBBox();
+    const steps = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 200);
+    return steps.flatMap((v) => steps.filter((h) => el.isPointInFill(new DOMPoint(x + h * width, y + v * height)))).length / steps.length ** 2;
+  };
+
+  const texts = [...svg.querySelectorAll("text")].filter((el) => !el.closest("defs, symbol") && el.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((el) => {
     const runs = readRuns(el);
     const words = (list) => list.map((run) => run.text).join("").replaceAll("\u00AD", "");
     return { slot: nameOf(el), text: words(runs), structural: el.closest("[data-structural]") ? words(runs) : runs.filter((run) => "data-structural" in run.attributes).map((run) => run.text).join(" ") };
@@ -60,7 +68,7 @@ function readDrawing() {
       shapes: [...el.querySelectorAll("rect, circle, ellipse, polygon, path, polyline, line")]
         .filter((shape) => !shape.closest("[data-icon], [data-decor], [data-connector]"))
         .filter((shape) => "value" in shape.dataset || /^(rect|circle|ellipse)$/.test(shape.localName) || (shape.localName !== "line" && getComputedStyle(shape).fill !== "none"))
-        .map((shape) => ({ slot: nameOf(shape), value: shape.dataset.value, round: /^(circle|ellipse)$/.test(shape.localName), ...box(shape) })),
+        .map((shape) => ({ slot: nameOf(shape), value: shape.dataset.value, round: /^(circle|ellipse)$/.test(shape.localName), filled: el.dataset.chart === "areas" ? filled(shape) : 1, ...box(shape) })),
     })),
   };
 }
@@ -100,7 +108,7 @@ function checkChart({ slot: chartSlot, kind, axis, reversed, shapes: all }, rtl,
     return;
   }
 
-  const sizeOf = (s) => (kind === "areas" ? s.width * s.height * (s.round ? Math.PI / 4 : 1) : s.length);
+  const sizeOf = (s) => (kind === "areas" ? s.width * s.height * (s.round ? Math.PI / 4 : s.filled) : s.length);
   const largest = shapes.reduce((a, b) => (Math.abs(b.value) > Math.abs(a.value) ? b : a));
   for (const s of shapes) {
     const expected = largest.value ? (sizeOf(largest) * Math.abs(s.value)) / Math.abs(largest.value) : 0;
@@ -155,7 +163,7 @@ export async function checkGraphic(session, kit, { planMd = "", sourceText = "",
   const { width } = graphics.placements[session.placements[0]];
   if (Math.abs(session.size.width - width) > 0.5) add("width-unusual", "warn", undefined, String(session.size.width), `Drawings for ${session.placements[0]} are ${width} units wide in this kit. With another width, type and lines look different from the other graphics.`);
 
-  const visibleText = [{ slot: "title", text: session.title }, { slot: "kicker", text: session.kicker }, { slot: "alt", text: session.alt, structural: drawing.texts.map((t) => t.structural).join(" ") }, ...drawing.texts];
+  const visibleText = [{ slot: "title", text: session.title, isMetadata: true }, { slot: "kicker", text: session.kicker, isMetadata: true }, { slot: "alt", text: session.alt, isMetadata: true, structural: drawing.texts.map((t) => t.structural).join(" ") }, ...drawing.texts];
   const values = drawing.charts.filter(({ kind }) => !isExample || kind !== "points").flatMap(({ kind, shapes }) => shapes.filter((s) => Number.isFinite(Number(s.value ?? NaN))).map((s) => ({ value: Number(s.value), chart: kind, slot: s.slot })));
   const facts = checkGraphicFacts({ visibleText, values, sourceText, planMd, language: session.language });
   return [...findings, ...(isExample ? facts.filter((f) => f.code === "chart-label") : facts)];

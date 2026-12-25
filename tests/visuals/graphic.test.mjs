@@ -12,7 +12,7 @@ after(() => browser.close());
 const set = (kitName, source, change) => withGraphic(browser, kitName, source, (_, result) => result, change);
 const setText = (text, options, change) => set("harbor", graphicWith("harbor", text, options), change);
 const codes = (findings) => findings.map((f) => [f.code, f.severity, f.text]);
-const lines = (source) => [...source.matchAll(/<tspan[^>]*data-line=""[^>]*>[^<]*/g)].map(([tag]) => tag.replace(/<[^>]*>/, ""));
+const lines = (source) => [...source.matchAll(/<tspan[^>]*data-line=""[^>]*>([^<]*)/g)].map(([, words]) => words);
 const text = (content, attributes = "") => `<text x="300" y="200" font-size="30" ${attributes}>${content}</text>`;
 const JAPANESE = "Noto Sans CJK JP";
 const withFallback = {
@@ -266,6 +266,28 @@ test("the header holds kicker and title, and follows a new title", async () => {
   assert.equal(next.match(/data-slot="title"/g).length, 1);
 });
 
+test("what the root of the kit's header says holds for its parts", async () => {
+  const change = { files: { "frames/graphic-header.svg": (s) => s.replace("<svg ", '<svg font-style="italic" data-fill="muted" ').replace(' font-size="56" font-weight="700" data-fill="text"', ' font-size="56"') } };
+  const once = await set("harbor", graphicWith("harbor", '<g data-header=""/>'), change);
+  assert.deepEqual(once.findings, []);
+  await withGraphic(browser, "harbor", once.source, async ({ page }, twice) => {
+    assert.equal(twice.source, once.source);
+    assert.deepEqual(await page.locator("#header-title").evaluate((el) => [getComputedStyle(el).fontStyle, getComputedStyle(el).fill]), ["italic", "rgb(70, 86, 79)"]);
+  }, change);
+});
+
+test("an icon named like a built-in property is only missing", async () => {
+  const { source, findings } = await setText('<g data-icon="constructor" data-box="0 0 9" data-color="text"/>');
+  assert.deepEqual(codes(findings), [["icon-missing", "block", "constructor"]]);
+  assert.match(source, /<g data-icon="constructor"[^>]*\/>/);
+});
+
+test("the direction of the text follows the language back", async () => {
+  const arabic = await setText(text("\u0642\u0627\u0631\u0628", 'data-width="300"'), { lang: "ar" });
+  assert.match(arabic.source, /direction="rtl"/);
+  assert.doesNotMatch((await set("harbor", arabic.source.replace('lang="ar"', 'lang="en"'))).source, /direction=/);
+});
+
 test("a header without its attribute is left as it is", async () => {
   const free = '<g id="mine"><text x="40" y="90" font-size="40">My own words</text></g>';
   assert.ok((await setText(free)).source.includes(free));
@@ -337,6 +359,10 @@ describe("lint", () => {
   for (const [source, code] of forbidden)
     test(`refused: ${source.replace(/ (xmlns|viewBox|lang|data-placements)="[^"]*"/g, "").slice(0, 90)}`, async () => assert.equal((await lintGraphic(page, source))[0]?.code, code));
 
+  test("words that only look like something active are accepted", async () => {
+    for (const words of ["<text><![CDATA[<!ENTITY name \"value\">]]></text>", "<!-- <!ENTITY a \"b\"> -->", '<g data-kicker="Using url(image.png)"/>']) assert.deepEqual(await lintGraphic(page, svg(words)), [], words);
+  });
+
   test("ordinary drawings are accepted", async () => {
     const good = '<!-- <script> in a comment --><desc><![CDATA[<script>]]></desc><defs><linearGradient id="a" gradientUnits="userSpaceOnUse"/></defs><use href="#a"/><rect fill="url(#a)"/><rect fill="url( &quot;#a&quot; )"/><text>on = off, url(x), class="b"</text>';
     assert.deepEqual(await lintGraphic(page, svg(good)), []);
@@ -357,7 +383,7 @@ test("active content never reaches the open page, also not from the kit", async 
   const header = await set("harbor", graphicWith("harbor", '<g data-header=""/>'), { files: { "frames/graphic-header.svg": evil } });
   for (const result of [icon, header]) {
     active(result);
-    assert.ok(!result.source.includes("example.com"));
+    assert.doesNotMatch(result.source, /<a\b/);
   }
   for (const hidden of ["<parsererror/>", "<g>"]) {
     const unreadable = (svg) => svg.replace("</svg>", `${hidden}<script>1</script></svg>`);
@@ -372,6 +398,8 @@ for (const [label, source] of [
   ["not well-formed", svg("<g>")],
   ["no viewBox", svg("", root.replace(/viewBox="[^"]*"/, ""))],
   ["a viewBox that starts elsewhere", svg("", root.replace("0 0 9 9", "5 0 9 9"))],
+  ["a viewBox that is no number", svg("", root.replace("0 0 9 9", "0 0 1.2.3 9"))],
+  ["a viewBox without a size", svg("", root.replace("0 0 9 9", "0 0 0 9"))],
   ["unknown placement", svg("", root.replace('"web"', '"web tv"'))],
   ["no placement", svg("", root.replace('"web"', '""'))],
   ["no language", svg("", root.replace('lang="en"', ""))],

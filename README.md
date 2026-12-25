@@ -23,7 +23,7 @@ The look comes from your project. A small design kit in your repo holds the colo
 | `/cc-visuals:social-post`        | Turns a topic, an idea, or a finished text into a LinkedIn post: a single image, a document people swipe through (PDF), or a series, together with the post text and the alt text. `--auto` runs without questions                                       |
 | `/cc-visuals:text-graphics`      | Reads an article or document, finds the passages a drawing explains better than words, draws them (flows, charts, comparisons, plans, and more), and places them in the text. Also draws single graphics from a request. `--auto` runs without questions |
 
-Posts and graphics can be in any language. Numbers in a visual have to come from your material or a named source, and a check stops the export when one doesn't.
+Posts and graphics can be in any language. Numbers in a visual have to come from your material or a named source, and a check stops the export when one doesn't. In a graphic you edited yourself, the check only warns.
 
 ---
 
@@ -93,7 +93,7 @@ Or add graphics to a text:
 /cc-visuals:text-graphics articles/winter-storage.md
 ```
 
-Websites get PNG files, documents get SVG or, on request, a vector PDF. Every graphic is an SVG file you can open in Inkscape, Illustrator, Affinity, or Figma. What you change there is kept when the skill updates the graphic later. After editing in Inkscape, the rest still follows your design kit; programs that drop the attributes the skill relies on leave the drawing as they saved it. If a text needs no graphic, the skill says so.
+Websites get PNG files, documents get SVG or, on request, a vector PDF. Scripts whose letters join or carry marks, such as Arabic, get a PNG in documents too, because document tools take their letters apart. Every graphic is an SVG file you can open in Inkscape, Illustrator, Affinity, or Figma. What you change there is kept when the skill updates the graphic later. After editing in Inkscape, the rest still follows your design kit; programs that drop the attributes the skill relies on leave the drawing as they saved it. If a text needs no graphic, the skill says so.
 
 ---
 

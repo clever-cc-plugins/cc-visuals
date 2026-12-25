@@ -115,7 +115,7 @@ export function installPageTools() {
   // Reads the source the way a browser does, so that nothing can hide between the lines. Parsing alone runs nothing.
   const lint = (source) => {
     const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
-    const active = /<!ENTITY/i.test(source) ? ["an entity"] : [];
+    const active = parsed.doctype && /<!ENTITY/i.test(source) ? ["an entity"] : []; // Elsewhere these are only words.
     const format = parsed.doctype ? ["a DOCTYPE"] : [];
     const isOfKit = (el) => el.closest("[data-icon], [data-header]") !== null; // The kit decides how its own parts are drawn. A style sheet would reach further.
     if (parsed.querySelector("parsererror")) return { active, format }; // Cannot be read. The callers refuse that.
@@ -139,7 +139,7 @@ export function installPageTools() {
         if (key === "href" && !HARMLESS.test(value)) active.push(`the link ${value}`);
         if (attribute.name === "xml:base") active.push("the attribute xml:base");
         if (["class", "style", "text-decoration"].includes(attribute.name) && !isOfKit(node)) format.push(`the attribute ${attribute.name}`);
-        active.push(...outside(value));
+        if (!key.startsWith("data-")) active.push(...outside(value)); // Those hold words, no addresses.
       }
     }
     return { active: [...new Set(active)], format: [...new Set(format)] };

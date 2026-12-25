@@ -16,7 +16,15 @@ export function setHeader(headerSvg) {
     else slot.id = `header-${slot.dataset.slot}`;
   }
   drawing.querySelectorAll("[data-fill]:not([id]), [data-stroke]:not([id])").forEach((el, i) => (el.id = `header-${i + 1}`));
-  header.replaceChildren(...drawing.childNodes);
+  // What the drawing says as a whole, such as a color or a type size, holds for its parts.
+  const whole = [...drawing.attributes].filter(({ name }) => !/^(xmlns|viewBox|width|height|x|y|id|version|preserveAspectRatio)$|:/.test(name));
+  if (whole.length) {
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    for (const { name, value } of whole) group.setAttribute(name, value);
+    group.append(...drawing.childNodes);
+    if (group.matches("[data-fill], [data-stroke]")) group.id = "header-all";
+    header.replaceChildren(group);
+  } else header.replaceChildren(...drawing.childNodes);
   return [];
 }
 
@@ -25,6 +33,7 @@ export function setColors({ colors, font, rtl }) {
   const svg = globalThis.ccVisuals.graphic();
   svg.setAttribute("font-family", font);
   if (rtl) svg.setAttribute("direction", "rtl");
+  else if (svg.getAttribute("direction") === "rtl") svg.removeAttribute("direction"); // Left from another language.
 
   const ids = new Set([...svg.querySelectorAll("[id]")].map((el) => el.id));
   for (const el of svg.querySelectorAll("[data-width], [data-valign], [data-fill], [data-stroke], [data-icon]")) {
@@ -58,7 +67,7 @@ export function setIcons({ icons, colors }) {
   const round = (n) => Number(n.toFixed(4));
   for (const el of globalThis.ccVisuals.graphic().querySelectorAll("[data-icon]")) {
     const { icon, box = "", color = "" } = el.dataset;
-    if (!icons[icon]) continue; // Reported by the caller.
+    if (!Object.hasOwn(icons, icon)) continue; // Reported by the caller.
     const place = box.trim().split(/[\s,]+/).map(Number);
     if (place.length !== 3 || !place.every(Number.isFinite) || place[2] <= 0) {
       findings.push({ code: "graphic-invalid", slot: el.id, text: box, detail: 'data-box needs the left edge, the upper edge and the size of the icon, as in "40 80 48".' });

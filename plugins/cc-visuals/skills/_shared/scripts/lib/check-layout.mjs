@@ -136,15 +136,15 @@ function measure({ clear, svgText }) {
   };
 
   // Of the points on the outline of shapes[index], those where a reader sees an edge: nothing solid lies on top, and
-  // the color differs from what lies directly below.
+  // the color differs from what lies directly below, or something shines through there.
   const seen = (points, shapes, index, colors, surface) => {
     const [above, below] = [shapes.slice(index + 1), shapes.slice(0, index).reverse()];
     return points.filter(([x, y]) => {
       const point = new DOMPoint(x, y);
       if (above.some((shape) => paintAt(shape, point)?.solid)) return false;
       const next = below.find((shape) => paintAt(shape, point));
-      const color = next ? paintAt(next, point).color : surface;
-      return colors.some((own) => own !== color);
+      const { color, solid } = next ? paintAt(next, point) : { color: surface, solid: true };
+      return !solid || colors.some((own) => own !== color);
     });
   };
 

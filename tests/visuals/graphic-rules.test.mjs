@@ -53,6 +53,22 @@ describe("rules for graphics", { concurrency: 4 }, () => {
 
   test("a kit with free connectors allows slanted ones", async () => assert.deepEqual(await graphicRules(browser, "orchard", graphicWith("orchard", line("M100 100L400 200", 'data-connector=""'))), []));
 
+  test("only what is drawn labels a chart", async () => {
+    const bars = chart("bars", "x", bar(100, 100, 400, 40, 42));
+    for (const hidden of [`<defs>${labels(42)}</defs>`, `<g visibility="hidden">${labels(42)}</g>`, `<g opacity="0">${labels(42)}</g>`]) assert.deepEqual(await check(bars + hidden), [["chart-label", "block"]], hidden);
+    const titled = graphicWith("harbor", bars).replace("<title>Title<", "<title>42 boats<");
+    assert.deepEqual((await graphicRules(browser, "harbor", titled, { planMd })).map((f) => f.code), ["chart-label"]);
+  });
+
+  test("areas count as they are drawn, also triangles and shapes with a hole", async () => {
+    const shapes = (path, value) => `${bar(400, 100, 200, 200, 42)}<path d="${path}" data-fill="accent" fill-rule="evenodd" data-value="${value}"/>`;
+    const areas = async (path, value) => check(chart("areas", "", shapes(path, value)) + labels(42, value));
+    assert.deepEqual(await areas("M100 100H300L100 300Z", 21), []);
+    assert.deepEqual(await areas("M100 100H300L100 300Z", 42), [["chart-mismatch", "block"]]);
+    assert.deepEqual(await areas("M100 100H300V300H100ZM100 100H200V300H100Z", 21), []);
+    assert.deepEqual(await check(chart("areas", "", `${bar(400, 100, 200, 200, 42)}<polygon points="100,100 300,100 100,300" data-fill="accent" data-value="21"/>`) + labels(42, 21)), []);
+  });
+
   test("a notation may draw what the kit does not", async () => {
     const drawing = rect(100, 100, 200, 90, "accent", 'rx="7"') + line("M100 300L400 400", 'data-connector=""');
     assert.deepEqual(await check(`<g data-notation="UML">${drawing}</g>`), []);
