@@ -179,7 +179,7 @@ The visual holds structure and detail. The text holds why it matters, the author
 
 ### 7.5 Truth and privacy
 
-- Every number, name and claim in visual and text is in the fact list with its source: the request, a file or a checked link. Without a source it is left out, not guessed. Experiences and opinions are never invented.
+- Every number, name and claim in visual and text is in the fact list with its source: the request, a file or a checked link. Without a source it is left out, not guessed. One exception (owner, 2026-12-25): a statement anyone in the field can confirm by looking may stay as "general knowledge, not checked" and is named at delivery. It never covers numbers, names, studies, quotes, or advice on health, law, money or safety. Experiences and opinions are never invented.
 - A visible source line appears whenever outside data is used.
 - Context files shape tone and audience. A private fact from them goes into the post only if the user named it in the request. Anything borderline is named at delivery. Supplied screenshots are looked at for names, addresses and other private data before use. **(call)**
 

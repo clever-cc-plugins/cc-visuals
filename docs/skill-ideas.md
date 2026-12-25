@@ -43,6 +43,7 @@ A public plugin in the clever-cc-plugins marketplace that turns a topic, an idea
 ## Requirements for later stages
 
 - **Vector output on purpose (owner, 2026-12-24).** Some uses need a real vector graphic and not a picture of one, above all visuals that are placed in PDFs such as whitepapers made with WeasyPrint: small files, sharp at every size. Blog graphics can stay PNG, and anything that contains photos or generated images is rendered in the browser anyway. Stage 1 exports images only as PNG. Its centres mix HTML text with inline SVG, so they are not SVG files; documents already leave the browser as PDF with real text and vector shapes. Stages 3 and 5 have to decide how a visual becomes a standalone vector file, and "vector or pixels" becomes a property of the output, not of the project.
+- **Replace a project's own visual setup only as a whole (owner, 2026-12-25).** Some projects already have a working design system with their own tools: diagrams as SVG, designed PDFs with templates and print files, all built on the same rules. The plugin takes over there only when it can do everything that works today, and when it can bring the existing design system into the kit format. Until then such a project keeps its own setup, and no kit is added next to it, because two places for the same colors and rules drift apart. Before planning a later stage, list what such a project can do today and use the list as its acceptance test.
 
 ## Open questions for the design
 
