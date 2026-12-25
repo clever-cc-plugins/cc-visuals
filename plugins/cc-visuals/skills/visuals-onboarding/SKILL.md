@@ -1,9 +1,9 @@
 ---
 name: visuals-onboarding
 description: >
-  Use this skill to set up or change the design kit that gives visuals the look of this project: it finds existing colors, fonts, logos and rules, turns them into frames for social posts, lets the user choose, and registers the kit as context.
-  Invoke when the user says "set up visuals", "create a design kit", "use our brand design for posts", "take over our corporate design", "add a frame" or "change the design kit", in any language, and when another skill of this plugin reports that no kit exists.
-  Do NOT use it to make a post (social-post).
+  Use this skill to set up or change the design kit that gives visuals the look of this project: it finds existing colors, fonts, logos and rules, takes over a complete design system rule by rule, designs frames for social posts and the look of graphics in texts, lets the user choose, and registers the kit as context. It also adds a missing part to an existing kit.
+  Invoke when the user says "set up visuals", "create a design kit", "use our brand design for posts", "take over our corporate design", "prepare the kit for graphics in articles", "add a frame" or "change the design kit", in any language, and when another skill of this plugin reports that a kit or a part of it is missing.
+  Do NOT use it to make a post (social-post) or a graphic for a text (text-graphics).
 argument-hint: "[optional: files or folders with design material]"
 allowed-tools: Read, Write, Edit, Bash
 ---
@@ -17,10 +17,10 @@ Read now, in full:
 - `../_shared/skill-contract.md`: language, context, exit codes, setup, feedback
 - `../_shared/kit-format.md`: every file and field of a kit
 
-Read before step 5:
+Read when you get there:
 
-- `../_shared/layout-and-legibility.md`: sizes, contrast, findings and their repair
-- `../_shared/building-blocks.md`: parts for the sample drawing
+- before step 5: `../_shared/layout-and-legibility.md` (sizes, contrast, findings and their repair) and `../_shared/building-blocks.md` (parts for the sample drawing)
+- before step 6: `../_shared/svg-format.md` (how a graphic is written) and `../_shared/graphics-in-text.md` (forms, title and caption)
 
 A look is the user's decision, so `--auto` does not exist here. If it is given, or if nobody can answer, do steps 1 to 3 and stop with the report.
 
@@ -38,12 +38,15 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 | `import-tokens <tokens.json> --out <file>`           | converts the token file of a Claude design system                     |
 | `validate --kit <kit> --project <root>`              | checks the kit, reports the size of each centre                       |
 | `render <piece folder> --kit <kit> --project <root>` | checks a piece and writes `preview/01.png` and `preview/01-phone.png` |
+| `graphic <file.svg> … --kit <kit> --project <root>`  | sets and checks graphics and writes `preview/` next to them           |
 | `side-by-side <image> <image> … --out <file>`        | puts previews next to each other, numbered                            |
 | `samples --kit <kit> --project <root> --approve`     | stores the approved look of the samples                               |
 
 ## Step 1: Setup
 
 Recall learnings and run `setup` as the contract describes. If something is missing, solve it now: without a renderer nobody can see a frame.
+
+Then settle what the kit is for, because this decides which steps follow: **posts** (steps 1 to 5, 7 and 8), **graphics in texts** (without step 5) or both. Often the request says it. Otherwise ask, and recommend what the project publishes. The other part can be added at any time.
 
 ## Step 2: Find the material
 
@@ -57,9 +60,28 @@ Look at, in this order: what the user named, registered context files, token fil
 - **Weigh what you find.** Something counts as part of the brand when a document names it, or when it appears often, in several places, recently and in prominent spots. Defaults of a tool (its standard font or blue) are probably accidents. Nearly equal values are probably one value.
 - **Note where each value comes from.** You will need it in step 3.
 
+**When the project has written rules** (a design system, a brand guide, more than about ten statements), take them over one by one, because leaving something out is the likeliest mistake:
+
+1. Read the rule documents from the first to the last line and split them into single statements. One sentence can hold two.
+2. Choose the kit folder as step 4 describes. Write `import.md` into it, with one row per statement in the order of the sources:
+
+   ```markdown
+   # Taken over from <documents, with date or version>
+
+   | #   | Statement | Source | Place |
+   | --- | --------- | ------ | ----- |
+   ```
+
+   **Place** is one of these: `kit: <field or section>` when the kit holds the rule, `waiting: <topic>` when a kind of output needs it that this plugin does not make yet (documents, print, slides, pictures, tones for certain occasions), `not taken over: <reason>`, or `question` as long as the user has to decide.
+
+3. Read the documents a second time, section by section, with the table next to them. Add what is missing, and correct what you shortened until it said something else. Values in token files that no rule mentions get a row as well if somebody would miss them.
+4. When the kit is written (step 4), check every row with `kit:` again: does the rule really stand there?
+
+Waiting rules stay in `import.md` in full wording. A later part of the kit starts from them.
+
 ## Step 3: Report
 
-Show in a compact form: what you found and where, what you take from it, what is missing, and what contradicts itself.
+Show in a compact form: what you found and where, what you take from it, what is missing, and what contradicts itself. With an `import.md`, name its path, the number of statements per place, every row that is not taken over with its reason, and what is waiting for what.
 
 - **Contradictions** are the user's choice, never yours: for example a style guide with one main color and a stylesheet with another. Show both with their source, say which you would take and why, and ask.
 - **Missing and needed:** a font file, a color for each role with enough contrast, a logo (optional), the recognisable device.
@@ -73,9 +95,13 @@ Choose the folder: next to existing design files if there is such a place, other
 
 1. **`kit.tokens.json`**: an existing DTCG file is referred to, a Claude design system is converted with `import-tokens`, everything else is written by you with the project's own names. Values are taken over exactly.
 2. **`kit.json`**: refer to fonts, logos and icons where they already are in the project. Don't copy those. Every world needs a bold and a quiet set of roles.
-3. **`kit.md`** from `kit-template.md`: rules in the wording of the project's documents, with their source. What you derived yourself goes under "Open points".
+3. **Every color world of the project** becomes a world of the kit, with `use` in the words of its rules, all roles for each part the kit has, and `logos` if it has its own version of the logo. A rule such as "never mix them" goes into `kit.md`.
+4. **For graphics:** colors for categories, steps and states become `palettes` in the order the project gives them. Characters the main font lacks need a `fallbackFonts` entry: look at the project's texts for formulas, arrows and other scripts. If the icon set brings search words, or has more than about fifty icons, write a file for `icons.tags`.
+5. **`kit.md`** from `kit-template.md`: rules in the wording of the project's documents, with their source. What you derived yourself goes under "Open points".
 
 Check the pairs before drawing: `text`, `muted` and `accent` on `surface`, and `on-accent` on `accent`, need 4.5:1, `line` on `surface` needs 3:1. If a brand color is too weak for text, use it for areas and choose a darker or lighter one of the brand for text. Don't bend the brand color itself.
+
+`validate` returns `warnings` for weak pairs in every world and for neighbouring palette colors that are hard to tell apart. Show them once with what they mean ("the amber text on its soft ground is hard to read in small type") and let the user decide. They don't make the kit invalid.
 
 ## Step 5: Frames
 
@@ -112,24 +138,44 @@ Run `validate`, then `render` for every draft. Numbers in a draft need a `plan.m
 
 Put the previews next to each other with `side-by-side`, name the file with its complete path, and describe each frame in one sentence by what it does differently. Recommend one with a reason and ask which bold frame to keep; more than one is fine. Ask what should change, repair, and show again until it fits.
 
-## Step 6: Preferences
+Without posts, skip this step: the kit then has no `frames` and no `margin`.
 
-Ask for the preferences from `kit-format.md` that are still open, one at a time, each with its default. Account (personal profile or company page) has no default. If the user says "take the defaults", ask only for the account.
+## Step 6: Look of graphics
 
-## Step 7: Finish
+Only when the kit is for graphics. Settle these points; take from the material what it answers, and ask for the rest in words a user understands:
 
-1. Remove the frames that were not chosen from `kit.json` and `frames/`, and delete `<kit>/drafts/`. Delete only what this run created. Use `rm -r <folder>` as a command of its own.
-2. Create `samples/<frame id>/` for each frame that stays, with `piece.json` and `centre.html`: a title over two lines, a source line and a drawing with text, an icon and a line. Run `samples --approve` and look at the images it stores.
-3. Run `validate` once more.
-4. **Register** `kit.md` in the project's `CLAUDE.md` under `## Context files`. Keep the columns of an existing table; a new one has Label, File and Summary. The Summary has to contain the words "design kit", for example: "Design kit: colors, type, frames and rules for all visuals, preferences for posts". Show the line before you write it.
-5. Deliver: where the kit is, which frames it has, what is still open, and the next step `/cc-visuals:social-post <topic>`.
-6. Feedback and learnings by the contract, with the tag `[cc-visuals:visuals-onboarding]`.
+- **Where graphics appear.** "On your website in the article column, which is 720 pixels wide" or "across an A4 page, 165 mm". Every such place is one placement: `kind`, `shownAt` and the smallest type readers get there (13 px on a website and 7 pt in a document if no rule says otherwise). `width` is the width of the drawings in their own units; 1200 suits most places. Two places with nearly the same width are one placement.
+- **Title in the graphic or in the caption.** Recommend the caption for articles and documents, because it can be searched, read aloud and translated. Recommend the title inside when graphics are passed on alone. Then draw a small header.
+- **Form:** corner radii, connectors right-angled or free, distance from the edge, ground color. The ground is what the graphic stands on in the page, mostly white.
+
+Then show it on real content, in `<kit>/drafts/`:
+
+- **The project already has graphics:** redraw one with the new kit, with the same content, as an SVG by `svg-format.md`. Put the original and the new one next to each other with `side-by-side` and say what is different and why. An SVG shown this way cannot load its font, so take a PNG of the original if the project has one, and otherwise mention it.
+- **There are none:** take a passage of the user's own texts that deserves a graphic, or ask for a topic. Draw two real variants that differ in weight, use of areas and lines, and arrangement, not in shades. Show them next to each other, recommend one with a reason and ask.
+
+Run `graphic` on the drafts, with `--text <file>` when the numbers come from a text. Repair what blocks, open every preview in full and in phone size, and improve before you show anything. With several color worlds, show the chosen look once in each. Ask what should change, and show again until it fits. Write what was decided as form rules into `kit.md`, so that the next graphic is drawn the same way: weight of lines, size of type, use of areas, what the accent does.
+
+## Step 7: Preferences
+
+Ask for the preferences from `kit-format.md` that are still open, one at a time, each with its default, and only those for the parts the kit has. Account (personal profile or company page) has no default and is needed for posts only. If the user says "take the defaults", ask only for the account.
+
+## Step 8: Finish
+
+1. Remove the frames that were not chosen from `kit.json` and `frames/`. Move what stays as a sample first (point 2), then delete `<kit>/drafts/`. Delete only what this run created. Use `rm -r <folder>` as a command of its own.
+2. Create the samples, which later show whether an update shifted the look: for each frame that stays `samples/<frame id>/` with `piece.json` and `centre.html`, a title over two lines, a source line and a drawing with text, an icon and a line; for graphics `samples/graphic-<name>/graphic.svg`, the chosen draft of step 6, one per color world. Run `samples --approve` and look at the images it stores.
+3. Run `validate` once more, and check `import.md` against the finished kit. No row may still say `question`.
+4. **Register** `kit.md` in the project's `CLAUDE.md` under `## Context files`. Keep the columns of an existing table; a new one has Label, File and Summary. The Summary has to contain the words "design kit", for example: "Design kit: colors, type, form rules and preferences for all visuals, posts and graphics in texts". Show the line before you write it.
+5. **Offer** one more line for `CLAUDE.md`, and write it only after a yes: "After finishing a long text (article, whitepaper, guide), run `/cc-visuals:text-graphics` on it." Without it, graphics are made on request only.
+6. Deliver: where the kit is, what it holds, what is still open, what is waiting in `import.md`, and the next step: `/cc-visuals:social-post <topic>` or `/cc-visuals:text-graphics <text>`.
+7. Feedback and learnings by the contract, with the tag `[cc-visuals:visuals-onboarding]`.
 
 ## Changing a kit
 
-Find out what the user wants to change and do only the steps this needs: a preference is one line, a new frame is step 5 for this frame, a new color is steps 4 and 5.
+Find out what the user wants to change and do only the steps this needs: a preference is one line, a new frame is step 5 for this frame, a new color is step 4 and a look at the samples.
+
+**Adding a missing part** (graphics to a kit for posts, or the other way round): do step 2 only for what the new part needs, then step 4 for the new fields, step 5 or 6, the open preferences, and step 8. Everything else in the kit stays as it is, also where you would do it differently today. If the project has written rules and the kit has no `import.md`, offer to write one, because a kit for posts alone has left rules aside.
 
 - Read the files as they are now. The user may have edited them, and their version is right.
 - Show every change as before and after, and write only after an OK. Use small edits: parts you don't change stay as they are, letter by letter.
 - Raise `version` in `kit.json` when the look changes.
-- When frames, colors or fonts changed, run `samples --compare`, show what moved, and run `samples --approve` after the OK.
+- When frames, form rules, colors or fonts changed, run `samples --compare`, show what moved, and run `samples --approve` after the OK.
