@@ -91,7 +91,7 @@ export function installPageTools() {
     const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
     const active = /<!ENTITY/i.test(source) ? ["an entity"] : [];
     const format = parsed.doctype ? ["a DOCTYPE"] : [];
-    if (parsed.querySelector("parsererror")) return { active, format }; // Not SVG at all, which the caller reports.
+    if (parsed.querySelector("parsererror")) return { active, format }; // Cannot be read. The callers refuse that.
     const nodes = parsed.createTreeWalker(parsed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION);
     while (nodes.nextNode()) {
       const node = nodes.currentNode;
@@ -120,6 +120,7 @@ export function installPageTools() {
 
   // For icons and headers of the kit: a style sheet in them would change the whole graphic, so it is refused too.
   const lintPart = (source) => {
+    if (new DOMParser().parseFromString(source, "image/svg+xml").querySelector("parsererror")) return ["markup that cannot be read"];
     const { active, format } = lint(source);
     return [...active, ...format.filter((what) => /^the element (\w+:)?style$/.test(what))];
   };

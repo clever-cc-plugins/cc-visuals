@@ -1,7 +1,3 @@
-import { HEIGHT, WIDTH } from "./compose.mjs";
-import { MIN_TYPE } from "./kit.mjs";
-
-const MIN_TYPE_SMALL_SLOTS = 28;
 const MAX_WORDS_BOLD = 50;
 const MAX_ITEMS = 4;
 
@@ -9,7 +5,7 @@ const MAX_ITEMS = 4;
 export const CLEAR = /^transparent$|^rgba\(.*,\s*0\)$|\/\s*0\)$/;
 
 // Runs in the page. Reads the geometry of all texts and shapes; judging happens below.
-function measure(clear) {
+function measure({ clear, svgText }) {
   const canvas = document.createElement("canvas").getContext("2d");
   const parentOf = (el) => el.parentElement ?? el.getRootNode().host ?? null;
   const box = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -105,7 +101,32 @@ function measure(clear) {
     return boxes;
   };
 
-  const outline = (shape) => {
+  // The color a shape paints at this place, or null. `solid` is false where something shines through.
+  const paintAt = (shape, point) => {
+    const r = shape.getBoundingClientRect();
+    const style = getComputedStyle(shape);
+    const reach = parseFloat(style.strokeWidth) * 2;
+    if (point.x < r.left - reach || point.x > r.right + reach || point.y < r.top - reach || point.y > r.bottom + reach) return null;
+    const local = point.matrixTransform(shape.getScreenCTM().inverse());
+    let opacity = 1;
+    for (let p = shape; p instanceof SVGElement; p = p.parentElement) opacity *= Number(getComputedStyle(p).opacity);
+    const paint = (color, own) => ({ color, solid: opacity * Number(own) === 1 && !/^rgba|\//.test(color) });
+    if (style.stroke !== "none" && !isClear(style.stroke) && shape.isPointInStroke(local)) return paint(style.stroke, style.strokeOpacity);
+    if (style.fill !== "none" && !isClear(style.fill) && shape.isPointInFill(local)) return paint(style.fill, style.fillOpacity);
+    return null;
+  };
+
+  // Of the points on the outline of shapes[index], those where a reader sees an edge: nothing solid lies on top, and
+  // the color differs from what lies directly below.
+  const seen = (points, shapes, index, colors, surface) =>
+    points.filter(([x, y]) => {
+      const point = new DOMPoint(x, y);
+      if (shapes.slice(index + 1).some((shape) => paintAt(shape, point)?.solid)) return false;
+      const below = shapes.slice(0, index).reverse().map((shape) => paintAt(shape, point)).find(Boolean)?.color ?? surface;
+      return colors.some((color) => color !== below);
+    });
+
+  const outline = (shape, index, shapes) => {
     const style = getComputedStyle(shape);
     const stroked = style.stroke !== "none" && !isClear(style.stroke);
     if (!stroked && (style.fill === "none" || isClear(style.fill))) return null;
@@ -113,10 +134,15 @@ function measure(clear) {
     const scale = Math.hypot(matrix.a, matrix.b);
     const length = shape.getTotalLength();
     const count = Math.max(2, Math.ceil((length * scale) / 4));
-    const points = Array.from({ length: count + 1 }, (_, i) => {
+    let points = Array.from({ length: count + 1 }, (_, i) => {
       const p = shape.getPointAtLength((length * i) / count).matrixTransform(matrix);
       return [p.x, p.y];
     });
+    if (svgText) {
+      const colors = [stroked && style.stroke, style.fill !== "none" && !isClear(style.fill) && style.fill].filter(Boolean);
+      points = seen(points, shapes, index, colors, getComputedStyle(shape.closest("svg").getRootNode().host.closest(".frame")).backgroundColor);
+      if (!points.length) return null;
+    }
     return { kind: shape.tagName, points, reach: stroked ? (parseFloat(style.strokeWidth) * scale) / 2 : 0 };
   };
 
@@ -142,10 +168,10 @@ function measure(clear) {
     const shown = elements.filter((el) => !/^(style|figure|template)$/i.test(el.tagName) && visible(el));
 
     const blocks = new Map();
-    for (const el of shown.filter((e) => !(e instanceof SVGElement)))
+    for (const el of shown.filter((e) => !(e instanceof SVGElement) || (svgText && e.closest("text"))))
       for (const node of el.childNodes) {
         if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
-        const block = blockOf(el);
+        const block = el instanceof SVGElement ? el.closest("text") : blockOf(el);
         if (!blocks.has(block)) blocks.set(block, { texts: [], words: [], sizes: [], el: block });
         const entry = blocks.get(block);
         entry.texts.push(node.data.trim());
@@ -156,10 +182,10 @@ function measure(clear) {
     return {
       top: frame.getBoundingClientRect().top,
       items: shown.filter((el) => el.matches("[data-item]")).length,
-      svgTexts: shown.filter((el) => el instanceof SVGElement && el.tagName === "text").map((el) => el.textContent.trim()),
+      svgTexts: shown.filter((el) => !svgText && el instanceof SVGElement && el.tagName === "text").map((el) => el.textContent.trim()),
       texts: [...blocks.values()].map(({ texts, words, sizes, el }) => ({
         text: texts.join(" ").replace(/\s+/g, " "),
-        slot: el.closest("[data-slot]")?.dataset.slot ?? "centre",
+        slot: el instanceof SVGElement ? el.closest("[id]")?.id : (el.closest("[data-slot]")?.dataset.slot ?? "centre"),
         near: el.closest("[data-near]")?.dataset.near ?? null,
         size: Math.min(...sizes),
         lines: linesOf(words),
@@ -187,16 +213,17 @@ function nearest(line, page) {
 
 export async function checkLayout(session, kit, piece) {
   const findings = [];
-  const pages = await session.page.evaluate(measure, CLEAR);
+  const { canvas, margin, minDistance, minType, minTypeSmall, svgText } = session.rules;
+  const pages = await session.page.evaluate(measure, { clear: CLEAR, svgText: session.rules.svgText });
   pages.forEach((page, i) => {
-    const role = kit.frames[piece.pages[i].frame].role;
+    const role = piece && kit.frames[piece.pages[i].frame].role;
     const add = (code, severity, detail, { slot, text } = {}) => findings.push({ code, severity, page: i + 1, ...(slot && { slot }), ...(text && { text: text.slice(0, 80) }), detail });
 
     for (const text of page.svgTexts) add("svg-text", "block", "Text belongs in HTML, not in an SVG: it does not wrap there and escapes the other checks.", { slot: "centre", text });
 
     page.texts.forEach((block, b) => {
-      const minimum = ["source", "page"].includes(block.slot) ? MIN_TYPE_SMALL_SLOTS : MIN_TYPE;
-      if (block.size < minimum - 0.01) add("text-small", "block", `${block.size.toFixed(1)} px, at least ${minimum} px are needed to read it on a phone.`, block);
+      const minimum = ["source", "page"].includes(block.slot) ? minTypeSmall : minType;
+      if (block.size < minimum - 0.01) add("text-small", "block", svgText ? `${block.size.toFixed(1)} units, at least ${minimum.toFixed(1)} are needed to read it where the graphic is shown.` : `${block.size.toFixed(1)} px, at least ${minimum} px are needed to read it on a phone.`, block);
 
       const outside = (line, box) => Math.max(box.left - line.left, box.top - line.top, line.right - box.right, line.bottom - box.bottom);
       // Where nothing is cut off, accents (also stacked ones as in Vietnamese) and descenders may stand out of a box with tight lines.
@@ -204,8 +231,7 @@ export async function checkLayout(session, kit, piece) {
       const cut = Math.max(...block.lines.flatMap((line) => block.containers.map((box) => outside(line, roomy(box, line)))));
       if (cut > 1) add("text-cut", "block", `The text leaves its box by ${Math.round(cut)} px.`, block);
 
-      const { margin } = kit;
-      const safe = { left: margin, top: page.top + margin, right: WIDTH - margin, bottom: page.top + HEIGHT - margin };
+      const safe = { left: margin, top: page.top + margin, right: canvas.width - margin, bottom: page.top + canvas.height - margin };
       const beyond = Math.max(...block.lines.map((line) => outside(line, safe)));
       if (beyond > 1) add("text-margin", "block", `The text reaches ${Math.round(beyond)} px into the page margin of ${margin} px.`, block);
 
@@ -213,8 +239,8 @@ export async function checkLayout(session, kit, piece) {
         if (block.lines.some((x) => other.lines.some((y) => gap(x, y) === 0))) add("text-overlap", "block", `Overlaps the text "${other.text.slice(0, 40)}".`, block);
 
       const closest = block.lines.map((line) => nearest(line, page)).reduce((x, y) => (y.distance < x.distance ? y : x));
-      if (closest.distance < kit.minDistance) {
-        const detail = `${Math.round(closest.distance)} px from a shape (${closest.kind}), the kit asks for ${kit.minDistance} px.`;
+      if (closest.distance < minDistance) {
+        const detail = `${Math.round(closest.distance)} px from a shape (${closest.kind}), the kit asks for ${minDistance} px.`;
         if (block.near === null) add("text-too-near", "block", detail, block);
         else add("near-exempt", "warn", `${detail} Declared as intended: ${block.near}`, block);
       }
@@ -227,7 +253,7 @@ export async function checkLayout(session, kit, piece) {
 
     const words = page.texts.reduce((sum, t) => sum + t.lines.reduce((n, l) => n + l.words, 0), 0);
     if (role === "bold" && words > MAX_WORDS_BOLD) add("many-words", "warn", `${words} words, a bold page works best with at most ${MAX_WORDS_BOLD}.`);
-    if (page.items > MAX_ITEMS) add("many-elements", "warn", `${page.items} elements to compare, more than ${MAX_ITEMS} are hard to take in at once.`);
+    if (piece && page.items > MAX_ITEMS) add("many-elements", "warn", `${page.items} elements to compare, more than ${MAX_ITEMS} are hard to take in at once.`);
   });
   return findings;
 }

@@ -3,7 +3,7 @@
 import { probeFonts, missingInstalledFonts } from "./check-paint.mjs";
 import { parseColor, toHex } from "./color.mjs";
 import { direction, fontFaces, fontFiles, iconMissing, readIcon } from "./compose.mjs";
-import { graphicColors } from "./kit-graphics.mjs";
+import { graphicColors, minTypeIn } from "./kit-graphics.mjs";
 import { isLanguage } from "./piece.mjs";
 import { blockedResource, failedFonts, openIsolated } from "./session.mjs";
 import { lettersInUse, setColors, setHeader, setIcons, setTexts } from "./set-graphic.mjs";
@@ -50,13 +50,12 @@ function importGraphic(source) {
 }
 
 export async function openGraphic(browser, kit, source) {
-  const surface = kit.worlds[kit.defaultWorld].graphic.surface;
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Graphic</title>
 <style>
 ${fontFaces(kit)}
 html, body { margin: 0; }
-.frame { overflow: hidden; background: ${surface}; }
+.frame { overflow: hidden; background: var(--role-surface); }
 /* Without this the browser rounds the width of every letter to whole pixels, and lines end elsewhere than in a PDF. */
 .centre { position: relative; width: 100%; height: 100%; overflow: hidden; contain: strict; text-rendering: geometricPrecision; }
 </style></head>
@@ -94,7 +93,20 @@ html, body { margin: 0; }
   const [width, height] = read.size;
   await page.setViewportSize({ width: Math.ceil(width), height: Math.ceil(height) });
   const { placements, form, title, kicker, language, before, after } = read;
-  return { ...session, size: { width, height }, world, placements, form, title, kicker, language, around: { before, after } };
+  await page.evaluate(
+    (roles) => {
+      const frame = document.querySelector(".frame");
+      for (const [name, color] of Object.entries(roles)) frame.style.setProperty(`--role-${name}`, color);
+    },
+    graphicColors(kit, world),
+  );
+  // All sizes in units of the drawing. With several placements the strictest counts. 24 px, or 18.66 px in bold, is
+  // where large type begins for a reader.
+  const places = placements.map((name) => kit.graphics.placements[name]);
+  const strictest = (minType) => Math.max(...places.map(({ shownAt }) => minTypeIn({ minType, shownAt }, width)));
+  const minType = Math.max(...places.map((place) => minTypeIn(place, width)));
+  const rules = { canvas: { width, height }, margin: kit.graphics.margin, minDistance: kit.minDistance, minType, minTypeSmall: minType, largeType: strictest(24), largeBoldType: strictest(18.66), svgText: true };
+  return { ...session, size: { width, height }, rules, world, placements, form, title, kicker, language, around: { before, after } };
 }
 
 const cssName = (family) => (/^[a-z][\w-]*( [a-z][\w-]*)*$/i.test(family) ? family : cssString(family).replace(/^"(.*)"$/, "'$1'"));

@@ -147,7 +147,11 @@ export function setTexts({ fallbacks, lang }) {
     const runs = splitByFont(el);
     if (!runs.length) return;
     const managed = el.hasAttribute("data-width") || el.hasAttribute("data-valign");
-    if (!managed && runs.length === 1 && !runs[0].attributes["data-fallback"] && !el.children.length) return;
+    if (!managed && runs.length === 1 && !runs[0].attributes["data-fallback"] && !el.children.length) {
+      const composed = el.textContent.normalize("NFC");
+      if (composed !== el.textContent) el.textContent = composed;
+      return;
+    }
 
     const text = runs.map((run) => run.text).join("");
     const slice = (start, end) => {

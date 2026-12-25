@@ -174,3 +174,7 @@ export function makeGraphics(kitName, sources, { folder = "graphics", change } =
   const read = (file) => readFileSync(join(dir, file), "utf8");
   return { project, kitPath: kit, dir, command, read, manifest: () => JSON.parse(read("manifest.json")) };
 }
+
+// All findings of a graphic, as the command would report them.
+export const graphicFindings = (browser, kitName, source, change) =>
+  withGraphic(browser, kitName, source, async (session, { findings }, kit) => [...session.findings, ...findings, ...(session.broken ? [] : await runChecks(session, kit))], change);

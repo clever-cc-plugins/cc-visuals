@@ -1,13 +1,22 @@
-import { mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { HEIGHT, WIDTH } from "./compose.mjs";
 import { isInside } from "./kit.mjs";
 
+function targetInside(dir, path) {
+  const target = join(dir, path);
+  if (!isInside(realpathSync(dir), realpathSync(dirname(target)))) throw new Error(`${path} leads outside ${dir}`);
+  return target;
+}
+
+export function removeInside(dir, path) {
+  if (existsSync(join(dir, path))) rmSync(targetInside(dir, path));
+}
+
 // Writes a file below `dir`. A link in the way is replaced, never followed out of the folder.
 export function writeInside(dir, path, data) {
-  const target = join(dir, path);
-  mkdirSync(dirname(target), { recursive: true });
-  if (!isInside(realpathSync(dir), realpathSync(dirname(target)))) throw new Error(`${path} leads outside ${dir}`);
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  const target = targetInside(dir, path);
   const temporary = `${target}.${process.pid}.tmp`;
   writeFileSync(temporary, data, { flag: "wx" });
   renameSync(temporary, target);

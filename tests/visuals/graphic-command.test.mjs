@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { graphicFixture, graphicWith, makeGraphics, pngSize } from "./helpers.mjs";
+import { graphicFixture, graphicWith, makeGraphics, pngSize, tempDir } from "./helpers.mjs";
 
 const run = (tool, ...args) => execFileSync(tool, args, { encoding: "utf8" });
 const label = (words, attributes = "") => `<text x="300" y="200" font-size="40" data-width="800" data-fill="text" ${attributes}>${words}</text>`;
@@ -64,13 +64,9 @@ describe("graphic", { concurrency: 3 }, () => {
   });
 
   test("a document uses the SVG, except for texts that document tools take apart", async () => {
-    const made = makeGraphics(
-      "orchard",
-      { "en.svg": graphicWith("orchard", label("Boats")), "ar.svg": graphicWith("orchard", label("القارب"), { lang: "ar" }), "hi.svg": graphicWith("orchard", label("नाव में"), { lang: "hi" }) },
-      { change: { json: (k) => (k.fallbackFonts = ["Bitter"]) } },
-    );
-    const { json } = await made.command("graphic", ["en.svg", "ar.svg", "hi.svg"], "--final");
-    assert.deepEqual(json.graphics.map((g) => g.exports), [[], ["export/ar.png"], ["export/hi.png"]]);
+    const made = makeGraphics("orchard", { "en.svg": graphicWith("orchard", label("Boats")), "ar.svg": graphicWith("orchard", label("Boats", 'transform="translate(400)"'), { lang: "ar" }) });
+    const { json } = await made.command("graphic", ["en.svg", "ar.svg"], "--final");
+    assert.deepEqual(json.graphics.map((g) => [g.findings, g.exports]), [[[], []], [[], ["export/ar.png"]]]);
     assert.deepEqual((await made.command("graphic", ["en.svg"], "--final", "--png")).json.graphics[0].exports, ["export/en.png"]);
   });
 
@@ -96,6 +92,19 @@ describe("graphic", { concurrency: 3 }, () => {
     await made.command("graphic", ["two.svg"], "--final");
     assert.deepEqual(status(), kept);
     assert.equal((await made.command("graphic", ["two.svg"], "--keep", join(made.project, "elsewhere.png"))).code, 2);
+  });
+
+  test("a linked export folder that leads outside is neither emptied nor filled", async () => {
+    const made = makeGraphics("harbor", { "one.svg": graphicWith("harbor", label("Boats")) });
+    await made.command("graphic", ["one.svg"], "--final");
+    const outside = tempDir();
+    writeFileSync(join(outside, "one.png"), "keep me");
+    renameSync(join(made.dir, "export"), join(made.dir, "old"));
+    symlinkSync(outside, join(made.dir, "export"));
+    const { code, stderr } = await made.command("graphic", ["one.svg"], "--final");
+    assert.equal(code, 2);
+    assert.match(stderr, /outside/);
+    assert.equal(readFileSync(join(outside, "one.png"), "utf8"), "keep me");
   });
 
   test("a .gitignore of the project's own is left alone", async () => {

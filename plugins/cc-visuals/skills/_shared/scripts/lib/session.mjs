@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { HEIGHT, WIDTH, compose } from "./compose.mjs";
+import { MIN_TYPE } from "./kit.mjs";
 import { installPageTools } from "./page-tools.mjs";
 
 const ORIGIN = "http://kit.invalid";
@@ -76,7 +77,9 @@ export async function openPiece(browser, kit, piece) {
   for (const { page: number, text } of await page.evaluate(fitTitles, steps))
     findings.push({ code: "title-too-long", severity: "block", page: number, slot: "title", text, detail: "The title does not fit in the smallest step. Shorten it, or split a long word." });
 
-  return { browser, page, cdp: await context.newCDPSession(page), findings, pageCount: piece.pages.length, close: () => context.close() };
+  // Sizes in px. Large type may have less contrast.
+  const rules = { canvas: { width: WIDTH, height: HEIGHT }, margin: kit.margin, minDistance: kit.minDistance, minType: MIN_TYPE, minTypeSmall: 28, largeType: 72, largeBoldType: 56, svgText: false };
+  return { browser, page, cdp: await context.newCDPSession(page), rules, findings, pageCount: piece.pages.length, close: () => context.close() };
 }
 
 // Size of the centre in each frame, which is what a drawing has to fit into.

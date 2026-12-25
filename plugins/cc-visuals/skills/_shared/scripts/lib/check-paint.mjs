@@ -1,5 +1,4 @@
 import { CLEAR } from "./check-layout.mjs";
-import { HEIGHT, WIDTH } from "./compose.mjs";
 
 const FORBIDDEN = /<\/?(script|iframe|frame|object|embed|link|meta|base|template|foreignobject)\b|<[^>]*\s(on[a-z]+)\s*=|(@import|@font-face|:host)\b/gi;
 
@@ -61,7 +60,7 @@ async function checkFonts(session, kit) {
   };
   const visit = async (node, page, slot) => {
     page = Number(attribute(node, "data-page")) || page;
-    slot = attribute(node, "data-slot") ?? slot;
+    slot = (session.rules.svgText ? attribute(node, "id") : attribute(node, "data-slot")) ?? slot;
     const text = (node.children ?? []).filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join("").trim();
     if (page && text && node.nodeName !== "STYLE") {
       const foreign = (await usedFonts(cdp, node.nodeId)).filter((f) => !f.isCustomFont && !installed.has(f.familyName));
@@ -79,6 +78,27 @@ async function checkFonts(session, kit) {
   };
   await visit(root, 0, undefined);
   return findings;
+}
+
+// Weights and styles that no font of the kit has. The browser fakes them, document tools leave them out.
+async function checkFaces({ page }, kit) {
+  const used = await page.evaluate(() =>
+    [...globalThis.ccVisuals.graphic().querySelectorAll("text, tspan")]
+      .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+      .map((el) => {
+        const { fontWeight, fontStyle } = getComputedStyle(el);
+        return { slot: el.closest("[id]")?.id, text: el.textContent.trim(), family: globalThis.ccVisuals.familyOf({ attributes: {} }, el), weight: Number(fontWeight), style: fontStyle };
+      }),
+  );
+  const number = (weight) => ({ normal: 400, bold: 700 })[weight] ?? Number(weight);
+  const has = ({ family, weight, style }) =>
+    kit.fonts.some((f) => {
+      const [from, to = from] = String(f.weight).split(" ").map(number);
+      return f.family === family && f.style === style && weight >= from && weight <= to;
+    });
+  return used
+    .filter((u) => kit.fonts.some((f) => f.family === u.family) && !has(u))
+    .map(({ slot, text, family, weight, style }) => ({ code: "font-faked", severity: "block", page: 1, slot, text: text.slice(0, 80), detail: `The kit has no ${family} in weight ${weight}, style ${style}. Use one it has.` }));
 }
 
 // Runs in the page. Collects painted colors that are no role of the page, and what only a style draws.
@@ -99,7 +119,10 @@ function inspectStyles(clear) {
       const style = getComputedStyle(el);
       const values = [];
       if (isStop) values.push(style.stopColor);
-      else if (el instanceof SVGElement) values.push(...(el instanceof SVGGeometryElement ? [style.fill, style.stroke] : []), style.filter);
+      else if (el instanceof SVGElement) {
+        const paints = el instanceof SVGGeometryElement || (el instanceof SVGTextContentElement && [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()));
+        values.push(...(paints ? [style.fill, style.stroke] : []), style.filter);
+      }
       else {
         if ([...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) values.push(style.color, style.webkitTextFillColor);
         for (const side of ["Top", "Right", "Bottom", "Left"]) if (parseFloat(style[`border${side}Width`])) values.push(style[`border${side}Color`]);
@@ -113,25 +136,27 @@ function inspectStyles(clear) {
         if (style.display === "list-item" && marker) generated.push({ page: i + 1, text: `::marker ${marker}`.slice(0, 80) });
       }
       for (const color of values.flatMap((v) => v.match(COLOR) ?? []))
-        if (!allowed.has(color) && !clear.test(color) && !hits.has(color)) hits.set(color, (el.textContent.trim() || el.tagName.toLowerCase()).slice(0, 80));
+        if (!allowed.has(color) && !clear.test(color) && !hits.has(color)) hits.set(color, { text: (el.textContent.trim() || el.tagName.toLowerCase()).slice(0, 80), id: el.closest("[id]")?.id });
     }
-    return [...[...hits].map(([color, text]) => ({ page: i + 1, color, text })), ...generated];
+    return [...[...hits].map(([color, hit]) => ({ page: i + 1, color, ...hit })), ...generated];
   });
   probe.remove();
   return found;
 }
 
 // Runs in the page. Finds what to measure and remembers the elements for hide().
-function collectTargets() {
+function collectTargets({ svgText, largeType, largeBoldType }) {
   const targets = [];
   document.querySelectorAll(".frame").forEach((frame, i) => {
     const centre = frame.querySelector(".centre").shadowRoot;
     for (const el of [...frame.querySelectorAll("*"), ...centre.querySelectorAll("*")]) {
       if (/^(style|template|figure)$/i.test(el.tagName) || !el.checkVisibility({ visibilityProperty: true })) continue;
-      const nodes = el instanceof SVGElement ? [] : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
-      const icon = el.closest("svg[data-icon]");
+      const nodes = el instanceof SVGElement && !svgText ? [] : el.localName === "title" || el.localName === "desc" ? [] : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+      const icon = el.closest("[data-icon]");
       const isShape = icon ? el === icon : el instanceof SVGGeometryElement;
-      if (!nodes.length && (!isShape || el.closest("[data-decor]") || !centre.contains(el))) continue;
+      // Soft areas only group things. What stands on them is checked.
+      const soft = svgText && /^(surface|field|status-.+-area)$/.test(el.dataset.fill ?? "") && !el.dataset.stroke && !el.dataset.value;
+      if (!nodes.length && (!isShape || soft || el.closest("[data-decor]") || !centre.contains(el))) continue;
       const boxes = nodes.length
         ? nodes.flatMap((n) => {
             const range = document.createRange();
@@ -145,9 +170,9 @@ function collectTargets() {
         el,
         kind: nodes.length ? "text" : "shape",
         page: i + 1,
-        slot: el.closest("[data-slot]")?.dataset.slot ?? "centre",
+        slot: svgText ? el.closest("[id]")?.id : (el.closest("[data-slot]")?.dataset.slot ?? "centre"),
         text: (nodes.length ? nodes.map((n) => n.data.trim()).join(" ") : icon ? `icon ${icon.dataset.icon}` : el.tagName).slice(0, 80),
-        large: parseFloat(style.fontSize) >= (Number(style.fontWeight) >= 700 ? 56 : 72),
+        large: parseFloat(style.fontSize) >= (Number(style.fontWeight) >= 700 ? largeBoldType : largeType),
         left: Math.floor(Math.min(...boxes.map((b) => b.left)) - pad),
         top: Math.floor(Math.min(...boxes.map((b) => b.top)) - pad),
         right: Math.ceil(Math.max(...boxes.map((b) => b.right)) + pad),
@@ -156,14 +181,15 @@ function collectTargets() {
     }
   });
   window.contrastTargets = targets.map(({ el }) => ({ el, style: el.getAttribute("style") }));
+  window.contrastTexts = targets.filter((t) => t.kind === "text").map(({ el }) => window.contrastTargets.find((t) => t.el === el));
   return targets.map(({ el, ...rest }) => rest);
 }
 
 // Runs in the page. Hides one shape, or all texts at once, and puts their own styles back.
 function toggle({ index, hidden }) {
-  const chosen = index === null ? window.contrastTargets.filter(({ el }) => !(el instanceof SVGElement)) : [window.contrastTargets[index]];
+  const chosen = index === null ? window.contrastTexts : [window.contrastTargets[index]];
   for (const { el, style } of chosen) {
-    if (hidden) el.style.setProperty(...(index === null ? ["-webkit-text-fill-color", "transparent"] : ["visibility", "hidden"]), "important");
+    if (hidden) el.style.setProperty(...(index === null && !(el instanceof SVGElement) ? ["-webkit-text-fill-color", "transparent"] : ["visibility", "hidden"]), "important");
     else el.setAttribute("style", style ?? "");
   }
 }
@@ -204,11 +230,12 @@ async function compare({ before, withoutText, targets }) {
   return ratios;
 }
 
-async function checkContrast({ browser, page, cdp, pageCount }) {
-  const all = await page.evaluate(collectTargets);
+async function checkContrast({ browser, page, cdp, pageCount, rules }) {
+  const { width, height } = rules.canvas;
+  const all = await page.evaluate(collectTargets, rules);
   const shoot = async (clip) =>
     (await cdp.send("Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 }, captureBeyondViewport: true, optimizeForSpeed: true })).data;
-  const canvasOf = (number) => ({ x: 0, y: (number - 1) * HEIGHT, width: WIDTH, height: HEIGHT });
+  const canvasOf = (number) => ({ x: 0, y: (number - 1) * height, width, height });
   const numbers = Array.from({ length: pageCount }, (_, i) => i + 1);
 
   const before = [];
@@ -229,7 +256,7 @@ async function checkContrast({ browser, page, cdp, pageCount }) {
         if (target.page !== n) continue;
         const x = Math.max(0, target.left);
         const y = Math.max(0, target.top - offset);
-        const area = { x, y, width: Math.min(WIDTH, target.right) - x, height: Math.min(HEIGHT, target.bottom - offset) - y };
+        const area = { x, y, width: Math.min(width, target.right) - x, height: Math.min(height, target.bottom - offset) - y };
         if (area.width <= 0 || area.height <= 0) continue; // Outside the page: the layout check reports it.
         if (target.kind === "shape") {
           await page.evaluate(toggle, { index, hidden: true });
@@ -257,15 +284,15 @@ async function checkContrast({ browser, page, cdp, pageCount }) {
 }
 
 export async function checkPaint(session, kit) {
-  const styles = (await session.page.evaluate(inspectStyles, CLEAR)).map(({ page, color, text }) => ({
+  const styles = (await session.page.evaluate(inspectStyles, CLEAR)).map(({ page, color, text, id }) => ({
     code: color ? "color-foreign" : "generated-content",
     severity: "block",
     page,
-    slot: "centre",
+    slot: session.rules.svgText ? id : "centre",
     text,
     detail: color
-      ? `${color} is not a color of this page's roles. Use var(--role-…), and opacity for lighter tones.`
+      ? `${color} is not a color of ${session.rules.svgText ? "this world of the kit. Use data-fill or data-stroke with a name of the kit" : "this page's roles. Use var(--role-…)"}, and opacity for lighter tones.`
       : "This exists only in a style, where neither text nor position can be checked. Write it as an element.",
   }));
-  return [...(await checkFonts(session, kit)), ...styles, ...(await checkContrast(session))];
+  return [...(await checkFonts(session, kit)), ...(session.rules.svgText ? await checkFaces(session, kit) : []), ...styles, ...(await checkContrast(session))];
 }

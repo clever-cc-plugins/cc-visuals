@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
-import { lintGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
+import { lintGraphic, needsPicture } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
 import { openIsolated } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/session.mjs";
 import { graphicFixture, graphicFixtures, graphicWith, kitNames, withGraphic } from "./helpers.mjs";
 
@@ -95,6 +95,11 @@ test("Japanese breaks without adding spaces", async () => {
 
 test("letters with separate marks are stored as one letter", async () => {
   assert.deepEqual(lines((await setText(text("Cafe\u0301", 'data-width="400"'))).source), ["Café"]);
+});
+
+test("letters that join or carry marks need a picture in documents", async () => {
+  const needs = (words, lang) => withGraphic(browser, "harbor", graphicWith("harbor", text(words), { lang }), (session) => needsPicture(session));
+  assert.deepEqual(await Promise.all([needs("नाव में", "hi"), needs("القارب", "en"), needs("Boats", "ar"), needs("Cafe\u0301, naïve, 港", "en")]), [true, true, true, false]);
 });
 
 test("right-to-left text says so in the file and runs from the right", async () => {
@@ -248,6 +253,12 @@ test("active content never reaches the open page, also not from the kit", async 
   for (const result of [icon, header]) {
     active(result);
     assert.ok(!result.source.includes("example.com"));
+  }
+  for (const hidden of ["<parsererror/>", "<g>"]) {
+    const unreadable = (svg) => svg.replace("</svg>", `${hidden}<script>1</script></svg>`);
+    const result = await set("harbor", graphicWith("harbor", '<g data-icon="leaf" data-box="0 0 9" data-color="text"/><g data-header=""/>'), { files: { "../brand/icons/leaf.svg": unreadable, "frames/graphic-header.svg": unreadable } });
+    assert.deepEqual(result.findings.map((f) => f.code), ["graphic-active", "graphic-active"]);
+    assert.ok(!result.source.includes("<script"));
   }
 });
 

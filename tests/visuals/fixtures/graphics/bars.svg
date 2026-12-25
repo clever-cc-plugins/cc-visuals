@@ -8,7 +8,7 @@
     </linearGradient>
   </defs>
   <rect width="1200" height="460" data-fill="surface"/>
-  <text x="270" y="100" font-size="30" text-anchor="end" data-width="230" data-valign="middle" data-fill="text">Hull and keel below the waterline</text>
+  <text x="270" y="100" font-size="30" text-anchor="end" data-width="230" data-valign="middle" data-fill="text">Hull, keel and rudder blade</text>
   <rect x="300" y="60" width="800" height="80" fill="url(#fade)"/>
   <text x="1080" y="100" font-size="30" font-weight="700" text-anchor="end" data-valign="middle" data-fill="on-accent">40</text>
   <text x="270" y="230" font-size="30" text-anchor="end" data-width="230" data-valign="middle" data-fill="text">Rigging</text>
