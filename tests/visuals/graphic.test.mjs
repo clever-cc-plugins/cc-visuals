@@ -247,6 +247,16 @@ test("parts of the kit may use what is not for our own drawings, also in the sec
   }, change);
 });
 
+test("a style sheet is refused everywhere, also where it claims to be a part of the kit", async () => {
+  for (const part of ["data-icon", "data-header"]) {
+    const hidden = `<g ${part}=""><style>text { fill: red }</style></g>`;
+    const icon = await set("harbor", leaf, leafAs(`${hidden}<path d="M2 2H22V22Z"/>`));
+    assert.deepEqual(icon.findings.map((f) => f.code), ["graphic-active"], part);
+    assert.ok(!icon.source.includes("<style"));
+    await withGraphic(browser, "harbor", graphicWith("harbor", hidden), (session) => assert.ok(session.findings.some((f) => f.code === "graphic-format" && f.text === "the element style"), part));
+  }
+});
+
 test("the header holds kicker and title, and follows a new title", async () => {
   const { source } = await setText('<g data-header=""/>', { attributes: 'data-kicker="A &amp; B"' });
   assert.match(source, /data-slot="kicker"[^>]*>A &amp; B</);

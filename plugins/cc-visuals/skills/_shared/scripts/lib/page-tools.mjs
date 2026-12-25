@@ -117,7 +117,7 @@ export function installPageTools() {
     const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
     const active = /<!ENTITY/i.test(source) ? ["an entity"] : [];
     const format = parsed.doctype ? ["a DOCTYPE"] : [];
-    const isOfKit = (el) => el.closest("[data-icon], [data-header]") !== null; // The kit decides how its own parts are drawn.
+    const isOfKit = (el) => el.closest("[data-icon], [data-header]") !== null; // The kit decides how its own parts are drawn. A style sheet would reach further.
     if (parsed.querySelector("parsererror")) return { active, format }; // Cannot be read. The callers refuse that.
     const nodes = parsed.createTreeWalker(parsed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION);
     while (nodes.nextNode()) {
@@ -128,7 +128,7 @@ export function installPageTools() {
       }
       const name = node.localName.toLowerCase();
       if (ACTIVE.test(name) || node.namespaceURI === "http://www.w3.org/1999/xhtml") active.push(`the element ${node.nodeName}`);
-      if (FORMAT.test(name) && !isOfKit(node)) format.push(`the element ${node.nodeName}`);
+      if (name === "style" || (FORMAT.test(name) && !isOfKit(node))) format.push(`the element ${node.nodeName}`);
       if (name === "style") active.push(...outside(node.textContent));
       if (/^(linear|radial)gradient$/.test(name) && !isOfKit(node) && node.getAttribute("gradientUnits") !== "userSpaceOnUse") format.push('a gradient without gradientUnits="userSpaceOnUse"');
       for (const attribute of node.attributes) {
