@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { launch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
+import { usedFonts } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-paint.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
@@ -55,4 +56,12 @@ test("a kit without frames can be validated but makes no posts", async () => {
   const [valid, post] = await Promise.all([["validate"], ["render", dir]].map((args) => runCli([...args, "--kit", kitPath, "--project", project])));
   assert.deepEqual([valid.code, valid.json.frames, valid.json.graphics.title], [0, {}, "inside"]);
   assert.deepEqual([post.code, post.json.errors.map((e) => e.field)], [1, ["frames"]]);
+});
+
+// Under load, Chromium now and then answers with an empty list for text that is drawn. Measured: about 1 in 80.
+test("an empty answer about the fonts of a text is not believed at once", async () => {
+  const answering = (...answers) => ({ send: async () => ({ fonts: answers.length > 1 ? answers.shift() : answers[0] }) });
+  const font = { familyName: "Some Font" };
+  assert.deepEqual(await usedFonts(answering([], [font]), 1), [font]);
+  assert.deepEqual(await usedFonts(answering([]), 1), []);
 });

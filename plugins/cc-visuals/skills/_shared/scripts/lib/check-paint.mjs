@@ -10,7 +10,13 @@ export function lintCentre(html, page = 1) {
   return [{ code: "centre-markup", severity: "block", page, slot: "centre", text: names.join(", "), detail: "A centre may only contain HTML text, inline SVG and its own styles." }];
 }
 
-const usedFonts = async (cdp, nodeId) => (await cdp.send("CSS.getPlatformFontsForNode", { nodeId })).fonts;
+// The fonts a text is drawn with. Under load the browser sometimes answers with an empty list first, so that answer is
+// only believed when it stays the same, as it does for hidden text.
+export async function usedFonts(cdp, nodeId) {
+  let fonts = [];
+  for (let i = 0; i < 5 && !fonts.length; i++) ({ fonts } = await cdp.send("CSS.getPlatformFontsForNode", { nodeId }));
+  return fonts;
+}
 
 // Installed fonts of the kit that this machine does not have. The browser would quietly take another one.
 export async function missingInstalledFonts({ page, cdp }, kit) {
