@@ -8,6 +8,7 @@ import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
 import { keepExports, processGraphic } from "./lib/graphic-files.mjs";
+import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -27,6 +28,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--keep <export>]... [--data <dir>]
+  icons <word>... --kit <dir> [--project <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -153,10 +155,19 @@ const commands = {
         const graphics = [];
         for (const file of files) graphics.push(await processGraphic(browser, kit, file, { ...values, sourceText }));
         for (const dir of folders) keepExports(dir, keep);
-        return { code: graphics.some((g) => g.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { graphics, browser: info } };
+        return { code: graphics.some((g) => g.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { graphics, findings: checkSamplesStale(kit, info), browser: info } };
       } finally {
         await browser.close();
       }
+    },
+  },
+  icons: {
+    positionals: Infinity,
+    options: kitOptions,
+    async run({ values, positionals: words }) {
+      if (!values.kit || !words.length) throw new UsageError("icons needs words and --kit <dir>");
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      return kit ? { code: 0, output: { icons: findIcons(kit, words) } } : { code: 1, output: { errors } };
     },
   },
   samples: {

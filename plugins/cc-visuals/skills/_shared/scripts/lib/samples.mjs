@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { lintCentre } from "./check-paint.mjs";
+import { checkGraphic } from "./check-graphic.mjs";
 import { runChecks } from "./checks.mjs";
 import { pluginVersion, shoot, writeInside } from "./export.mjs";
+import { openGraphic, setGraphic } from "./graphic.mjs";
 import { loadPiece } from "./piece.mjs";
 import { openPiece } from "./session.mjs";
 
@@ -17,7 +19,7 @@ function readApproved(kit) {
 }
 
 const sampleNames = (kit) =>
-  existsSync(folder(kit)) ? readdirSync(folder(kit)).filter((name) => existsSync(join(folder(kit), name, "piece.json"))).sort() : [];
+  existsSync(folder(kit)) ? readdirSync(folder(kit)).filter((name) => ["piece.json", "graphic.svg"].some((file) => existsSync(join(folder(kit), name, file)))).sort() : [];
 
 // Runs in the page. Position and size of every element, named by its place in the tree and its text.
 function measureLayout() {
@@ -41,6 +43,8 @@ function measureLayout() {
 
 // Opens a sample and hands the session to `use`. Resolves to blocking findings, if there are any.
 async function withSample(browser, kit, sample, use) {
+  const graphic = join(folder(kit), sample, "graphic.svg");
+  if (existsSync(graphic)) return withGraphicSample(browser, kit, graphic, use);
   const { piece, errors } = await loadPiece(join(folder(kit), sample), kit);
   if (!piece) return errors.map((e) => ({ code: "sample-invalid", severity: "block", page: 0, text: e.field, detail: e.message }));
   const refused = piece.pages.flatMap((page, i) => lintCentre(page.centreHtml, i + 1));
@@ -53,14 +57,28 @@ async function withSample(browser, kit, sample, use) {
   }
 }
 
+// A graphic is set again with the kit of today. The file stays as it is.
+async function withGraphicSample(browser, kit, file, use) {
+  if (!kit.graphics) return [{ code: "sample-invalid", severity: "block", page: 0, text: "graphics", detail: "This sample is a graphic, but the kit has no part for graphics." }];
+  const session = await openGraphic(browser, kit, readFileSync(file, "utf8"));
+  try {
+    if (session.broken) return session.findings;
+    const { findings } = await setGraphic(session, kit);
+    return await use({ ...session, findings: [...session.findings, ...findings] }, null);
+  } finally {
+    await session.close();
+  }
+}
+
 export async function approveSamples(browser, info, kit) {
   const samples = sampleNames(kit);
   const [layouts, images, findings] = [{}, [], []];
   for (const sample of samples) {
     const blocking = await withSample(browser, kit, sample, async (session, piece) => {
       layouts[sample] = await session.page.evaluate(measureLayout);
-      for (let i = 1; i <= session.pageCount; i++) images.push([`${sample}/approved-${String(i).padStart(2, "0")}.png`, await shoot(session, i, 1)]);
-      return [...session.findings, ...(await runChecks(session, kit, piece))].filter((f) => f.severity === "block");
+      for (let i = 1; i <= session.pageCount; i++) images.push([`${sample}/approved-${String(i).padStart(2, "0")}.png`, await shoot(session, i, 1, session.rules.canvas)]);
+      const rules = piece ? [] : (await checkGraphic(session, kit)).filter((f) => !/^number-/.test(f.code)); // A sample is an example.
+      return [...session.findings, ...(await runChecks(session, kit, piece)), ...rules].filter((f) => f.severity === "block");
     });
     findings.push(...blocking.map((f) => ({ ...f, sample })));
   }
