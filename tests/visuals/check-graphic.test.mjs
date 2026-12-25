@@ -91,3 +91,10 @@ test("checking does not change the drawing", async () => {
     assert.equal(await markup(), before);
   });
 });
+
+test("an outline with enough contrast makes a pale shape visible", async () => {
+  const box = (stroke) => `<rect x="60" y="60" width="600" height="300" stroke-width="2" data-fill="surface" data-stroke="${stroke}"/>`;
+  const contrasts = async (stroke) => (await found("harbor", `<rect x="40" y="40" width="800" height="400" data-fill="field"/>${box(stroke)}`)).map((f) => f[0]);
+  assert.deepEqual(await contrasts("line"), []);
+  assert.deepEqual(await contrasts("field"), ["contrast-shape"]);
+});

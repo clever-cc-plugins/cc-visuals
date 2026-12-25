@@ -166,8 +166,11 @@ function collectTargets({ svgText, largeType, largeBoldType }) {
         : [el.getBoundingClientRect()];
       const pad = nodes.length ? 0 : parseFloat(getComputedStyle(el).strokeWidth) || 0;
       const style = getComputedStyle(el);
+      // Pixels of the outline. One that stands out is enough to see a shape, however pale and large its area is.
+      const outline = isShape && !icon && !nodes.length && style.stroke !== "none" ? el.getTotalLength() * pad : 0;
       targets.push({
         el,
+        outline,
         kind: nodes.length ? "text" : "shape",
         page: i + 1,
         slot: svgText ? el.closest("[id]")?.id : (el.closest("[data-slot]")?.dataset.slot ?? "centre"),
@@ -212,7 +215,7 @@ async function compare({ before, withoutText, targets }) {
   };
   const [full, textless] = await Promise.all([decode(before), decode(withoutText)]);
   const ratios = [];
-  for (const { x, y, width, height, after } of targets) {
+  for (const { x, y, width, height, after, outline } of targets) {
     const a = full.getImageData(x, y, width, height).data;
     const b = (after ? (await decode(after)).getImageData(0, 0, width, height) : textless.getImageData(x, y, width, height)).data;
     const changed = [];
@@ -221,7 +224,7 @@ async function compare({ before, withoutText, targets }) {
       if (difference > 6) changed.push([difference, i]);
     }
     changed.sort((p, q) => q[0] - p[0]);
-    const contrasts = changed.slice(0, Math.ceil(changed.length / 4)).map(([, i]) => {
+    const contrasts = changed.slice(0, Math.ceil(Math.min(changed.length / 4, outline / 2 || Infinity))).map(([, i]) => {
       const [p, q] = [luminance(a, i), luminance(b, i)];
       return (Math.max(p, q) + 0.05) / (Math.min(p, q) + 0.05);
     });
