@@ -35,7 +35,7 @@ A public plugin in the clever-cc-plugins marketplace that turns a topic, an idea
 ## Order (owner, 2026-12-25)
 
 1. Foundation, onboarding, self-contained posts: single image and document post, each with post text. Released as v0.1.0.
-2. Vector graphics for running text, together with bringing an existing design system into the kit completely. Documents and print build on both.
+2. Vector graphics for running text, together with bringing an existing design system into the kit completely. Documents and print build on both. Built as `text-graphics` and as a part of `visuals-onboarding`, accepted by the owner on 2026-12-25.
    - 2b. Creating a new design system with the user, with positioning (cc-concept), brand voice (cc-content) and personal branding strategy (cc-career) as inputs when they exist. It holds up no other stage and can come later.
 3. Designed PDF documents
 4. Print-ready PDFs with color management
