@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { pluginVersion, printPdf, readManifest, removeInside, shoot, writeInside } from "./export.mjs";
 import { checkGraphic } from "./check-graphic.mjs";
 import { runChecks } from "./checks.mjs";
+import { adoptEdits } from "./adopt.mjs";
 import { describeElements, needsPicture, openGraphic, setGraphic } from "./graphic.mjs";
 
 const PHONE = 360;
@@ -24,6 +25,14 @@ const otherGraphics = (dir, name) =>
     .filter(([other]) => other !== name && existsSync(join(dir, `${other}.svg`)))
     .map(([other, { form, language, title }]) => ({ file: `${other}.svg`, form, language, title }));
 
+const checksum = (source) => createHash("sha256").update(source).digest("hex");
+
+// Whoever edited a file has decided. Only what could do something, or cannot be drawn, still blocks.
+const forEdited = (findings) => [
+  { code: "edited-outside", severity: "warn", page: 1, detail: "This file was edited by hand. The elements changed there stay as they are, and nothing below blocks the export." },
+  ...findings.map((f) => (f.severity === "block" && !["graphic-active", "graphic-invalid"].includes(f.code) ? { ...f, severity: "warn", wouldBlock: true } : f)),
+];
+
 const blocks = (findings) => findings.some((f) => f.severity === "block");
 
 // Sets one graphic, writes it back with its previews and, with `final`, its exports.
@@ -40,12 +49,13 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
     return { file, findings, previews: [], exports: [] };
   };
 
-  const session = await openGraphic(browser, kit, before);
+  const session = await openGraphic(browser, kit, before, record?.edited ? record : undefined);
   try {
     if (session.broken) return refuse(session.findings);
     const { size } = session;
     const set = await setGraphic(session, kit);
-    const findings = [...session.findings, ...set.findings, ...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, { planMd: readOptional(join(dir, "plan.md")), sourceText, others: otherGraphics(dir, name) }))];
+    const all = [...session.findings, ...set.findings, ...(await runChecks(session, kit)), ...(await checkGraphic(session, kit, { planMd: readOptional(join(dir, "plan.md")), sourceText, others: otherGraphics(dir, name) }))];
+    const findings = record?.edited ? forEdited(all) : all;
     if (set.source !== before) writeInside(dir, basename(file), set.source);
 
     const previews = [];
@@ -65,9 +75,9 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
       if (pdf) write("pdf", await printPdf(session, size, { pageRanges: "1" }));
     }
 
-    const { language, world, form, placements, title, kicker } = session;
+    const { language, world, form, placements, title, alt, kicker } = session;
     recordGraphic(dir, name, {
-      sha256: createHash("sha256").update(set.source).digest("hex"),
+      sha256: checksum(set.source),
       kitVersion: kit.version,
       pluginVersion: pluginVersion(),
       language,
@@ -75,12 +85,34 @@ export async function processGraphic(browser, kit, file, { final, png, pdf, doub
       form,
       placements,
       title,
+      alt,
       kicker,
+      size: [size.width, size.height],
       edited: record?.edited ?? false,
       elements: await describeElements(session),
       exports: final ? exports : kept,
     });
     return { file, size, findings, previews, exports };
+  } finally {
+    await session.close();
+  }
+}
+
+// Finds out what somebody changed in a file since the tool last wrote it, and lets go of exactly these elements.
+export async function adoptGraphic(browser, kit, file) {
+  const dir = dirname(file);
+  const name = basename(file).replace(/\.svg$/i, "");
+  const source = readFileSync(file, "utf8");
+  const record = readRecords(dir)[name];
+  if (!record) return { file, status: "new", freed: [], findings: [] };
+  if (checksum(source) === record.sha256) return { file, status: "unchanged", freed: [], findings: [] };
+  const session = await openGraphic(browser, kit, source, record);
+  try {
+    if (session.broken) return { file, status: "edited", freed: [], findings: session.findings };
+    const { source: adopted, freed } = await adoptEdits(session, kit, record);
+    writeInside(dir, basename(file), adopted);
+    recordGraphic(dir, name, { ...record, sha256: checksum(adopted), edited: true });
+    return { file, status: "edited", freed, findings: [] };
   } finally {
     await session.close();
   }

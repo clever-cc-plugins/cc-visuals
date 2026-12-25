@@ -11,7 +11,7 @@ import { cssString } from "./tokens.mjs";
 
 const finding = (code, detail) => (text) => ({ code, severity: "block", page: 1, text, detail });
 const lintFindings = ({ active, format }) => [
-  ...active.map(finding("graphic-active", "A graphic must not run or load anything. Remove it, or export the drawing as plain SVG.")),
+  ...active.map(finding("graphic-active", "A graphic must not run or load anything. Remove it, or export the drawing as plain SVG without editing data for the program.")),
   ...format.map(finding("graphic-format", "Drawing programs or document tools handle this badly. Use plain shapes, and attributes for colors and fonts.")),
 ];
 
@@ -21,8 +21,9 @@ export async function lintGraphic(page, source) {
   return lintFindings(await page.evaluate((text) => globalThis.ccVisuals.lint(text), source));
 }
 
-// Puts the drawing into the page and reads what the tool has to know about it.
-function importGraphic(source) {
+// Puts the drawing into the page and reads what the tool has to know about it. `kept` is the record of a file that
+// somebody edited: programs drop attributes they do not know and choose their own viewBox.
+function importGraphic({ source, kept }) {
   const lint = globalThis.ccVisuals.lint(source);
   if (lint.active.length) return { lint };
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
@@ -30,11 +31,23 @@ function importGraphic(source) {
   if (error) return { lint, error: error.querySelector("div")?.textContent.trim() ?? error.textContent.trim() };
   const root = parsed.documentElement;
   if (root.localName !== "svg" || root.namespaceURI !== "http://www.w3.org/2000/svg") return { lint, error: 'The file must hold one svg element with xmlns="http://www.w3.org/2000/svg".' };
+  if (kept) {
+    for (const [name, value] of Object.entries(kept.attributes)) if (value && !root.hasAttribute(name)) root.setAttribute(name, value);
+    for (const name of ["desc", "title"]) {
+      if (root.querySelector(`:scope > ${name}`)?.textContent.trim() || !kept[name]) continue;
+      root.querySelector(`:scope > ${name}`)?.remove();
+      const element = parsed.createElementNS(root.namespaceURI, name);
+      element.textContent = kept[name];
+      root.prepend(element);
+    }
+  }
   const outside = [...parsed.childNodes].map((node) => (node === root ? "" : node.nodeType === 8 ? new XMLSerializer().serializeToString(node) : null)).filter((s) => s !== null);
   const at = outside.indexOf("");
   const centre = document.querySelector(".centre").shadowRoot;
   centre.append(document.importNode(root, true));
-  const size = root.getAttribute("viewBox")?.trim().match(/^0[\s,]+0[\s,]+([\d.]+)[\s,]+([\d.]+)$/)?.slice(1).map(Number);
+  const strict = root.getAttribute("viewBox")?.trim().match(/^0[\s,]+0[\s,]+([\d.]+)[\s,]+([\d.]+)$/)?.slice(1).map(Number);
+  const free = root.getAttribute("viewBox")?.trim().split(/[\s,]+/).slice(2).map(Number) ?? ["width", "height"].map((name) => parseFloat(root.getAttribute(name)));
+  const size = strict ?? (kept && free.length === 2 && free.every((n) => n > 0 && n < Infinity) ? free : undefined);
   if (size) {
     const sheet = new CSSStyleSheet();
     const place = `width: ${size[0]}px; height: ${size[1]}px;`;
@@ -49,7 +62,8 @@ function importGraphic(source) {
   return { lint, size, language, placements: attribute("data-placements").split(/\s+/).filter(Boolean), form: attribute("data-form"), title: root.querySelector(":scope > title")?.textContent ?? "", alt: root.querySelector(":scope > desc")?.textContent ?? "", kicker: attribute("data-kicker"), world: attribute("data-world"), before: outside.slice(0, at), after: outside.slice(at + 1) };
 }
 
-export async function openGraphic(browser, kit, source) {
+// With the `record` of an edited file, what a program dropped comes from there.
+export async function openGraphic(browser, kit, source, record) {
   const html = `<!doctype html>
 <html><head><meta charset="utf-8"><title>Graphic</title>
 <style>
@@ -67,7 +81,12 @@ html, body { margin: 0; }
   const session = { browser, page, cdp, findings, pageCount: 1, close: () => context.close() };
 
   const invalid = (text, detail) => findings.push({ code: "graphic-invalid", severity: "block", page: 1, text, detail });
-  const read = await page.evaluate(importGraphic, source);
+  const kept = record && {
+    title: record.title,
+    desc: record.alt,
+    attributes: { lang: record.language, "data-placements": record.placements.join(" "), "data-form": record.form, "data-kicker": record.kicker, "data-world": record.world === kit.defaultWorld ? "" : record.world },
+  };
+  const read = await page.evaluate(importGraphic, { source, kept });
   const lint = lintFindings(read.lint);
   if (read.lint.active.length) return { ...session, findings: [...findings, ...lint], broken: true };
   const world = read.world || kit.defaultWorld;
@@ -109,7 +128,7 @@ html, body { margin: 0; }
   return { ...session, size: { width, height }, rules, world, placements, form, title, alt, kicker, language, around: { before, after } };
 }
 
-const cssName = (family) => (/^[a-z][\w-]*( [a-z][\w-]*)*$/i.test(family) ? family : cssString(family).replace(/^"(.*)"$/, "'$1'"));
+export const cssName = (family) => (/^[a-z][\w-]*( [a-z][\w-]*)*$/i.test(family) ? family : cssString(family).replace(/^"(.*)"$/, "'$1'"));
 
 // For every family the letters it lacks, each with the first fallback font that has it.
 async function findFallbacks(session, kit, used) {
@@ -167,24 +186,62 @@ export async function needsPicture({ page, language }) {
   return direction(language) === "rtl" || /[\p{M}\p{sc=Arab}\p{sc=Hebr}]/u.test(text);
 }
 
-// What every element the tool helps with looks like now. Colors as they are drawn, places in drawing units.
-export async function describeElements({ page }) {
+// What the elements the tool helps with look like now, as [id, description]. Colors as they are drawn, places in units
+// of the drawing. A text lists all its colors, and its lines as they are seen. `matrix` is where its coordinates start.
+export async function listElements({ page }) {
   const elements = await page.evaluate(() => {
-    const svg = globalThis.ccVisuals.graphic();
+    const { graphic, helped } = globalThis.ccVisuals;
+    const svg = graphic();
     const origin = svg.getBoundingClientRect();
-    return [...svg.querySelectorAll("[id]")]
-      .filter((el) => ["data-width", "data-valign", "data-fill", "data-stroke", "data-icon"].some((name) => el.hasAttribute(name)))
-      .map((el) => {
-        const drawn = (el.hasAttribute("data-icon") && el.querySelector("path, circle, ellipse, rect, line, polyline, polygon")) || el;
-        const { fill, stroke } = getComputedStyle(drawn);
-        const { x, y, width, height } = el.getBoundingClientRect();
-        const box = [x - origin.x, y - origin.y, width, height].map((n) => Math.round(n * 10) / 10);
-        return [el.id, { text: el.localName === "text" ? el.textContent : "", fill, stroke, box }];
-      });
+    const round = (n, digits = 10) => Math.round(n * digits) / digits || 0;
+    const toRoot = svg.getScreenCTM().inverse();
+    const unique = (list) => [...new Set(list)].join(" ");
+    return helped().map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const box = [x - origin.x, y - origin.y, width, height].map((n) => round(n));
+      const paints = (els, property) => unique(els.map((e) => getComputedStyle(e)[property].replaceAll(" ", "")));
+      if (/gradient$/i.test(el.localName)) return [el.id, { text: "", fill: paints([...el.children], "stopColor"), stroke: "none", box }];
+      const isText = el.localName === "text";
+      const isIcon = el.hasAttribute("data-icon");
+      const drawn = isIcon ? [el.querySelector("path, circle, ellipse, rect, line, polyline, polygon") ?? el] : [el];
+      const lines = [];
+      if (isText) {
+        const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let last;
+        while (words.nextNode()) {
+          const { data, parentElement: parent } = words.currentNode;
+          if (!data.trim() || !parent.getNumberOfChars()) {
+            if (lines.length) lines[lines.length - 1] += data;
+            continue;
+          }
+          const at = parent.getStartPositionOfChar(0).matrixTransform(parent.getScreenCTM()).y;
+          if (lines.length && Math.abs(at - last) < 0.5) lines[lines.length - 1] += data;
+          else lines.push(data);
+          last = at;
+          if (parent !== el) drawn.push(parent);
+        }
+      }
+      const { a, b, c, d, e, f } = toRoot.multiply((isIcon ? el.parentNode : el).getScreenCTM());
+      const matrix = [a, b, c, d, e, f].map((n) => round(n, 1000)).join(" ");
+      return [
+        el.id,
+        {
+          text: lines.map((line) => line.replace(/\s+/g, " ").trim()).join("\n"),
+          fill: paints(drawn, "fill"),
+          stroke: paints(drawn, "stroke"),
+          box,
+          ...((isText || isIcon) && matrix !== "1 0 0 1 0 0" && { matrix }),
+        },
+      ];
+    });
   });
-  const color = (value) => {
-    const parsed = parseColor(value);
-    return parsed ? toHex(parsed.colorSpace, parsed.components) : value;
-  };
-  return Object.fromEntries(elements.map(([id, e]) => [id, { ...e, fill: color(e.fill), stroke: color(e.stroke) }]));
+  const colors = (values) =>
+    values
+      .split(" ")
+      .map((value) => parseColor(value))
+      .map((parsed, i) => (parsed ? toHex(parsed.colorSpace, parsed.components) : values.split(" ")[i]))
+      .join(" ");
+  return elements.map(([id, e]) => [id, { ...e, fill: colors(e.fill), stroke: colors(e.stroke) }]);
 }
+
+export const describeElements = async (session) => Object.fromEntries((await listElements(session)).filter(([id]) => id));

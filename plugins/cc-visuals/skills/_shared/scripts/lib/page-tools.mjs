@@ -69,6 +69,23 @@ export function installPageTools() {
       return el.querySelectorAll("[data-line]").length === 1 || !el.querySelector("[x], [y], [data-line]");
     });
 
+  const HELP = ["data-width", "data-valign", "data-line-height", "data-fill", "data-stroke", "data-icon", "data-box", "data-color"];
+  const WRITTEN = ["data-line", "data-break", "data-fallback", "data-shift"];
+
+  // Elements in which the tool writes something. A text stands for its parts, a gradient for its stops.
+  const helped = () =>
+    [...graphic().querySelectorAll("*")].filter((el) => {
+      if (["tspan", "stop"].includes(el.localName)) return false;
+      const parts = el.localName === "text" || /gradient$/i.test(el.localName) ? [el, ...el.querySelectorAll("*")] : [el];
+      return parts.some((part) => HELP.some((name) => part.hasAttribute(name)));
+    });
+
+  // From now on the tool leaves this element as it is.
+  const release = (el) => {
+    const parts = el.localName === "text" || /gradient$/i.test(el.localName) ? [el, ...el.querySelectorAll("*")] : [el];
+    for (const part of parts) for (const name of [...HELP, ...WRITTEN]) part.removeAttribute(name);
+  };
+
   // A style as the browser understands it, once with and once without its comments, because either can hide something.
   const plainStyles = (style) => {
     const plain = (text) => text.replace(/\\([0-9a-f]{1,6})\s?/gi, (_, hex) => String.fromCodePoint(Math.min(parseInt(hex, 16) || 0xfffd, 0x10ffff))).replace(/\\(.)/g, "$1");
@@ -125,5 +142,5 @@ export function installPageTools() {
     return [...active, ...format.filter((what) => /^the element (\w+:)?style$/.test(what))];
   };
 
-  globalThis.ccVisuals = { lint, lintPart, splitWords, letters, graphic, readRuns, familyOf, managedTexts };
+  globalThis.ccVisuals = { lint, lintPart, splitWords, letters, graphic, readRuns, familyOf, managedTexts, helped, release };
 }

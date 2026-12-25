@@ -29,7 +29,7 @@ describe("graphic", { concurrency: 3 }, () => {
     const { sha256, elements, pluginVersion, ...record } = made.manifest().graphics.one;
     assert.match(sha256, /^[0-9a-f]{64}$/);
     assert.match(pluginVersion, /^\d+\.\d+\.\d+/);
-    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", kicker: "", edited: false, exports: [] });
+    assert.deepEqual(record, { kitVersion: "1.0.0", language: "en", world: "day", form: "test", placements: ["web"], title: "Title", alt: "Description", kicker: "", size: [1200, 600], edited: false, exports: [] });
     assert.deepEqual(Object.keys(elements), ["shape-1", "text-1", "icon-1"]);
     assert.deepEqual(elements["shape-1"], { text: "", fill: "#ffffff", stroke: "none", box: [0, 0, 1200, 600] });
     assert.deepEqual([elements["text-1"].text, elements["text-1"].fill], ["Boats", "#14211d"]);

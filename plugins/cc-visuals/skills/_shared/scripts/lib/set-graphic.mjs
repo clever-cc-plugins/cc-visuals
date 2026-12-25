@@ -41,8 +41,13 @@ export function setColors({ colors, font, rtl }) {
     for (const property of ["fill", "stroke"]) {
       const name = el.getAttribute(`data-${property}`);
       if (name === null) continue;
-      if (Object.hasOwn(colors, name)) el.setAttribute(el.localName === "stop" ? "stop-color" : property, colors[name]);
-      else findings.push({ code: "color-unknown", slot: el.closest("[id]")?.id, text: name, detail: `This world of the kit has no such color. It has: ${Object.keys(colors).join(", ")}.` });
+      const target = el.localName === "stop" ? "stop-color" : property;
+      if (Object.hasOwn(colors, name)) {
+        el.setAttribute(target, colors[name]);
+        // Drawing programs write colors into the style, where they would win.
+        if (el.style.getPropertyValue(target)) el.style.removeProperty(target);
+        if (el.getAttribute("style") === "") el.removeAttribute("style");
+      } else findings.push({ code: "color-unknown", slot: el.closest("[id]")?.id, text: name, detail: `This world of the kit has no such color. It has: ${Object.keys(colors).join(", ")}.` });
     }
   return findings;
 }

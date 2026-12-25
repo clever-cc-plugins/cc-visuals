@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
@@ -7,7 +7,7 @@ import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
-import { keepExports, processGraphic } from "./lib/graphic-files.mjs";
+import { adoptGraphic, keepExports, processGraphic } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
@@ -28,6 +28,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--keep <export>]... [--data <dir>]
+  adopt <folder of graphics> --kit <dir> [--project <dir>] [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
@@ -156,6 +157,27 @@ const commands = {
         for (const file of files) graphics.push(await processGraphic(browser, kit, file, { ...values, sourceText }));
         for (const dir of folders) keepExports(dir, keep);
         return { code: graphics.some((g) => g.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { graphics, findings: checkSamplesStale(kit, info), browser: info } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  adopt: {
+    positionals: 1,
+    options: kitOptions,
+    async run({ values, positionals: [folder] }) {
+      if (!values.kit || !folder) throw new UsageError("adopt needs a folder of graphics and --kit <dir>");
+      const dir = resolve(folder);
+      if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${dir} is not a folder`);
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
+      const names = readdirSync(dir).filter((name) => extname(name).toLowerCase() === ".svg").sort();
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        const files = [];
+        for (const name of names) files.push(await adoptGraphic(browser, kit, join(dir, name)));
+        return { code: files.some((f) => f.findings.some((x) => x.severity === "block")) ? 1 : 0, output: { files } };
       } finally {
         await browser.close();
       }
