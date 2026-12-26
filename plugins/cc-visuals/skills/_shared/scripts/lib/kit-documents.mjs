@@ -55,6 +55,7 @@ function readPart(at, path, settings, tools, { needs, slots: own = [] }) {
   if (!target) return null;
   const html = readFileSync(target, "utf8").replace(/<!--.*?-->/gs, "");
   const problem = (message) => (fail(at, message), null);
+  if (html.includes("<!--")) return problem("a comment has no end, or stands inside another one");
 
   const forbidden = html.match(/<(script|style|link|meta|iframe|object|embed|base|form|svg)\b/i);
   if (forbidden) return problem(`<${forbidden[1]}> is not allowed here`);

@@ -13,7 +13,7 @@ const asDeclaration = (text) => {
 // Every declaration of a stylesheet with its property and value, on all levels. An @page rule, for example,
 // has declarations of its own beside the boxes in its margin.
 export const declarations = (css) =>
-  [...withoutComments(css).matchAll(/((?:"[^"]*"|'[^']*'|url\([^)]*\)|[^{};"'])*)([{};]|$)/g)]
+  [...withoutComments(css).matchAll(/((?:"[^"]*"|'[^']*'|url\([^)]*\)|(?!url\()[^{};"'])*)([{};]|$)/g)]
     .filter(([, text, end]) => end !== "{" && text.includes(":"))
     .map(([, text]) => asDeclaration(text));
 

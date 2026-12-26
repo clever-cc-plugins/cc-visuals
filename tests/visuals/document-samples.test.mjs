@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { changeKit, copyProject, runCli, tempDir } from "./helpers.mjs";
 
@@ -57,7 +57,7 @@ describe("samples of documents", { concurrency: 2 }, () => {
     const { file, command, approvedFile } = sampled("harbor", "![](nope.png)");
     const { code, found } = await command("samples", "--approve");
     assert.deepEqual([code, found.map((f) => f[0])], [1, ["alt-missing", "file-refused"]]);
-    assert.ok(!existsSync(approvedFile));
+    assert.ok(!readdirSync(dirname(approvedFile)).includes("approved.json"));
     writeFileSync(file, source("harbor", body));
     await command("samples", "--approve");
     writeFileSync(approvedFile, JSON.stringify({ ...JSON.parse(readFileSync(approvedFile, "utf8")), layouts: {} }));

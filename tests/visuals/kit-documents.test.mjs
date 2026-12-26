@@ -57,6 +57,12 @@ test("colors are found on every level of a stylesheet, but not in selectors", ()
 
 const leaflet = (k) => k.documents.templates.leaflet;
 const almanac = (k) => k.documents.templates.almanac;
+test("a quotation mark that is never closed does not stop the check of a stylesheet", () => {
+  const start = performance.now();
+  assert.equal(deepCssColor(`p { color: red; src: ${"url()".repeat(26)}"`), "red");
+  assert.ok(performance.now() - start < 1000);
+});
+
 const add = (file, text) => ({ [`documents/${file}`]: (s) => s + text });
 const [T, B] = ["documents.templates.leaflet", "documents.templates.leaflet.blocks"];
 const cases = {
@@ -112,6 +118,7 @@ const cases = {
     ["condition on an unknown setting", () => {}, `${T}.opening`, add("opening.html", '<p data-has="nope"></p>')],
     ["word that no language has", () => {}, "documents.language.en.words.part", add("opening.html", '<p data-word="part"></p>'), 2],
     ["script", () => {}, `${T}.opening`, add("opening.html", "<script>1</script>")],
+    ["comment without an end", () => {}, `${T}.opening`, add("opening.html", "<!-- <p>a</p>")],
     ["attribute in single quotes", () => {}, `${T}.opening`, add("opening.html", "<img src='../../brand/logo-light.svg'>")],
     ["attribute without quotes", () => {}, `${T}.opening`, add("opening.html", "<p data-word=part></p>")],
     ["attribute with a space before its value", () => {}, `${T}.opening`, add("opening.html", '<p data-slot = "nope"></p>')],
