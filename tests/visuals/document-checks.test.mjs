@@ -132,6 +132,14 @@ describe("documents: checks", { concurrency: 2 }, () => {
     await assertAccessible(long.pdf, lists.pdf, row.pdf, code.pdf);
   });
 
+  test("a heading whose number is set without its dot is not lost, but hidden wording is", async () => {
+    const chapters = text("orchard", `## 1. Budding\n\n${words.repeat(20)}\n\n## 2. Grafting\n\n${words.repeat(20)}`);
+    const shows = await madeDocuments("orchard", { one: chapters });
+    assert.deepEqual(shows.one.findings.map(shown), []);
+    const hides = await madeDocuments("orchard", { one: chapters }, { files: { "kit/documents/numbered.html": '<div><div data-slot="content"><span data-slot="number"></span> <span data-slot="wording" style="display: none"></span></div></div>' } });
+    assert.deepEqual(hides.one.findings.filter((f) => f.code === "text-lost").map((f) => f.text), ["Budding", "Grafting"]);
+  });
+
   test("a large file is named", async () => {
     const file = join(tempDir(), "a.pdf");
     const code = `import checks

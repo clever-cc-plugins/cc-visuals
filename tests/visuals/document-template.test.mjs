@@ -42,6 +42,8 @@ cases("harbor", [
   ["an icon has its color and its alternative text", "Text.", (r) => {
     assert.match(r.html, /<svg [^>]*stroke="#7fe0b8"[^>]*><title>Sign of this leaflet<\/title>/);
     assert.doesNotMatch(r.html, /currentColor|ns0/);
+    assert.match(r.html, /stroke-width="1.5"/);
+    assert.doesNotMatch(r.html, /stroke-width="2"/);
   }],
   ["the text of a setting may be formatted", "Text.", (r) => assert.match(r.html, /data-slot="subtitle">All <em>about<\/em> &lt;hulls&gt;</), (s) => `${s}\n  subtitle: All *about* \\<hulls\\>`],
   ["a block takes the next section with everything in it", '<!-- doc: box icon="check" -->\n\n## A\n\na\n\n### B\n\nb\n\n## C', (r) => {

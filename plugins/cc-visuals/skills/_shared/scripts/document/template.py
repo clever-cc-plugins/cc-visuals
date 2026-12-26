@@ -312,6 +312,8 @@ class Dresser:
             color = self.kit["worlds"][self.world][element.get("data-color")]
             icon = copy.deepcopy(value)
             for node in icon.iter():
+                if element.get("data-stroke") and node.get("stroke-width"):
+                    node.set("stroke-width", element.get("data-stroke"))
                 for key, attribute in node.attrib.items():
                     node.set(key, attribute.replace("currentColor", color))
             element.append(icon)
@@ -371,7 +373,13 @@ class Dresser:
         for element in slot.iter():
             if element.get("data-slot") == "number":
                 element.text = number
+                whole = text_of(heading)
                 heading.text = heading.text[cut:]
+                # The template decides about the dot behind the number, so number and wording are looked for on their own.
+                texts = self.source.texts
+                i = next((i for i, (text, _) in enumerate(texts) if text == whole), None)
+                if i is not None:
+                    texts[i : i + 1] = [(number, texts[i][1]), (text_of(heading), texts[i][1])]
         move_content(heading, slot if wording is None else wording)
         replace(target, heading, root)
 

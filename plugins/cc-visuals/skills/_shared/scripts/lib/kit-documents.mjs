@@ -70,10 +70,11 @@ function readPart(at, path, settings, tools, { needs, slots: own = [] }) {
   for (const [tag, name] of html.matchAll(/<(\w+)\b[^>]*>/g)) {
     const attribute = (key) => tag.match(new RegExp(`\\s${key}="([^"]*)"`))?.[1];
     const kind = settings[attribute("data-slot")]?.kind;
-    const [has, note, logo, color, src] = ["data-has", "data-note", "data-logo", "data-color", "src"].map(attribute);
+    const [has, note, logo, color, stroke, src] = ["data-has", "data-note", "data-logo", "data-color", "data-stroke", "src"].map(attribute);
     if (["picture", "logo"].includes(kind) && name !== "img") return problem(`the slot for a ${kind} must be an img`);
     if (kind === "list" && !["ul", "ol"].includes(name)) return problem("the slot for a list must be ul or ol");
     if (kind === "icon" && !color) return problem('the slot for an icon needs data-color="<role>"');
+    if (stroke !== undefined && !/^\d+(\.\d+)?$/.test(stroke)) return problem(`data-stroke="${stroke}" must be a number, in the units of the icon`);
     if (color) used.roles.add(color);
     if (has !== undefined && !known.includes(has)) return problem(`data-has="${has}" is no setting`);
     if (note !== undefined && settings[note]?.kind !== "picture") return problem(`data-note="${note}" is no picture`);

@@ -103,6 +103,7 @@ const cases = {
     ["slot that exists twice", () => {}, `${T}.opening`, add("opening.html", '<p data-slot="title"></p>')],
     ["opening without a title", () => {}, `${T}.opening`, { "documents/opening.html": (s) => s.replace('data-slot="title"', "") }],
     ["icon without a role", () => {}, `${T}.opening`, { "documents/opening.html": (s) => s.replace(' data-color="mark"', "") }],
+    ["icon with a line width that is no number", () => {}, `${T}.opening`, { "documents/opening.html": (s) => s.replace('data-stroke="1.5"', 'data-stroke="thin"') }],
     ["icon with a role that no world has", () => {}, "worlds.day.document.glitter", { "documents/opening.html": (s) => s.replace('data-color="mark"', 'data-color="glitter"') }, 2],
     ["picture in something other than an image", () => {}, `${T}.opening`, { "documents/opening.html": (s) => s.replace('<img class="photo"', '<div class="photo"') }],
     ["unknown logo", () => {}, `${T}.opening`, { "documents/opening.html": (s) => s.replace('data-logo="light"', 'data-logo="nope"') }],

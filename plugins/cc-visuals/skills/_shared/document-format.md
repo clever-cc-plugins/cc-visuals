@@ -297,14 +297,15 @@ The hull needs about eleven weeks to dry.[^1] No trick has made it faster.
 
 ### HTML parts
 
-| Attribute             | Effect                                                                                                                                                                                               |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data-slot="<name>"`  | is filled with a setting, or with `title`, `author` or `date`. `content` takes what the block works on, in the opening what `doc: opening` moves there. An element whose slot stays empty disappears |
-| `data-has="<name>"`   | the element disappears when this setting is empty; for frames and lines around a slot                                                                                                                |
-| `data-word="<name>"`  | shows a word from `language.<lang>.words`                                                                                                                                                            |
-| `data-logo="<name>"`  | on an `img`: shows a logo; the logo that the color world assigns to this name                                                                                                                        |
-| `data-color="<role>"` | on the slot of an icon: the role that colors it. An icon does not take the color of the text around it                                                                                               |
-| `data-note="<name>"`  | shows the note for marked pictures, if this picture is marked                                                                                                                                        |
+| Attribute                | Effect                                                                                                                                                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data-slot="<name>"`     | is filled with a setting, or with `title`, `author` or `date`. `content` takes what the block works on, in the opening what `doc: opening` moves there. An element whose slot stays empty disappears |
+| `data-has="<name>"`      | the element disappears when this setting is empty; for frames and lines around a slot                                                                                                                |
+| `data-word="<name>"`     | shows a word from `language.<lang>.words`                                                                                                                                                            |
+| `data-logo="<name>"`     | on an `img`: shows a logo; the logo that the color world assigns to this name                                                                                                                        |
+| `data-color="<role>"`    | on the slot of an icon: the role that colors it. An icon does not take the color of the text around it                                                                                               |
+| `data-stroke="<number>"` | on the slot of an icon drawn with lines: their width in the units of the icon, for example `1.5` where an icon is shown large                                                                        |
+| `data-note="<name>"`     | shows the note for marked pictures, if this picture is marked                                                                                                                                        |
 
 - The opening needs the slot `title`, a block that takes something needs `content`. A block for a heading can also have `number` and `wording`, which receive the parts of "2 Grafting".
 - Slots for pictures and logos are `img`, slots for lists `ul` or `ol`.
