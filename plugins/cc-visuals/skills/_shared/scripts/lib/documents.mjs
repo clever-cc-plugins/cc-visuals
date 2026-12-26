@@ -91,7 +91,8 @@ export function kitForDocuments({ root, fonts, fallbackFonts, logos, iconsDir, w
   };
 }
 
-// Builds the documents of a job: { kit, imagesDir, documents: [{ id, source, dir, template, world }], existing }.
+// Builds the documents of a job: { kit, imagesDir, documents: [{ id, source, dir, template, world, measure }], existing }.
+// With `measure` a document also has `layout` and `figureWidths`.
 // `existing` are PDFs to inspect: the answer says for each { ours, comments }. Findings are part of the result; only a broken setup or a bug throws.
 export async function runDocuments(job) {
   const result = await python([], JSON.stringify({ ...job, kit: kitForDocuments(job.kit) })).catch(() => null);
@@ -117,9 +118,9 @@ function protection(state) {
   return state.ours ? `It holds ${state.comments} comment${state.comments === 1 ? "" : "s"} by readers.` : "It comes from another tool.";
 }
 
-// Runs veraPDF on finished files. The answer maps each file to the rules it breaks, or to null if nothing was checked.
+// Runs veraPDF on finished files, also from the folder of the script: Windows looks for programs there first. The answer maps each file to the rules it breaks, or to null if nothing was checked.
 async function verify(files) {
-  const stdout = await new Promise((done) => execFile("verapdf", ["--flavour", "ua1", "--format", "text", "-v", ...files], { timeout: 180_000 }, (_, output) => done(output ?? "")));
+  const stdout = await new Promise((done) => execFile("verapdf", ["--flavour", "ua1", "--format", "text", "-v", ...files], { cwd: dirname(SCRIPT), timeout: 180_000 }, (_, output) => done(output ?? "")));
   const result = new Map(files.map((file) => [file, null]));
   let current;
   for (const line of stdout.split(/\r?\n/)) {
@@ -164,5 +165,7 @@ export async function makeDocuments(kit, files, targets, { final, replace, numbe
     document.verified = rules?.length === 0;
     if (rules?.length) document.findings.push({ code: "accessibility", severity: "warn", page: 0, text: rules.join(", "), detail: "veraPDF found that the PDF breaks these rules of PDF/UA-1." });
   }
-  return documents;
+  return { documents, engine: engineOf(built) };
 }
+
+export const engineOf = ({ weasyprint }) => ({ kind: "WeasyPrint", version: weasyprint });

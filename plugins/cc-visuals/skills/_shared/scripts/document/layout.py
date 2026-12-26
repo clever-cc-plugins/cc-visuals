@@ -143,3 +143,26 @@ def read_pages(document, tree):
         for child in box.children:
             visit(child, page, {"part": "page", "column": None, "line": 0, "clips": [], "limits": []})
     return pages
+
+
+def summary(pages, tree):
+    """Place and size of every text block and picture, to compare one build with another, and the widths of the figures."""
+    entries, widths, names = [], [], {}
+
+    def add(name, text, x, top, right, bottom):
+        names[name] = names.get(name, 0) + 1
+        key = f"{name}[{names[name]}] {' '.join(text.split())[:30]}".strip()
+        entries.append({"key": key, "x": round(x, 1), "y": round(top, 1), "width": round(right - x, 1), "height": round(bottom - top, 1)})
+
+    for number, page in enumerate(pages, start=1):
+        blocks = {}
+        for text in page.texts:
+            blocks.setdefault(text.container if text.container is not None else text.text, []).append(text)
+        for container, texts in blocks.items():
+            name = "margin" if isinstance(container, str) else container.tag
+            add(f"page {number}/{name}", " ".join(t.text for t in texts), min(t.x for t in texts), min(t.top for t in texts), max(t.right for t in texts), max(t.bottom for t in texts))
+        for picture in page.pictures:
+            add(f"page {number}/picture", picture.file.name if picture.file else "", picture.x, picture.top, picture.right, picture.bottom)
+            if any(el.tag == "figure" for el in tree.around(picture.element)):
+                widths.append(round(picture.right - picture.x, 1))
+    return {"layout": entries, "figureWidths": widths}

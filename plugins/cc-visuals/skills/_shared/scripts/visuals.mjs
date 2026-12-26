@@ -15,7 +15,7 @@ import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
+import { approveSamples, checkDocumentSamples, checkSamplesStale, compareSamples, needsBrowser } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
 
@@ -91,7 +91,7 @@ const commands = {
         const sizes = browser ? await centreSizes(browser, kit) : {};
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
         const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
-        return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit), documents: describeDocuments(kit) } };
+        return { code: 0, output: { errors, warnings: [...kit.warnings, ...(await checkDocumentSamples(kit))], version: kit.version, worlds, frames, graphics: describeGraphics(kit), documents: describeDocuments(kit) } };
       } finally {
         await browser?.close();
       }
@@ -223,8 +223,8 @@ const commands = {
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
       if (!kit.documents) return { code: 1, output: { errors: [{ field: "documents", message: "this kit has no part for documents yet" }] } };
-      const documents = await makeDocuments(kit, files, targets, values);
-      return { code: documents.some((d) => d.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { documents } };
+      const { documents, engine } = await makeDocuments(kit, files, targets, values);
+      return { code: documents.some((d) => d.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { documents, findings: checkSamplesStale(kit, engine) } };
     },
   },
   samples: {
@@ -234,13 +234,13 @@ const commands = {
       if (Boolean(values.approve) === Boolean(values.compare)) throw new UsageError("samples needs either --approve or --compare");
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
-      const { browser, info } = await launch({ dataDir: values.data });
+      const { browser, info } = needsBrowser(kit) ? await launch({ dataDir: values.data }) : {};
       try {
         const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit);
         if (!output) throw new UsageError("The samples were never approved. Look at them and run samples --approve first.");
         return { code: output.findings.some((f) => f.severity === "block") ? 1 : 0, output };
       } finally {
-        await browser.close();
+        await browser?.close();
       }
     },
   },

@@ -146,7 +146,7 @@ test("validate reports warnings and the look of graphics", async () => {
   changeKit(kit, { json: (k) => (k.worlds.dusk.graphic.muted = "{color.haze}") });
   const { code, json: output } = await runCli(["validate", "--kit", kit, "--project", project]);
   assert.equal(code, 0);
-  assert.equal(output.warnings.length, 1);
+  assert.deepEqual(output.warnings.map((w) => w.field), ["worlds.dusk.graphic.muted", "documents.templates.leaflet"]);
   assert.deepEqual(output.graphics, { font: "Space Grotesk", placements: { web: { kind: "website", width: 1200, minType: 15.3 } }, title: "inside", headerHeight: 180, margin: 40, corners: [0, "round"], connectors: "right-angled" });
   assert.deepEqual(output.worlds.map((w) => w.name), ["day", "dusk"]);
   assert.ok(output.worlds[1].use && output.worlds[1].colors.includes("category-1"));

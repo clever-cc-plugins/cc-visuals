@@ -218,10 +218,14 @@ export const graphicRules = (browser, kitName, source, input = {}) =>
 
 const run = promisify(execFile);
 
+let pythonPath;
+
 // Runs Python with the packages of the document part. `code` reads `job` and sets `answer`.
 export async function documentPython(code, job) {
   const folder = join(pluginRoot, "skills/_shared/scripts/document");
-  const python = (await run("uv", ["python", "find", "--offline", "--script", join(folder, "document.py")])).stdout.trim();
+  const script = ["--offline", "--script", join(folder, "document.py")];
+  pythonPath ??= run("uv", ["sync", "--quiet", "--locked", ...script]).then(() => run("uv", ["python", "find", ...script])); // The packages may not be set up yet in a fresh clone.
+  const python = (await pythonPath).stdout.trim();
   const child = spawn(python, ["-c", `import json, sys\nfrom pathlib import Path\nsys.path.insert(0, ${JSON.stringify(folder)})\njob = json.load(sys.stdin)\n${code}\nprint(json.dumps(answer))`], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1" } });
   let [stdout, stderr] = ["", ""];
   child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));

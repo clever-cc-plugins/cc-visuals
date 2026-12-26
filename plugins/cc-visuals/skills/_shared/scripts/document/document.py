@@ -35,7 +35,7 @@ import pypdfium2
 import pypdfium2.raw as raw
 from checks import check
 from findings import block
-from layout import Tree, read_pages
+from layout import Tree, read_pages, summary
 from source import read_source, text_of
 from template import build_html
 from weasyprint.urls import URLFetcher
@@ -92,7 +92,7 @@ def build(document, kit, images):
     pages = read_pages(rendered, tree)
     source.findings += check(pages, tree, pdf, source, kit, kit["documents"]["templates"][info["template"]], messages)
     source.findings += [block("file-refused", url, "This address lies outside the project, so nothing was loaded.") for url in dict.fromkeys(fetcher.refused)]
-    return {**result, "pdf": str(pdf), "pages": draw(pdf, folder)}
+    return {**result, "pdf": str(pdf), "pages": draw(pdf, folder), **(summary(pages, tree) if document.get("measure") else {})}
 
 
 def draw(pdf, folder):
@@ -129,6 +129,7 @@ def main():
         return {"weasyprint": weasyprint.__version__}
     job = json.load(sys.stdin)
     return {
+        "weasyprint": weasyprint.__version__,
         "documents": [build(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]],
         "existing": {file: inspect(file) for file in job.get("existing", [])},
     }
