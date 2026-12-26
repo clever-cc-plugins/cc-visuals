@@ -10,6 +10,10 @@
 
 <Corners, line widths, shapes, density, use of empty space. The device that makes the look recognisable, and where it appears. What the accent color is for.>
 
+## Documents
+
+<Only if the kit has templates: one line per template, what it is for. One line per block: what it is for, and what it is not for. Rules for tables, figures and pictures in documents.>
+
 ## Icon style
 
 <Source and licence, line or filled, line width, corners. What to do when no icon fits.>
@@ -35,6 +39,9 @@
 - Graphics in the text:
 - Most graphics per text:
 - Keep graphic exports:
+- Folder for PDFs:
+- Keep PDFs in Git:
+- Stop before building:
 
 ## Open points
 

@@ -94,8 +94,10 @@ export function kitForDocuments({ root, fonts, fallbackFonts, logos, iconsDir, w
 // Builds the documents of a job: { kit, imagesDir, documents: [{ id, source, dir, template, world, measure }], existing }.
 // With `measure` a document also has `layout` and `figureWidths`.
 // `existing` are PDFs to inspect: the answer says for each { ours, comments }. Findings are part of the result; only a broken setup or a bug throws.
-export async function runDocuments(job) {
-  const result = await python([], JSON.stringify({ ...job, kit: kitForDocuments(job.kit) })).catch(() => null);
+export const runDocuments = (job) => runJob({ ...job, kit: kitForDocuments(job.kit) });
+
+async function runJob(job) {
+  const result = await python([], JSON.stringify(job)).catch(() => null);
   const answer = result && parse(result.stdout);
   if (result?.code === 0 && answer) return answer;
   const documents = await documentSetup();
@@ -131,16 +133,31 @@ async function verify(files) {
   return result;
 }
 
+const idOf = (file) => createHash("sha256").update(file).digest("hex").slice(0, 16);
+
+// The folder for page images. Without `data` it is a new one, because a name that can be guessed is unsafe on shared computers.
+function imagesFolder(data) {
+  const folder = data ? resolve(data, "documents") : mkdtempSync(join(tmpdir(), "cc-visuals-documents-"));
+  mkdirSync(folder, { recursive: true });
+  return folder;
+}
+
+// Draws the pages of any PDF. Resolves to null if the file cannot be read.
+export async function drawPages(file, data) {
+  const imagesDir = join(imagesFolder(data), idOf(file));
+  rmSync(imagesDir, { recursive: true, force: true });
+  mkdirSync(imagesDir);
+  return (await runJob({ show: file, imagesDir })).pages;
+}
+
 // Builds texts into pages to look at and, with `final`, into PDFs beside them. `targets` maps a text to its PDF.
 export async function makeDocuments(kit, files, targets, { final, replace, numbered, data }) {
-  const id = (file) => createHash("sha256").update(file).digest("hex").slice(0, 16);
-  const imagesDir = data ? resolve(data, "documents") : mkdtempSync(join(tmpdir(), "cc-visuals-documents-"));
-  mkdirSync(imagesDir, { recursive: true });
-  for (const file of files) rmSync(join(imagesDir, id(file)), { recursive: true, force: true });
+  const imagesDir = imagesFolder(data);
+  for (const file of files) rmSync(join(imagesDir, idOf(file)), { recursive: true, force: true });
 
   const places = new Map(files.map((file) => [file, final ? placesFor(targets.get(file), numbered) : []]));
   const existing = [...places.values()].flat().filter((path) => statOf(path)?.isFile());
-  const built = await runDocuments({ kit, imagesDir, existing, documents: files.map((file) => ({ id: id(file), source: readFileSync(file, "utf8"), dir: dirname(file) })) });
+  const built = await runDocuments({ kit, imagesDir, existing, documents: files.map((file) => ({ id: idOf(file), source: readFileSync(file, "utf8"), dir: dirname(file) })) });
 
   const documents = files.map((file, i) => {
     const { info, pages, pdf, findings } = built.documents[i];

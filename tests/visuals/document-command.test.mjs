@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { changeKit, copyProject, documentPython, pdfInfo, runCli, tempDir } from "./helpers.mjs";
+import { changeKit, copyProject, documentPython, pdfInfo, pngSize, runCli, tempDir } from "./helpers.mjs";
 
 const text = (body = "Text.", title = "T") => `---\ntitle: ${title}\nlang: en\ndocument:\n  template: leaflet\n  icon: anchor\n---\n\n${body}\n`;
 const refused = text("[x");
@@ -133,6 +133,19 @@ describe("document", { concurrency: 3 }, () => {
       assert.equal(code, 2, String(reason));
       assert.match(stderr, reason);
     }
+  });
+
+  test("pages shows an existing PDF, and names a file that is none", async () => {
+    const { path } = project({ "b.pdf": "none" });
+    await foreignPdf(path("a.pdf"));
+    const data = tempDir();
+    const { code, json } = await runCli(["pages", path("a.pdf"), "--data", data]);
+    assert.equal(code, 0);
+    assert.deepEqual(json.pages.map((p) => basename(p)), ["page-01.png"]);
+    assert.deepEqual(pngSize(readFileSync(json.pages[0])), [153, 153]);
+    const broken = await runCli(["pages", path("b.pdf"), "--data", data]);
+    assert.equal(broken.code, 2);
+    assert.match(broken.stderr, /cannot be read as a PDF/);
   });
 
   test("a kit without documents says so", async () => {

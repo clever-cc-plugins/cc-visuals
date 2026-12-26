@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
-import { documentSetup, installDocuments, makeDocuments } from "./lib/documents.mjs";
+import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
@@ -34,6 +34,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
   document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --numbered] [--data <dir>]
+  pages <file.pdf> [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -225,6 +226,16 @@ const commands = {
       if (!kit.documents) return { code: 1, output: { errors: [{ field: "documents", message: "this kit has no part for documents yet" }] } };
       const { documents, engine } = await makeDocuments(kit, files, targets, values);
       return { code: documents.some((d) => d.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { documents, findings: checkSamplesStale(kit, engine) } };
+    },
+  },
+  pages: {
+    positionals: 1,
+    options: {},
+    async run({ values, positionals: [file] }) {
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist`);
+      const pages = await drawPages(resolve(file), values.data);
+      if (!pages) throw new UsageError(`${file} cannot be read as a PDF`);
+      return { code: 0, output: { pages } };
     },
   },
   samples: {

@@ -128,6 +128,11 @@ def main():
     if "--check" in sys.argv:
         return {"weasyprint": weasyprint.__version__}
     job = json.load(sys.stdin)
+    if "show" in job:
+        try:
+            return {"pages": draw(job["show"], Path(job["imagesDir"]))}
+        except pypdfium2.PdfiumError:
+            return {"pages": None}
     return {
         "weasyprint": weasyprint.__version__,
         "documents": [build(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]],

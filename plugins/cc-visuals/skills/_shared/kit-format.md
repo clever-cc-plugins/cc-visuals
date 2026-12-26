@@ -206,7 +206,7 @@ The canvas is 1080 × 1350 px. The HTML contains each slot exactly once, plus sh
 
 ## kit.md
 
-Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Icon style**, **Do and don't**, **Preferences**. Take over existing wording from the project's own documents.
+Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Documents** (what each template and block is for), **Icon style**, **Do and don't**, **Preferences**. Take over existing wording from the project's own documents.
 
 | Preference             | For             | Default                                       |
 | ---------------------- | --------------- | --------------------------------------------- |
