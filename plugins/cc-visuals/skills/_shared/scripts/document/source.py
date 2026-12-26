@@ -83,17 +83,19 @@ def yaml_value(node):
         return node.value.strip()
     if isinstance(node, yaml.SequenceNode):
         return [yaml_value(child) for child in node.value]
-    return {key: value for key, (value, _) in yaml_entries(node).items()}
+    return {key: value for key, (value, *_) in yaml_entries(node).items()}
 
 
 def yaml_entries(node):
+    """Value and line of each entry, and the lines of the entries below it."""
     entries = {}
     for key, value in node.value:
         if not isinstance(key, yaml.ScalarNode):
             raise SettingsError("The name of a setting must be a plain word.", key.start_mark)
         if key.value in entries:
             raise SettingsError(f'"{key.value}" stands here twice.', key.start_mark)
-        entries[key.value] = (yaml_value(value), key.start_mark.line + 2)
+        below = {name: line for name, (_, line, _) in yaml_entries(value).items()} if isinstance(value, yaml.MappingNode) else {}
+        entries[key.value] = (yaml_value(value), key.start_mark.line + 2, below)
     return entries
 
 
@@ -123,7 +125,7 @@ def split_settings(text):
 def read_settings(source, text):
     try:
         entries, rest = split_settings(text)
-        document, line = entries.get("document", ({}, 1))
+        document, line, below = entries.get("document", ({}, 1, {}))
         if document == "":
             document = {}
         if not isinstance(document, dict):
@@ -132,21 +134,20 @@ def read_settings(source, text):
         source.findings.append(block("settings-invalid", "", f"The settings at the top cannot be used. {error}", error.line))
         return re.sub(r"\A---.*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)", lambda m: "\n" * m.group(0).count("\n"), text, count=1, flags=re.DOTALL)
     outside = {name: entries[name][0] for name in OUTSIDE if name in entries}
-    lines = {name: entries[name][1] for name in outside}
+    source.lines = {**{name: entries[name][1] for name in outside}, **below}
     given = {name: value for name, value in {**outside, **document}.items() if value not in ("", [], {})}
     for name in OUTSIDE:
         value = given.pop(name, None)
         if isinstance(value, list) and name == "author":
             value = ", ".join(map(str, value))
         if value is not None and not isinstance(value, str):
-            source.findings.append(block("settings-invalid", name, "This setting must be a text.", lines.get(name, line)))
+            source.findings.append(block("settings-invalid", name, "This setting must be a text.", source.lines.get(name, line)))
         elif name == "title" and value:
             source.title = Element("span")
             source.title.text = value
         else:
             setattr(source, name, value)
     source.settings = given
-    source.lines = {**lines, **{name: line for name in given}}
     return rest
 
 
@@ -584,6 +585,13 @@ def is_caption(nodes):
         return len(nodes) == 1
     label = nodes[0].type == "strong" and "".join(child.content for child in nodes[0].children if not child.children)
     return bool(label and re.search(r"\d", label))
+
+
+def inline_markdown(source, text, line):
+    """The value of a setting, which may be formatted like a line of text."""
+    element = Element("span")
+    Builder(source, None).inline(element, SyntaxTreeNode(parser().parseInline(text)).children[0].children, line)
+    return element
 
 
 def read_source(text, describe=lambda address: None):

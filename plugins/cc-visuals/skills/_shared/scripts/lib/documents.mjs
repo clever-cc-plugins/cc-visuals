@@ -2,8 +2,10 @@
 
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { SetupError } from "./browser.mjs";
+import { fontVariable } from "./kit-documents.mjs";
+import { cssString } from "./tokens.mjs";
 
 const SCRIPT = fileURLToPath(new URL("../document/document.py", import.meta.url));
 const INSTALL = "setup --documents --install-documents";
@@ -64,9 +66,30 @@ export async function installDocuments() {
   if (code !== 0) throw new Error(`uv could not load the packages: ${stderr.trim()}`);
 }
 
-// Builds the documents of a job. Findings are part of the result; only a broken setup or a bug throws.
+// The kit as Python gets it: plain data, paths instead of functions, and the CSS that every template can rely on.
+export function kitForDocuments({ root, fonts, fallbackFonts, logos, iconsDir, worlds, worldLogos, defaultWorld, tokensCss, documents, graphics }) {
+  const faces = fonts
+    .filter((font) => !font.installed)
+    .map((font) => `@font-face { font-family: ${cssString(font.family)}; src: url("${pathToFileURL(font.file)}"); font-weight: ${font.weight}; font-style: ${font.style}; }`);
+  const families = [...new Set(fonts.map((font) => font.family))].map((family) => `${fontVariable(family)}: ${[...new Set([family, ...fallbackFonts])].map(cssString).join(", ")};`);
+  const roles = Object.entries(worlds).map(([name, world]) => [name, `:root { ${Object.entries(world.document).map(([role, value]) => `--role-${role}: ${value};`).join(" ")} }`]);
+  return {
+    root,
+    fonts,
+    logos,
+    iconsDir: iconsDir ?? null,
+    worlds: Object.fromEntries(Object.entries(worlds).map(([name, world]) => [name, world.document])),
+    worldLogos,
+    defaultWorld,
+    documents,
+    placements: graphics?.placements ?? {},
+    css: { base: [...faces, `:root { ${tokensCss} ${families.join(" ")} }`].join("\n"), worlds: Object.fromEntries(roles) },
+  };
+}
+
+// Builds the documents of a job: { kit, imagesDir, documents: [{ id, source, dir, template, world }] }. Findings are part of the result; only a broken setup or a bug throws.
 export async function runDocuments(job) {
-  const result = await python([], JSON.stringify(job)).catch(() => null);
+  const result = await python([], JSON.stringify({ ...job, kit: kitForDocuments(job.kit) })).catch(() => null);
   const answer = result && parse(result.stdout);
   if (result?.code === 0 && answer) return answer;
   const documents = await documentSetup();

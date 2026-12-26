@@ -8,9 +8,10 @@
 @page closing { margin: 30mm; background: var(--role-cover); @bottom-left { content: none; } }
 html { font: 10pt/1.55 var(--font-bitter); color: var(--role-text); hyphens: auto; }
 body, p, ul, ol, figure, blockquote { margin: 0; }
-p + p { text-indent: 5mm; }
+main p + p { text-indent: 5mm; }
 main > * + *, section > * + * { margin-top: 4mm; }
 main p + p { margin-top: 0; }
+nav + main { margin-top: 12mm; }
 h1, h2, h3, h4 { margin: 0; line-height: 1.15; break-after: avoid; hyphens: manual; }
 h3 { font-size: 13pt; }
 h4 { font-size: 10pt; font-style: normal; }
@@ -27,18 +28,19 @@ figcaption { font-size: 8.5pt; color: var(--role-muted); }
 .cover { page: cover; position: relative; width: 200mm; height: 260mm; color: var(--role-on-cover); }
 .cover > * { position: absolute; }
 .art { left: 0; top: 0; width: 200mm; height: 130mm; object-fit: cover; }
-.credit { font-size: 7pt; color: var(--role-muted); }
+.credit, .picture-note { font-size: 7pt; color: var(--role-muted); }
 .cover .credit { left: 20mm; top: 132mm; color: var(--role-on-cover); }
 .panel { left: 20mm; top: 144mm; width: 130mm; }
 .season { height: 6mm; font-size: 10pt; color: var(--role-glow); }
-.panel h1 { height: 36mm; font-size: 30pt; }
+.panel h1 { height: 36mm; font-size: 27pt; }
 .by { margin-top: 4mm; }
 .topics { margin-top: 4mm; font-size: 9pt; }
 .mark { right: 16mm; bottom: 16mm; width: 16mm; }
 
 [data-part="contents"] { break-before: page; }
 [data-part="contents"] h2 { font-size: 20pt; }
-[data-part="contents"] ol { margin-top: 3mm; padding: 0; list-style: none; }
+[data-part="contents"] ol { padding: 0; list-style: none; }
+[data-part="contents"] > ol { margin-top: 5mm; }
 [data-part="contents"] li { margin-top: 1.5mm; }
 [data-part="contents"] li li { padding-left: 6mm; }
 [data-part="contents"] a { color: var(--role-text); text-decoration: none; }
@@ -46,11 +48,12 @@ figcaption { font-size: 8.5pt; color: var(--role-muted); }
 
 .chapter { break-before: page; }
 .strip { width: 160mm; margin-right: -52mm; }
+.strip .credit { margin-top: 1mm; }
 .strip img { width: 160mm; height: 42mm; object-fit: cover; }
 .title { margin-top: 5mm; font-size: 22pt; }
 .over { font-size: 9pt; color: var(--role-accent); }
 .digit { color: var(--role-accent); }
-.aside { width: 44mm; margin-right: -52mm; padding-top: 1.5mm; border-top: 1pt solid var(--role-accent); font-size: 8pt; line-height: 1.4; hyphens: auto; }
+.aside { margin-top: 0; width: 44mm; margin-right: -52mm; padding-top: 1.5mm; border-top: 1pt solid var(--role-accent); font-size: 8pt; line-height: 1.4; hyphens: auto; }
 .closing { page: closing; break-before: page; color: var(--role-on-cover); }
 .closing img { width: 24mm; }
-.thanks { margin-top: 90mm; font-size: 20pt; line-height: 1.25; }
+.thanks { margin-top: 90mm; hyphens: manual; font-size: 20pt; line-height: 1.25; }

@@ -29,33 +29,48 @@ except OSError as error:  # WeasyPrint loads Pango at once and names the library
 
 from pathlib import Path
 
+import assets
 import pypdfium2
-from markdown_it import MarkdownIt
+from source import read_source, text_of
+from template import build_html
 from weasyprint.urls import URLFetcher
 
-DPI = 110
+DPI = 110  # Of the page images.
+PICTURE_DPI = 200  # Pictures with more pixels are reduced to this.
+VARIANT = "pdf/ua-1"
 
 
 class Fetcher(URLFetcher):
-    """Loads nothing. A text can come from anywhere and must not reach files or the network."""
+    """Loads files of the project only. A text can come from anywhere, so nothing it names may lead further."""
+
+    def __init__(self, root):
+        super().__init__()
+        self.root = Path(root).resolve()
+        self.refused = []
 
     def fetch(self, url, headers=None):
-        raise ValueError(f"not allowed: {url}")
+        path = Path.from_uri(url).resolve() if url.startswith("file:") else None
+        if not path or not path.is_relative_to(self.root):
+            self.refused.append(url)
+            raise ValueError(f"not allowed: {url}")
+        return super().fetch(path.as_uri(), headers)
 
 
-def build(document, images):
-    from html import escape
-
-    markdown = MarkdownIt("commonmark", {"html": False})
-    tokens = markdown.parse(document["source"])
-    title = next((tokens[i + 1].content for i, t in enumerate(tokens) if t.type == "heading_open"), "")
-    html = f'<html lang="en"><title>{escape(title)}</title><meta name="generator" content="cc-visuals"><style>@page {{ size: A4 }}</style>{markdown.render(document["source"])}</html>'
-    rendered = weasyprint.HTML(string=html, url_fetcher=Fetcher()).render(pdf_variant="pdf/ua-1")
+def build(document, kit, images):
+    source = read_source(document["source"], lambda address: assets.description(address, document["dir"]))
+    html, info = build_html(source, kit, document["dir"], document.get("template"), document.get("world"))
+    info = {**info, "title": text_of(source.title) if source.title is not None else None, "lang": source.lang, "pageCount": 0}
+    result = {"id": document["id"], "pdf": None, "pages": [], "findings": source.findings, "info": info}
+    if html is None:
+        return result
+    fetcher = Fetcher(kit["root"])
+    rendered = weasyprint.HTML(string=html, url_fetcher=fetcher).render(pdf_variant=VARIANT)
     folder = images / document["id"]
     folder.mkdir(parents=True, exist_ok=True)
     pdf = folder / "document.pdf"
-    rendered.write_pdf(pdf, pdf_variant="pdf/ua-1")
-    return {"id": document["id"], "pdf": str(pdf), "pages": draw(pdf, folder), "findings": [], "info": {"pageCount": len(rendered.pages), "title": title}}
+    rendered.write_pdf(pdf, pdf_variant=VARIANT, dpi=PICTURE_DPI)
+    info["pageCount"] = len(rendered.pages)
+    return {**result, "pdf": str(pdf), "pages": draw(pdf, folder)}
 
 
 def draw(pdf, folder):
@@ -72,7 +87,7 @@ def main():
     if "--check" in sys.argv:
         return {"weasyprint": weasyprint.__version__}
     job = json.load(sys.stdin)
-    return {"documents": [build(document, Path(job["imagesDir"])) for document in job["documents"]]}
+    return {"documents": [build(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]]}
 
 
 print(json.dumps(main()))

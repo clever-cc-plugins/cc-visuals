@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { openGraphic, setGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
 import { checkGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-graphic.mjs";
+import { kitForDocuments, runDocuments } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/documents.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
@@ -233,6 +234,41 @@ export async function documentPython(code, job) {
 export const pdfInfo = async (file) => (await run("pdfinfo", [file])).stdout;
 export const pdfAttachments = async (file) => (await run("pdfdetach", ["-list", file])).stdout;
 export const pdfText = async (file) => (await run("pdftotext", ["-layout", file, "-"])).stdout;
+
+// Dresses Markdown texts with a kit, without making pages, in a copy with `change` or in `project`. `sources` maps labels to texts, the answer maps them to
+// { html, info, findings, texts }.
+export async function dressed(kitName, sources, { change, ...given } = {}) {
+  const { project, kit: path } = given.project ? given : change ? copyProject(kitName) : { project: projectDir(kitName), kit: kitDir(kitName) };
+  if (change) changeKit(path, change);
+  const { kit, errors } = await loadKit(path, project);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  return documentPython(
+    `import assets, source, template
+def show(text):
+    s = source.read_source(text, lambda address: assets.description(address, job["dir"]))
+    html, info = template.build_html(s, job["kit"], job["dir"])
+    return {"html": html, "info": info, "findings": s.findings, "texts": s.texts}
+answer = {label: show(text) for label, text in job["sources"].items()}`,
+    { sources, dir: project, kit: kitForDocuments(kit) },
+  );
+}
+
+// Makes documents with a kit. The answer maps the labels to what runDocuments says about each.
+export async function madeDocuments(kitName, sources, { change, files = {} } = {}) {
+  const { project, kit: path } = copyProject(kitName);
+  if (change) changeKit(path, change);
+  for (const [name, data] of Object.entries(files)) {
+    mkdirSync(dirname(join(project, name)), { recursive: true });
+    writeFileSync(join(project, name), data);
+  }
+  const { kit, errors } = await loadKit(path, project);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  const documents = Object.entries(sources).map(([label, source], i) => ({ label, id: String(i), source, dir: project }));
+  const made = await runDocuments({ kit, documents, imagesDir: process.env.CC_VISUALS_KEEP ? mkdtempSync(join(process.env.CC_VISUALS_KEEP, `${kitName}-`)) : tempDir() });
+  return Object.fromEntries(documents.map(({ label }, i) => [label, made.documents[i]]));
+}
+
+export const documentText = (name) => readFileSync(new URL(`fixtures/documents/${name}.md`, import.meta.url), "utf8");
 
 // Checks files against PDF/UA-1. Without veraPDF nothing is checked, except where it is required, as in CI.
 export async function assertAccessible(...files) {
