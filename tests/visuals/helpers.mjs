@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -60,6 +61,28 @@ export function brokenKit(name, json, files) {
   const { project, kit } = copyProject(name);
   changeKit(kit, { json, files });
   return loadKit(kit, project);
+}
+
+// Puts wrong values in all places of kit.json that `select` accepts, one after the other. Loading must name each one.
+export async function tryWrongValues(name, select) {
+  const { project, kit: path } = copyProject(name);
+  const file = join(path, "kit.json");
+  const original = readFileSync(file, "utf8");
+  const places = (value, at = []) => [at, ...(value !== null && typeof value === "object" ? Object.keys(value).flatMap((key) => places(value[key], [...at, key])) : [])];
+  for (const at of places(JSON.parse(original)).filter(select))
+    for (const wrong of [null, "nope", 5, [], [null], {}]) {
+      const root = { json: JSON.parse(original) };
+      const parent = at.slice(0, -1).reduce((value, key) => value[key], root.json);
+      const isGroup = typeof (at.length ? parent[at.at(-1)] : parent) === "object";
+      if (at.length) parent[at.at(-1)] = wrong;
+      else root.json = wrong;
+      writeFileSync(file, JSON.stringify(root.json));
+      const label = `${at.join(".") || "kit.json"} = ${JSON.stringify(wrong)}`;
+      const { kit, errors } = await loadKit(path, project).catch((error) => assert.fail(`${label}: ${error.stack}`));
+      assert.equal(kit === null, errors.length > 0, label);
+      assert.ok(errors.every((e) => e.field && e.message), label);
+      if (isGroup && ["nope", 5].includes(wrong)) assert.ok(errors.length, `${label} is accepted`);
+    }
 }
 
 const boldFrame = { harbor: "poster", orchard: "card" };

@@ -180,7 +180,9 @@ function readTemplate(name, json, tools) {
 function readPictures(json, { fail, file, folder }) {
   const at = "documents.pictures";
   if (!isObject(json)) return fail(at, "must be an object");
-  const folders = (Array.isArray(json.folders) ? json.folders : []).map((path, i) => folder(`${at}.folders[${i}]`, path));
+  const { folders: paths = [] } = json;
+  if (!Array.isArray(paths)) return fail(`${at}.folders`, "a list of folders is required");
+  const folders = paths.map((path, i) => folder(`${at}.folders[${i}]`, path));
   const catalogue = json.catalogue === undefined ? null : file(`${at}.catalogue`, json.catalogue, [".md", ".json", ".csv"]);
   let fallback = null;
   if (json.fallback !== undefined) {
@@ -206,7 +208,8 @@ function readLanguages(json, { fail, used }) {
     if (!/^[a-z]{2,3}(-[A-Za-z0-9]+)*$/.test(code)) fail(field, "must be a language code such as en or pt-BR");
     else if (!isObject(entry)) fail(field, "must be an object");
     else {
-      const { contents, labels = {}, words = {}, keepTogether = [] } = entry;
+      const { contents, keepTogether = [] } = entry;
+      const [labels, words] = ["labels", "words"].map((part) => (isObject(entry[part] ?? {}) ? (entry[part] ?? {}) : (fail(`${field}.${part}`, "must be an object"), {})));
       if (!isText(contents)) fail(`${field}.contents`, "the heading of the contents is required");
       for (const name of used.labels) if (!isText(labels[name])) fail(`${field}.labels.${name}`, "the name of this template in this language is required, because a setting shows it");
       for (const word of used.words) if (!isText(words[word])) fail(`${field}.words.${word}`, "this word is used in a template");

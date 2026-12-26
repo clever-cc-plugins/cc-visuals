@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { deepCssColor } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit-lint.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
-import { brokenKit, changeKit, copyProject, kitDir, kitNames, projectDir, runCli, stripNewFields, tempDir } from "./helpers.mjs";
+import { brokenKit, changeKit, copyProject, kitDir, kitNames, projectDir, runCli, stripNewFields, tempDir, tryWrongValues } from "./helpers.mjs";
 
 const load = (name) => loadKit(kitDir(name), projectDir(name));
 
@@ -153,3 +153,5 @@ test("an url in a stylesheet starts at the stylesheet", async () => {
 });
 
 for (const name of kitNames) test(`${name}: the colors for documents give no warning`, async () => assert.deepEqual((await load(name)).kit.warnings, []));
+
+for (const name of kitNames) test(`${name}: no wrong value for documents stops the check`, () => tryWrongValues(name, (at) => at[0] === "documents"));
