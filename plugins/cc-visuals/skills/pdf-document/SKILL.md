@@ -48,6 +48,11 @@ Read the whole text, from the first to the last line. If it is not a Markdown fi
 
 **Settings already there** come from the user or from an earlier run. They stay, and so do instructions, blocks and pictures in the text. Add only what is missing or what the changed text makes wrong, and name it at delivery.
 
+**When a PDF of this text already exists,** the text has usually changed since. Find out what changed: from the request, from `git diff` or `git log -p` if the project uses Git, otherwise by reading the old PDF.
+
+- **Follow every change to its other places.** A date, a figure or a name that was corrected in the text may stand in the settings, a block, a caption, an alternative text or a graphic as well. Settings and blocks that were drawn from the text you bring up to date. A graphic with an old value is changed by `../text-graphics/SKILL.md`. Where the text itself still has the old value in one place and the new one in another, name the place and leave it.
+- **A correction or a new version?** While a document has not been handed out, the new PDF replaces the old one. A version that others already have stays: when the user speaks of a new version, or the text now carries another version number than the PDF (often the first version has none), write the new PDF beside it with the version in its name (`--out <text>-v1.1.pdf`) and leave the old one untouched. If the text or its settings show a version or a date, they have to fit; propose the new ones, and with `--auto` name them at delivery. If it is unclear whether the document is already out, ask; with `--auto`, write beside it.
+
 **Template:** the one the request or the settings name. Otherwise compare what the text is with `use` of every template. If none fits, say which come closest and what speaks against them, and ask. With `--auto`, stop: a wrong template is worse than none.
 
 **Language:** if the kit has no words for the language of the text, propose the words it needs, and after a yes write them into `kit.json`. With `--auto`, stop and name them.
