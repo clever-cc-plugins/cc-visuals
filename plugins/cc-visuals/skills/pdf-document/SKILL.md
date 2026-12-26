@@ -46,6 +46,8 @@ Options with `--final`: `--out <file.pdf>` for another place, with one text only
 
 Read the whole text, from the first to the last line. If it is not a Markdown file, offer to make one from it beside the original, with the wording unchanged.
 
+**Unfinished places:** look for notes that were meant for the author, such as `[TODO: …]`, `[check: …]`, an image placeholder, "XX %" or an empty section. They would stand in the finished PDF. Name them and ask whether to build a draft or to settle them first; never fill them yourself. With `--auto`, build and name them first at delivery.
+
 **Settings already there** come from the user or from an earlier run. They stay, and so do instructions, blocks and pictures in the text. Add only what is missing or what the changed text makes wrong, and name it at delivery.
 
 **When a PDF of this text already exists,** the text has usually changed since. Find out what changed: from the request, from `git diff` or `git log -p` if the project uses Git, otherwise by reading the old PDF.

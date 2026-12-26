@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { changeKit, copyProject, documentPython, pdfInfo, pngSize, runCli, tempDir } from "./helpers.mjs";
@@ -152,6 +152,21 @@ describe("document", { concurrency: 3 }, () => {
     const broken = await runCli(["pages", path("b.pdf"), "--data", data]);
     assert.equal(broken.code, 2);
     assert.match(broken.stderr, /cannot be read as a PDF/);
+  });
+
+  test("page images of other documents are cleared away after a week, and nothing else is", async () => {
+    const { path } = project({});
+    await foreignPdf(path("a.pdf"));
+    const data = tempDir();
+    const days = (n) => new Date(Date.now() - n * 86_400_000);
+    const [old, recent, foreign] = ["0123456789abcdef", "fedcba9876543210", "my notes"].map((name) => join(data, "documents", name));
+    for (const [folder, age] of [[old, 8], [recent, 6], [foreign, 30]]) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "page-01.png"), "x");
+      utimesSync(folder, days(age), days(age));
+    }
+    assert.equal((await runCli(["pages", path("a.pdf"), "--data", data])).code, 0);
+    assert.deepEqual([old, recent, foreign].map(existsSync), [false, true, true]);
   });
 
   test("a kit without documents says so", async () => {

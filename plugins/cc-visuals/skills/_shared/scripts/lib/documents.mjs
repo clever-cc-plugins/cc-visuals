@@ -2,7 +2,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -137,10 +137,14 @@ async function verify(files) {
 
 const idOf = (file) => createHash("sha256").update(file).digest("hex").slice(0, 16);
 
-// The folder for page images. Without `data` it is a new one, because a name that can be guessed is unsafe on shared computers.
+// The folder for page images. They show whole documents, so those that nobody has built for a week are cleared away. Without `data` it is a new one, because a name that can be guessed is unsafe on shared computers.
 function imagesFolder(data) {
   const folder = data ? resolve(data, "documents") : mkdtempSync(join(tmpdir(), "cc-visuals-documents-"));
   mkdirSync(folder, { recursive: true });
+  for (const name of readdirSync(folder).filter((name) => /^[0-9a-f]{16}$/.test(name))) {
+    const old = Date.now() - lstatSync(join(folder, name)).mtimeMs > 7 * 86_400_000;
+    if (old) rmSync(join(folder, name), { recursive: true, force: true });
+  }
   return folder;
 }
 
