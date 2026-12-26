@@ -3,7 +3,7 @@ name: text-graphics
 description: >
   Use this skill to make graphics for articles, pages and documents in the look of the project's design kit: it reads a text, finds the passages where a drawing explains more than words, draws them as SVG (flows, charts, comparisons, plans and more), exports PNG for websites, and places them in the text. It also draws a single graphic from a request, and updates graphics when their text has changed.
   Invoke when the user says "add graphics to this article", "illustrate this text", "make a diagram of…", "draw a chart for this page", "make an infographic for the whitepaper" or "update the graphics in this text", in any language.
-  Do NOT use it for posts on social media (social-post), for photos or mood pictures, or to create or change the design kit (visuals-onboarding).
+  Do NOT use it for posts on social media (social-post), to turn a text into a PDF (pdf-document), for photos or mood pictures, or to create or change the design kit (visuals-onboarding).
 argument-hint: "[text file or request] [--auto]"
 allowed-tools: Read, Write, Edit, Bash
 ---

@@ -36,7 +36,7 @@ li > dd { display: block; margin: 0; }
 """
 
 # What an entry of a list may hold beside its text without needing a body of its own.
-IN_A_LINE = {"a", "b", "br", "code", "em", "i", "img", "ol", "s", "span", "strong", "sub", "sup", "ul"}
+IN_A_LINE = {"a", "b", "br", "code", "em", "i", "img", "kbd", "ol", "s", "span", "strong", "sub", "sup", "ul"}
 
 
 class Stop(Exception):
