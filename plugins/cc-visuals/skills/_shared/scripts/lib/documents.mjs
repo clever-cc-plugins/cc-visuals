@@ -1,6 +1,7 @@
 // Designed PDF documents. WeasyPrint makes them, in a Python script that uv runs from its lock file.
 
 import { spawn } from "node:child_process";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SetupError } from "./browser.mjs";
 
@@ -13,9 +14,11 @@ function environment() {
   return { ...env, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1", PYTHONUTF8: "1", UV_NO_PROGRESS: "1" };
 }
 
+// uv reads settings, environments and Python versions from the working directory. That may be a folder
+// somebody else has filled, so it always starts next to the script.
 function uv(args, input) {
   return new Promise((resolve, reject) => {
-    const child = spawn("uv", args, { env: environment() });
+    const child = spawn("uv", args, { cwd: dirname(SCRIPT), env: environment() });
     const output = { stdout: "", stderr: "" };
     for (const name of ["stdout", "stderr"]) child[name].setEncoding("utf8").on("data", (text) => (output[name] += text));
     child.on("error", reject);

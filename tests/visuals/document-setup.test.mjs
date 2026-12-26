@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { runDocuments } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/documents.mjs";
-import { assertAccessible, pdfInfo, pluginRoot, pngSize, runCli, tempDir } from "./helpers.mjs";
+import { assertAccessible, pdfAttachments, pdfInfo, pluginRoot, pngSize, runCli, tempDir } from "./helpers.mjs";
 
 // A folder with a program called uv that does what `script` says.
 function fakeUv(script) {
@@ -54,5 +56,24 @@ describe("documents: setup", { concurrency: 4 }, () => {
     assert.match(await pdfInfo(documents[0].pdf), /Creator:\s+cc-visuals/);
     await assertAccessible(documents[0].pdf);
     assert.equal(existsSync(join(pluginRoot, "skills/_shared/scripts/document/__pycache__")), false);
+  });
+
+  test("settings for uv in the folder of the text are not read", async () => {
+    const cwd = tempDir();
+    writeFileSync(join(cwd, "uv.toml"), "this is no setting");
+    assert.deepEqual((await runCli(["setup", "--documents"], { cwd })).json.documents.nextSteps, []);
+  });
+
+  test("a text cannot make WeasyPrint load a file or an address", async () => {
+    const imagesDir = tempDir();
+    writeFileSync(join(imagesDir, "secret.txt"), "secret");
+    const asked = [];
+    const server = createServer((request, response) => (asked.push(request.url), response.end())).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const local = `http://127.0.0.1:${server.address().port}`;
+    const source = `# Title\n\n![a](${local}/picture.png)\n\n<link rel="stylesheet" href="${local}/a.css"><link rel="attachment" href="file://${imagesDir}/secret.txt">\n`;
+    const { documents } = await runDocuments({ documents: [{ id: "one", source, dir: imagesDir }], imagesDir }).finally(() => server.close());
+    assert.deepEqual(asked, []);
+    assert.match(await pdfAttachments(documents[0].pdf), /^0 embedded files/);
   });
 });

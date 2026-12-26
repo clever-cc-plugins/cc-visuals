@@ -31,18 +31,26 @@ from pathlib import Path
 
 import pypdfium2
 from markdown_it import MarkdownIt
+from weasyprint.urls import URLFetcher
 
 DPI = 110
+
+
+class Fetcher(URLFetcher):
+    """Loads nothing. A text can come from anywhere and must not reach files or the network."""
+
+    def fetch(self, url, headers=None):
+        raise ValueError(f"not allowed: {url}")
 
 
 def build(document, images):
     from html import escape
 
-    markdown = MarkdownIt("commonmark")
+    markdown = MarkdownIt("commonmark", {"html": False})
     tokens = markdown.parse(document["source"])
     title = next((tokens[i + 1].content for i, t in enumerate(tokens) if t.type == "heading_open"), "")
     html = f'<html lang="en"><title>{escape(title)}</title><meta name="generator" content="cc-visuals"><style>@page {{ size: A4 }}</style>{markdown.render(document["source"])}</html>'
-    rendered = weasyprint.HTML(string=html).render(pdf_variant="pdf/ua-1")
+    rendered = weasyprint.HTML(string=html, url_fetcher=Fetcher()).render(pdf_variant="pdf/ua-1")
     folder = images / document["id"]
     folder.mkdir(parents=True, exist_ok=True)
     pdf = folder / "document.pdf"

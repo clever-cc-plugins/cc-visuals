@@ -190,6 +190,7 @@ export const graphicRules = (browser, kitName, source, input = {}) =>
 
 const run = promisify(execFile);
 export const pdfInfo = async (file) => (await run("pdfinfo", [file])).stdout;
+export const pdfAttachments = async (file) => (await run("pdfdetach", ["-list", file])).stdout;
 export const pdfText = async (file) => (await run("pdftotext", ["-layout", file, "-"])).stdout;
 
 // Checks files against PDF/UA-1. Without veraPDF nothing is checked, except where it is required, as in CI.
