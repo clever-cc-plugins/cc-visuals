@@ -79,10 +79,9 @@ test("an installed font has no file", async () => {
 const web = (k) => k.graphics.placements.web;
 for (const [label, mutate, field, files] of [
   [
-    "neither frames nor graphics",
+    "neither frames, graphics nor documents",
     (k) => {
-      delete k.frames;
-      delete k.graphics;
+      for (const part of ["frames", "graphics", "documents"]) delete k[part];
     },
     "frames",
   ],

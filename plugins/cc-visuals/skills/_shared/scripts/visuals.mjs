@@ -11,6 +11,7 @@ import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeMani
 import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
@@ -84,14 +85,14 @@ const commands = {
       if (!values.kit) throw new UsageError("validate needs --kit <dir>");
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
-      const { browser } = await launch({ dataDir: values.data });
+      const { browser } = Object.keys(kit.frames).length ? await launch({ dataDir: values.data }) : {};
       try {
-        const sizes = Object.keys(kit.frames).length ? await centreSizes(browser, kit) : {};
+        const sizes = browser ? await centreSizes(browser, kit) : {};
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
         const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
-        return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit) } };
+        return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit), documents: describeDocuments(kit) } };
       } finally {
-        await browser.close();
+        await browser?.close();
       }
     },
   },

@@ -14,8 +14,8 @@ function environment() {
   return { ...env, PYTHONDONTWRITEBYTECODE: "1", PYTHONNOUSERSITE: "1", PYTHONUTF8: "1", UV_NO_PROGRESS: "1" };
 }
 
-// uv reads settings, environments and Python versions from the working directory. That may be a folder
-// somebody else has filled, so it always starts next to the script.
+// Started next to the script, so that nothing in the folder of a text can ever play a part. uv 0.14 ignores
+// settings, environments and Python versions there anyway when it runs a script.
 function uv(args, input) {
   return new Promise((resolve, reject) => {
     const child = spawn("uv", args, { cwd: dirname(SCRIPT), env: environment() });

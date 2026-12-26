@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { readDocuments } from "./kit-documents.mjs";
 import { colorWarnings, readGraphics } from "./kit-graphics.mjs";
-import { readTokens, tokensToCss } from "./tokens.mjs";
+import { cssColor, htmlColor } from "./kit-lint.mjs";
+import { cssName, readTokens, tokensToCss } from "./tokens.mjs";
 
 export const MIN_TYPE = 33;
 export const SLOTS = ["kicker", "title", "centre", "source", "page"];
@@ -11,10 +13,6 @@ const FRAME_ROLES = ["bold", "quiet"];
 const IMAGES = [".svg", ".png", ".jpg", ".jpeg", ".webp"];
 const FONTS = [".ttf", ".otf", ".woff", ".woff2"];
 
-const COLOR_VALUE = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/i;
-const COLOR_NAME =
-  /\b(?:white|black|red|green|blue|yellow|orange|purple|pink|brown|gr[ae]y|navy|teal|olive|maroon|lime|aqua|cyan|magenta|fuchsia|silver|gold|beige|ivory|coral|salmon|crimson|indigo|violet|turquoise|tomato|khaki)\b/i;
-
 export const isInside = (root, path) => {
   const rel = relative(root, path);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
@@ -22,26 +20,6 @@ export const isInside = (root, path) => {
 
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-
-// Color literals in the declarations of a stylesheet. Selectors are not looked at.
-function cssColor(css) {
-  for (const [, block] of css.replace(/\/\*.*?\*\//gs, "").matchAll(/\{([^{}]*)\}/g))
-    for (const declaration of block.split(";")) {
-      const [property, ...rest] = declaration.split(":");
-      const value = rest.join(":").replace(/var\([^)]*\)/g, "");
-      const hit = value.match(COLOR_VALUE) ?? (/color|background|border|fill|stroke|outline|shadow/.test(property) && value.match(COLOR_NAME));
-      if (hit) return hit[0];
-    }
-  return null;
-}
-
-function htmlColor(html) {
-  for (const [, name, value] of html.matchAll(/\s(style|fill|stroke|color|bgcolor|stop-color)\s*=\s*["']([^"']*)["']/gi)) {
-    const hit = name.toLowerCase() === "style" ? cssColor(`{${value}}`) : (value.match(COLOR_VALUE) ?? value.match(COLOR_NAME))?.[0];
-    if (hit) return hit;
-  }
-  return null;
-}
 
 // Loads a kit and checks all of it. Either every value is there, or `kit` is null
 // and `errors` names each field: nothing is ever filled in silently.
@@ -61,13 +39,18 @@ export async function loadKit(kitDir, projectDir) {
   if (!isObject(json)) return { kit: null, errors: [{ field: "kit.json", message: "must be an object" }] };
   const root = realpathSync(projectDir);
 
-  const file = (field, path, extensions) => {
+  // Paths start at the kit, or at the file `from` that names them.
+  const file = (field, path, extensions, from) => {
     if (!isText(path)) return fail(field, "a file path is required");
-    const target = resolve(dir, path);
+    const target = resolve(from ? dirname(from) : dir, path);
     if (!extensions.includes(extname(target).toLowerCase())) return fail(field, `"${path}" must be one of ${extensions.join(", ")}`);
     if (!existsSync(target) || !statSync(target).isFile()) return fail(field, `"${path}" does not exist`);
     if (!isInside(root, realpathSync(target))) return fail(field, `"${path}" is outside the project`);
     return target;
+  };
+  const folder = (field, path) => {
+    const target = isText(path) ? resolve(dir, path) : null;
+    return target && existsSync(target) && statSync(target).isDirectory() && isInside(root, realpathSync(target)) ? target : fail(field, "a folder inside the project is required");
   };
   const positive = (field, value) => (typeof value === "number" && value > 0 ? value : fail(field, "a number above 0 is required"));
   const entries = (field, value) => {
@@ -79,7 +62,7 @@ export async function loadKit(kitDir, projectDir) {
 
   if (json.schema !== 1) fail("schema", "must be 1");
   if (!isText(json.version)) fail("version", "a version such as 1.0.0 is required");
-  if (json.frames === undefined && json.graphics === undefined) fail("frames", "a kit needs frames, graphics or both");
+  if (["frames", "graphics", "documents"].every((part) => json[part] === undefined)) fail("frames", "a kit needs at least one of frames, graphics and documents");
   const margin = json.frames && positive("margin", json.margin);
   const minDistance = positive("minDistance", json.minDistance);
 
@@ -127,8 +110,7 @@ export async function loadKit(kitDir, projectDir) {
 
   let iconsDir;
   if (json.icons) {
-    iconsDir = isText(json.icons.dir) ? resolve(dir, json.icons.dir) : null;
-    if (!iconsDir || !existsSync(iconsDir) || !isInside(root, realpathSync(iconsDir))) fail("icons.dir", "a folder inside the project is required");
+    iconsDir = folder("icons.dir", json.icons.dir);
     if (!isText(json.icons.license)) fail("icons.license", "note the licence the user stated");
   }
 
@@ -156,10 +138,24 @@ export async function loadKit(kitDir, projectDir) {
     frames[id] = { role: frame.role, titleSteps: steps, html, css };
   }
 
-  const { graphics, palettes, fallbackFonts, iconTags } = readGraphics(json, { fail, file, color, svgColor: htmlColor, fontFamilies: fonts.map((f) => f.family) });
+  const fontFamilies = fonts.map((f) => f.family);
+  const { graphics, palettes, fallbackFonts, iconTags } = readGraphics(json, { fail, file, color, svgColor: htmlColor, fontFamilies });
+  const { documents, roles: documentRoles } = readDocuments(json.documents, {
+    fail,
+    file,
+    folder,
+    logos,
+    worlds: isObject(json.worlds) ? json.worlds : {},
+    graphics: graphics ?? (json.graphics === undefined ? null : {}),
+    variables: [...(tokens?.keys() ?? [])].map(cssName),
+    families: fontFamilies.filter(isText),
+  });
 
   const rolesInUse = [...new Set(Object.values(frames).map((f) => f.role))].filter((r) => FRAME_ROLES.includes(r));
   if (graphics) rolesInUse.push("graphic");
+  if (documents) rolesInUse.push("document");
+  const requiredRoles = { graphic: [...ROLES, "field"], document: [...ROLES, "field", ...documentRoles] };
+  const reasons = { graphic: "is needed for graphics", document: "is needed for documents" };
   const [worlds, worldUse, worldLogos] = [{}, {}, {}];
   for (const [name, world] of entries("worlds", json.worlds)) {
     if (!NAME.test(name)) {
@@ -174,17 +170,16 @@ export async function loadKit(kitDir, projectDir) {
     for (const use of rolesInUse) {
       const at = `worlds.${name}.${use}`;
       if (!isObject(world[use])) {
-        fail(at, use === "graphic" ? "is needed for graphics" : `is needed, because a frame has the role ${use}`);
+        fail(at, reasons[use] ?? `is needed, because a frame has the role ${use}`);
         continue;
       }
-      const required = use === "graphic" ? [...ROLES, "field"] : ROLES;
-      const names = [...new Set([...required, ...Object.keys(world[use])])];
+      const names = [...new Set([...(requiredRoles[use] ?? ROLES), ...Object.keys(world[use])])];
       (worlds[name] ??= {})[use] = Object.fromEntries(names.map((role) => [role, color(`${at}.${role}`, world[use][role])]));
     }
   }
   if (!isObject(json.worlds) || !Object.hasOwn(json.worlds, json.defaultWorld ?? "")) fail("defaultWorld", "must name one of the worlds");
 
   if (errors.length) return { kit: null, errors };
-  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance, graphics, palettes, fallbackFonts, iconTags, worldUse, worldLogos, warnings: colorWarnings({ worlds, palettes }) };
+  const kit = { dir, root, version: json.version, tokensCss: tokensToCss(tokens), fonts, logos, iconsDir, worlds, defaultWorld: json.defaultWorld, frames, margin, minDistance, graphics, palettes, fallbackFonts, iconTags, documents, worldUse, worldLogos, warnings: colorWarnings({ worlds, palettes }) };
   return { kit, errors };
 }

@@ -62,6 +62,18 @@
         "accent": "{color.forest}",
         "on-accent": "{color.white}",
         "line": "{color.slate}"
+      },
+      "document": {
+        "surface": "{color.white}",
+        "field": "{color.fog}",
+        "text": "{color.charcoal}",
+        "muted": "{color.slate}",
+        "accent": "{color.forest}",
+        "line": "{color.slate}",
+        "band": "{color.charcoal}",
+        "mark": "{color.mint}",
+        "on-accent": "{color.white}",
+        "on-band": "{color.white}"
       }
     },
     "dusk": {
@@ -94,6 +106,18 @@
         "accent": "{color.sky}",
         "on-accent": "{color.white}",
         "line": "{color.slate}"
+      },
+      "document": {
+        "surface": "{color.white}",
+        "field": "{color.fog}",
+        "text": "{color.charcoal}",
+        "muted": "{color.slate}",
+        "accent": "{color.sky}",
+        "line": "{color.slate}",
+        "band": "{color.haze}",
+        "mark": "{color.forest}",
+        "on-accent": "{color.white}",
+        "on-band": "{color.charcoal}"
       }
     }
   },
@@ -157,5 +181,92 @@
       "round"
     ],
     "connectors": "right-angled"
+  },
+  "documents": {
+    "templates": {
+      "leaflet": {
+        "use": "One subject on a few pages, to print or to send",
+        "css": [
+          "documents/base.css",
+          "documents/leaflet.css"
+        ],
+        "opening": "documents/opening.html",
+        "settings": {
+          "kicker": {
+            "kind": "text",
+            "default": "{label} · {audience} · {date}"
+          },
+          "subtitle": {
+            "kind": "text"
+          },
+          "short": {
+            "kind": "text",
+            "default": "{title}"
+          },
+          "audience": {
+            "kind": "choice",
+            "options": [
+              "crew",
+              "guests"
+            ]
+          },
+          "icon": {
+            "kind": "icon",
+            "alt": "Sign of this leaflet"
+          },
+          "picture": {
+            "kind": "picture"
+          }
+        },
+        "oneOf": [
+          [
+            "icon",
+            "picture"
+          ]
+        ],
+        "blocks": {
+          "box": {
+            "html": "documents/box.html",
+            "takes": "section",
+            "settings": {
+              "icon": {
+                "kind": "icon",
+                "alt": "Sign of this section"
+              }
+            }
+          },
+          "hint": {
+            "html": "documents/hint.html",
+            "takes": "element"
+          }
+        },
+        "automatic": {
+          "quotation": "hint"
+        },
+        "maxPages": 4
+      }
+    },
+    "minType": "7.5pt",
+    "edge": "5mm",
+    "language": {
+      "en": {
+        "contents": "Contents",
+        "labels": {
+          "leaflet": "Leaflet"
+        },
+        "keepTogether": [
+          "e.g. "
+        ]
+      },
+      "de": {
+        "contents": "Inhalt",
+        "labels": {
+          "leaflet": "Merkblatt"
+        },
+        "keepTogether": [
+          "z. B. "
+        ]
+      }
+    }
   }
 }

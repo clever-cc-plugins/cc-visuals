@@ -135,11 +135,11 @@ export async function findingsPerPage(browser, name, pages, overrides = {}) {
 
 // Turns a kit.json into one that v0.1.0 could have written.
 export function stripNewFields(json) {
-  for (const field of ["graphics", "palettes", "fallbackFonts"]) delete json[field];
+  for (const field of ["graphics", "palettes", "fallbackFonts", "documents"]) delete json[field];
   delete json.icons?.tags;
   for (const [name, world] of Object.entries(json.worlds)) {
     if (name !== json.defaultWorld) delete json.worlds[name];
-    for (const field of ["graphic", "use", "logos"]) delete world[field];
+    for (const field of ["graphic", "document", "use", "logos"]) delete world[field];
   }
 }
 
