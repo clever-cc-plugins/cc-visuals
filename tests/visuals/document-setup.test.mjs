@@ -60,7 +60,7 @@ describe("documents: setup", { concurrency: 4 }, () => {
 
   test("settings for uv in the folder of the text are not read", async () => {
     const cwd = tempDir();
-    writeFileSync(join(cwd, "uv.toml"), "this is no setting");
+    writeFileSync(join(cwd, "uv.toml"), `cache-dir = "${join(cwd, "empty")}"`);
     assert.deepEqual((await runCli(["setup", "--documents"], { cwd })).json.documents.nextSteps, []);
   });
 
