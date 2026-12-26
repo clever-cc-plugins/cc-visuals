@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { documentSetup, installDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
@@ -23,6 +24,7 @@ class UsageError extends Error {}
 const usage = `Usage: visuals.mjs <command> [options]
 
   setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
+  setup --documents [--install-documents]
   import-tokens <tokens.json of a Claude design system> --out <file>
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -44,8 +46,15 @@ const commands = {
       "install-library": { type: "boolean" },
       "install-browser": { type: "boolean" },
       "self-test": { type: "boolean" },
+      documents: { type: "boolean" },
+      "install-documents": { type: "boolean" },
     },
     async run({ values }) {
+      if (values.documents) {
+        if (values["install-documents"]) await installDocuments();
+        const documents = await documentSetup();
+        return { code: documents.nextSteps.length ? 2 : 0, output: { documents } };
+      }
       if (values["install-library"]) {
         if (!values.data) throw new UsageError("--install-library needs --data <dir>");
         await installLibrary(values.data);

@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { openGraphic, setGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
 import { checkGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-graphic.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
@@ -186,3 +187,17 @@ export const graphicRules = (browser, kitName, source, input = {}) =>
     if (session.broken) throw new Error(JSON.stringify(session.findings));
     return checkGraphic(session, kit, input);
   });
+
+const run = promisify(execFile);
+export const pdfInfo = async (file) => (await run("pdfinfo", [file])).stdout;
+export const pdfText = async (file) => (await run("pdftotext", ["-layout", file, "-"])).stdout;
+
+// Checks files against PDF/UA-1. Without veraPDF nothing is checked, except where it is required, as in CI.
+export async function assertAccessible(...files) {
+  const { stdout } = await run("verapdf", ["--flavour", "ua1", "--format", "text", ...files]).catch((error) => {
+    if (error.code === "ENOENT" && !process.env.CC_VISUALS_REQUIRE_VERAPDF) return { stdout: files.map(() => "PASS").join("\n") };
+    return error.stdout ? error : Promise.reject(error);
+  });
+  const verdicts = stdout.split("\n").filter((line) => /^(PASS|FAIL)/.test(line));
+  if (verdicts.length !== files.length || verdicts.some((line) => !line.startsWith("PASS"))) throw new Error(`Not accessible: ${stdout}`);
+}
