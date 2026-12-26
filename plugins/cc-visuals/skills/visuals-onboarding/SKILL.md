@@ -189,7 +189,7 @@ For each template settle in words a user understands: which settings a text must
 
 Repair what blocks, open every page, and answer the questions of "Looking at the pages" in `document-layout.md`. A template that only fits its sample is not finished.
 
-**Texts that were written for another tool** contain its settings and instructions. Offer once to rewrite them. Only after a yes: show the changes for one file first, then use small edits that touch nothing but settings and instructions, and check with `git diff` that no word of the text has changed. Old PDFs are replaced after one common confirmation.
+**Texts that were written for another tool** contain its settings and instructions. Offer once to rewrite them. Only after a yes: show the changes for one file first, then use small edits that touch nothing but settings and instructions, and check with `git diff` that no word of the text has changed. Notes for authors that have no new place, such as the purpose of a graphic, stay beside it as an ordinary HTML comment. Old PDFs are replaced after one common confirmation.
 
 ## Step 8: Preferences
 
