@@ -66,8 +66,9 @@ Read the whole text, from the first to the last line. If it is not a Markdown fi
 1. Fill the settings of the template from the text, by "Settings from the text" in `document-layout.md`.
 2. Go through the text section by section and ask whether one of the blocks says something about this passage that its plain form does not. Often the answer is no for the whole text.
 3. If the template has places for pictures, choose them by "Choosing pictures".
-4. If the preferences say "stop before building" and `--auto` is not set, show template, settings, blocks and pictures in a few lines and wait for an OK.
-5. Write settings and instructions into the Markdown file with small edits. They stay there, so that the PDF can be built again at any time. **Nothing else in the file changes:** no word, no order, no level of a heading. An existing block of settings keeps its entries and their order.
+4. If the text refers to a numbered list of sources with `[1]`, `[2]`, put `<!-- doc: sources -->` before that list, so that the references become links.
+5. If the preferences say "stop before building" and `--auto` is not set, show template, settings, blocks and pictures in a few lines and wait for an OK.
+6. Write settings and instructions into the Markdown file with small edits. They stay there, so that the PDF can be built again at any time. **Nothing else in the file changes:** no word, no order, no level of a heading. An existing block of settings keeps its entries and their order.
 
 If a long text has no graphic, mention `/cc-visuals:text-graphics` once at delivery. Do not start it yourself.
 

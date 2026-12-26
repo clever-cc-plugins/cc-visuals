@@ -13,7 +13,7 @@ const PICTURES = [".jpg", ".jpeg", ".png", ".webp", ".svg"];
 const GIVEN = ["title", "author", "date"];
 const TAKEN = [...GIVEN, "template", "world", "lang", "label", "content", "number", "wording"];
 const COMPANION = /-(?:alt|part|marked)$/;
-const INSTRUCTIONS = ["skip", "contents", "opening", "page-break"];
+const INSTRUCTIONS = ["skip", "contents", "opening", "page-break", "sources"];
 // Which kinds of blocks can stand in an automatic place.
 const PLACES = [
   [/^quotation$/, ["element"]],

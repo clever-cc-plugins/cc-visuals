@@ -46,6 +46,13 @@ describe("samples of documents", { concurrency: 2 }, () => {
     assert.match(json.findings[0].text, /First/);
   });
 
+  test("images of pages that a sample no longer has are removed, and nothing else", async () => {
+    const { kit, command } = sampled("harbor");
+    for (const name of ["approved-07.png", "approved-notes.png"]) writeFileSync(join(kit, "samples/long", name), "x");
+    assert.equal((await command("samples", "--approve")).code, 0);
+    assert.deepEqual(readdirSync(join(kit, "samples/long")).sort(), ["approved-01.png", "approved-notes.png", "document.md"]);
+  });
+
   test("a sample with blocking findings cannot be approved, and one that is new is mentioned", async () => {
     const { file, command, approvedFile } = sampled("harbor", "![](nope.png)");
     const { code, found } = await command("samples", "--approve");

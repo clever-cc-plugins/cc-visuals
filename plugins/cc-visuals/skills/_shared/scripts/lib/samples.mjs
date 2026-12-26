@@ -115,6 +115,10 @@ export async function approveSamples(browser, info, kit) {
   }
   if (samples.length && !findings.length) {
     for (const [file, data] of images) writeInside(folder(kit), file, data);
+    const written = new Set(images.map(([file]) => file));
+    for (const sample of samples)
+      for (const name of readdirSync(join(folder(kit), sample)))
+        if (/^approved-\d+\.png$/.test(name) && !written.has(`${sample}/${name}`)) rmSync(join(folder(kit), sample, name)); // Pages the sample no longer has.
     const approved = { pluginVersion: pluginVersion(), browser: info ? { kind: info.kind, version: info.version } : null, ...(documents && { documents: documents.engine }), layouts };
     writeInside(folder(kit), "approved.json", `${JSON.stringify(approved, null, 2)}\n`);
   }

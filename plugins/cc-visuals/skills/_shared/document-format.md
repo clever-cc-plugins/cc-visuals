@@ -41,13 +41,14 @@ document:
 
 They are HTML comments, so they stay invisible wherever else the text is shown. Each one stands in a paragraph of its own, directly before what it applies to.
 
-| Instruction                                  | Effect                                                                                    |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `<!-- doc: skip -->` … `<!-- doc: /skip -->` | leaves a passage out of the PDF                                                           |
-| `<!-- doc: contents -->`                     | contents with page numbers at this place, instead of where the template puts them         |
-| `<!-- doc: opening -->`                      | moves the next paragraph, list or quotation into the opening, if the template has a place |
-| `<!-- doc: page-break -->`                   | a new page; a last resort, because it is wrong again after the next change                |
-| `<!-- doc: <block> name="value" -->`         | uses a block of the template                                                              |
+| Instruction                                  | Effect                                                                                                            |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `<!-- doc: skip -->` … `<!-- doc: /skip -->` | leaves a passage out of the PDF                                                                                   |
+| `<!-- doc: contents -->`                     | contents with page numbers at this place, instead of where the template puts them                                 |
+| `<!-- doc: opening -->`                      | moves the next paragraph, list or quotation into the opening, if the template has a place                         |
+| `<!-- doc: page-break -->`                   | a new page; a last resort, because it is wrong again after the next change                                        |
+| `<!-- doc: sources -->`                      | the next numbered list holds the sources: `[3]`, `[1, 4]` or `[3, p. 12]` in the text become links to its entries |
+| `<!-- doc: <block> name="value" -->`         | uses a block of the template                                                                                      |
 
 `validate` lists the blocks of each template with what they take: the next `section` (a heading with everything below it), the next `heading`, the next `element` (paragraph, list, quotation, table, image) or `nothing`. A value stands in double or single quotation marks. Blocks listed under `automatic` appear without an instruction; an instruction before the same place wins. A block for the start or the end is left out when the text sets it anywhere itself, for example with other settings.
 
@@ -321,13 +322,14 @@ A stylesheet can rely on this:
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `html[data-template][data-world][data-logo][lang][dir]` | the root; a color world can change more than colors                                                                                 |
 | `[data-part="opening"]`                                 | the opening                                                                                                                         |
-| `[data-part="contents"]`                                | `nav` with a heading and nested `ol`, `li[data-level]`, `a`                                                                         |
+| `[data-part="contents"]`                                | `nav` with a heading and nested `ol`, `li[data-level]`, `a`; in the entry of a numbered heading `.number` and `.wording`            |
 | `main`                                                  | the text                                                                                                                            |
 | `section[data-level="2"]` …                             | a heading with everything below it. A heading that skips a level has its written level as `data-level` and the right one as its tag |
 | `[data-block="<name>"]`, `[data-place="margin"]`        | a block, and a block in the margin                                                                                                  |
 | `figure`, `figcaption`, `.picture-note`                 | an image, its caption, the note for marked pictures                                                                                 |
 | `[data-columns="4"]`, `[data-align]`                    | a table with its number of columns, cells aligned in the Markdown                                                                   |
 | `ul[data-loose]`, `ol[data-loose]`                      | a list with space between its entries                                                                                               |
+| `a.reference`                                           | the link from a reference such as `[3]` to its source                                                                               |
 | `.footnote`                                             | a footnote at the foot of the page                                                                                                  |
 | `[data-set-<name>="…"]`                                 | on the opening and on blocks: the value of a text, date or choice, for selectors and for `string-set`                               |
 
@@ -368,7 +370,7 @@ Findings with the severity `block` stop the PDF. Each names a page or a line of 
 | `graphic-too-small`     | block/warn | arrange the graphic anew for this placement, as `<graphic>-<placement>.svg`; a warning for graphics from elsewhere      |
 | `graphic-needs-picture` | block      | run `graphic --final --png` for this file                                                                               |
 | `instruction-unknown`   | block      | a typing error, a block of another template, or a comment that only looks like an instruction                           |
-| `instruction-misplaced` | block      | put the instruction into a paragraph of its own                                                                         |
+| `instruction-misplaced` | block      | put the instruction into a paragraph of its own; for `sources`: two lists have the same numbers                         |
 | `instruction-empty`     | block      | what the instruction needs does not follow; move it                                                                     |
 | `skip-open`             | block      | the beginning or the end of a skipped passage is missing                                                                |
 | `note-unclear`          | block      | the note for a graphic does not fit its file: compare the alternative text with the one in the SVG                      |
@@ -377,6 +379,7 @@ Findings with the severity `block` stop the PDF. Each names a page or a line of 
 | `footnote-refused`      | block      | a footnote holds paragraphs only, and the text of a setting holds no footnote                                           |
 | `footnote-unused`       | block      | nothing in the text refers to this footnote                                                                             |
 | `link-unknown`          | warn       | the text has no such heading, so the link became plain text; correct it                                                 |
+| `reference-unknown`     | warn       | the list of sources has no such number: a typing error, or brackets that are no reference                               |
 | `link-local`            | warn       | the link became plain text; replace it by a web address if there is one                                                 |
 | `text-lost`             | block      | a stylesheet hides this text; repair the template                                                                       |
 | `text-faded`            | block      | opacity lies on this text: mix the color in the tokens instead                                                          |

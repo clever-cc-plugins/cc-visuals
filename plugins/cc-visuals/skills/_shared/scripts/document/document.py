@@ -73,6 +73,20 @@ class Fetcher(URLFetcher):
         return super().fetch(path.as_uri(), headers)
 
 
+def join_links(page):
+    """WeasyPrint makes a link of every element inside a link too, such as a bold word. PDF/UA forbids links below other
+    tags, so the link around them takes over their area."""
+    links = []
+    for kind, target, area, box in page.links:
+        if links and (box.element_tag or "").partition("::")[0] != "a":
+            *link, around, outer = links[-1]
+            left, top, right, bottom = zip(around, area)
+            links[-1] = (*link, (min(left), min(top), max(right), max(bottom)), outer)
+        else:
+            links.append((kind, target, area, box))
+    page.links[:] = links
+
+
 def build(document, kit, images):
     source = read_source(document["source"], lambda address: assets.description(address, document["dir"], kit["root"]))
     html, info = build_html(source, kit, document["dir"], document.get("template"), document.get("world"))
@@ -84,6 +98,8 @@ def build(document, kit, images):
     messages.clear()
     page = weasyprint.HTML(string=html, url_fetcher=fetcher)
     rendered = page.render(pdf_variant=VARIANT, dpi=PICTURE_DPI)
+    for sheet in rendered.pages:
+        join_links(sheet)
     folder = images / document["id"]
     folder.mkdir(parents=True, exist_ok=True)
     pdf = folder / "document.pdf"

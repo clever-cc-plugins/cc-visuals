@@ -12,12 +12,14 @@ from xml.etree.ElementTree import Element, SubElement
 import assets
 import tinyhtml5
 from findings import block, warn
-from source import inline_markdown, move_content, text_of, to_html
+from source import NUMBER, append_text, inline_markdown, move_content, text_of, to_html
 
 COMPANIONS = ("alt", "part", "marked")  # Written as picture-alt, picture-part, picture-marked.
 RIGHT_TO_LEFT = {"ar", "arc", "ckb", "dv", "fa", "he", "ks", "ps", "sd", "syr", "ug", "ur", "yi"}
 PART = re.compile(r"(?:left|center|right|top|bottom|\d{1,3}%)(?: (?:left|center|right|top|bottom|\d{1,3}%))?")
 UNIT = re.compile(r"(?<=\d) (?=(?:%|‰|°C?|€|\$|£|[kcmµ]?m[²³]?|[kmµ]?g|t|[mc]?l|[kMGT]B|[kMG]?W|kWh|h|min|s)(?!\w))")
+# References to numbered sources: [3], [1, 4], [2–5], [3, p. 12].
+REFERENCE = re.compile(r"\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)((?:[,:][^\[\]]*)?)\]")
 # Rules every template needs. They come first, so that a template can overrule them.
 BASE = """
 html { hyphenate-character: "-"; hyphenate-limit-chars: 7 3 3; }
@@ -63,6 +65,7 @@ class Dresser:
             raise Stop
         self.taken = set()  # Elements a block already works on.
         self.passing = set()  # Elements that stand between an instruction and what it takes.
+        self.sources = set()  # The numbers in the list of sources.
 
     def report(self, *arguments, **options):
         self.source.findings.append(block(*arguments, **options))
@@ -269,6 +272,51 @@ class Dresser:
             link.tag = "span"
             link.attrib.clear()
 
+    def list_sources(self, following, line):
+        """Names the entries of the next numbered list, so that references can lead there."""
+        entries = next(following.iter("ol"), None) if following is not None else None
+        if entries is None:
+            self.report("instruction-empty", "sources", "A numbered list has to follow.", line=line)
+            return
+        numbered = dict(enumerate(entries, int(entries.get("start", 1))))
+        if self.sources & numbered.keys():
+            self.report("instruction-misplaced", "sources", "Another list of sources has the same numbers, so nobody could tell where a reference leads.", line=line)
+        self.sources |= numbered.keys()
+        for number, entry in numbered.items():
+            entry.set("id", f"source-{number}")
+
+    def references(self, element, line=None):
+        """Turns the numbers of references into links."""
+        if element.tag in ("a", "code", "pre", "svg", "nav"):
+            return
+        line = line_of(element) or line
+        pieces = [(None, element.text), *((child, child.tail) for child in element)]
+        element.text = None
+        for child in list(element):
+            element.remove(child)
+        for child, text in pieces:
+            if child is not None:
+                child.tail = None
+                self.references(child, line)
+                element.append(child)
+            end = 0
+            for match in REFERENCE.finditer(text or ""):
+                numbers, rest = match.groups()
+                if not {int(number) for number in re.findall(r"\d+", numbers)} <= self.sources:
+                    self.warn("reference-unknown", match.group(0), "The list of sources has no such number, so this stayed plain text.", line=line)
+                    continue
+                append_text(element, text[end : match.start()])
+                end = match.end()
+                alone = numbers.isdecimal() and not rest  # Then the brackets belong to the link and make it easier to hit.
+                append_text(element, "" if alone else "[")
+                for part in re.split(r"(\d+)", numbers):
+                    if part.isdecimal():
+                        SubElement(element, "a", {"class": "reference", "href": f"#source-{int(part)}"}).text = match.group(0) if alone else part
+                    else:
+                        append_text(element, part)
+                append_text(element, "" if alone else f"{rest}]")
+            append_text(element, (text or "")[end:])
+
     def number_footnotes(self, page):
         """Numbers follow the order on the page, and instructions may have moved a part of the text."""
         numbers = {}
@@ -427,8 +475,8 @@ class Dresser:
                 else:
                     self.apply(name, given, line, parent, following)
                 continue
-            if name not in ("contents", "opening", "page-break"):
-                self.report("instruction-unknown", name, f"Known are skip, contents, opening, page-break{''.join(f', {known}' for known in blocks)}.", line=line)
+            if name not in ("contents", "opening", "page-break", "sources"):
+                self.report("instruction-unknown", name, f"Known are skip, contents, opening, page-break, sources{''.join(f', {known}' for known in blocks)}.", line=line)
             elif given:
                 self.report("setting-unknown", ", ".join(given), "This instruction has no settings.", line=line)
             if name == "page-break":
@@ -445,6 +493,8 @@ class Dresser:
                     replace(parent, element, contents)
                     continue
             parent.remove(element)
+            if name == "sources":
+                self.list_sources(following, line)
             if name == "opening":
                 if 'data-slot="content"' not in self.template["opening"]["html"]:
                     self.report("instruction-empty", name, "The opening of this template has no place for a part of the text.", line=line)
@@ -487,7 +537,14 @@ class Dresser:
                     for child in list(holder):
                         if child.get("class") in ("footnote", "footnote-again") or child.tag == "img":
                             remove(holder, child)
-                SubElement(item, "a", {"href": f"#{heading.get('id')}"}).text = text_of(text)
+                link, wording = SubElement(item, "a", {"href": f"#{heading.get('id')}"}), text_of(text)
+                if heading.get("data-number"):  # A stylesheet can give it a column of its own.
+                    number = NUMBER.match(wording)
+                    shown = SubElement(link, "span", {"class": "number"})
+                    shown.text, shown.tail = number.group(1) + number.group(2), " "
+                    SubElement(link, "span", {"class": "wording"}).text = wording[number.end() :]
+                else:
+                    link.text = wording
                 add(section, item)
 
         add(self.source.body, nav)
@@ -534,6 +591,8 @@ class Dresser:
             name = template["automatic"].get(place)
             if name and not any(el.get("data-block") == name for el in body.iter()):  # The text may have set it itself.
                 page.append(self.block(name, {}, None))
+        if self.sources:
+            self.references(page)
         self.links(page)
         self.number_footnotes(page)
         self.keep_together(page)

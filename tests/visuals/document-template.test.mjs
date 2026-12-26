@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { assertAccessible, documentText, dressed, madeDocuments, pdfInfo, pdfText } from "./helpers.mjs";
+import { assertAccessible, documentText, dressed, madeDocuments, pdfDestinations, pdfInfo, pdfText } from "./helpers.mjs";
 
 const top = { harbor: "title: T\nlang: en\ndocument:\n  template: leaflet\n  icon: anchor", orchard: "title: T\nlang: en\ndocument:\n  template: almanac\n  picture: brand/pictures/rows.jpg\n  picture-alt: Rows\n  picture-marked: no" };
 const codes = ({ findings }) => findings.map((f) => [f.code, f.severity, f.text]);
@@ -58,6 +58,28 @@ cases("harbor", [
   }],
   ["contents stand where the text wants them", "a\n\n<!-- doc: contents -->\n\n## B *c*[^1]\n\n### D\n\n#### E\n\n[^1]: n", (r) =>
     assert.match(body(r.html), /<p>a<\/p><nav data-part="contents"><h2>Contents<\/h2><ol><li data-level="2"><a href="#s1">B c<\/a><ol><li data-level="3"><a href="#s2">D<\/a><\/li><\/ol><\/li><\/ol><\/nav>/)],
+  ["the number of a heading has a place of its own in the contents", "<!-- doc: contents -->\n\n## 1. One\n\n### 1.1 Two *x*\n\n## 2. Three", (r) => {
+    assert.match(body(r.html), /<a href="#s1"><span class="number">1\.<\/span> <span class="wording">One<\/span><\/a>/);
+    assert.match(body(r.html), /<a href="#s2"><span class="number">1\.1<\/span> <span class="wording">Two x<\/span><\/a>/);
+  }],
+  ["references lead to the list of sources", "Known [2], twice [1, 3] and [2, p. 5]; `a[1]`, [web [1]](https://example.org).\n\n<!-- doc: sources -->\n\n1. A\n2. B, after [1]\n3. C\n\n- [3]", (r) => {
+    none(r);
+    const to = (n, text) => `<a class="reference" href="#source-${n}">${text}</a>`;
+    assert.ok(body(r.html).includes(`<p>Known ${to(2, "[2]")}, twice [${to(1, 1)}, ${to(3, 3)}] and [${to(2, 2)}, p. 5]; <code>a[1]</code>, <a href="https://example.org">web [1]</a>.</p>`), body(r.html));
+    assert.ok(body(r.html).includes(`<ol><li id="source-1">A</li><li id="source-2">B, after ${to(1, "[1]")}</li><li id="source-3">C</li></ol><ul><li>${to(3, "[3]")}</li></ul>`), body(r.html));
+  }],
+  ["references work from a setting, and for a list below its heading that begins later", "Text [4].\n\n<!-- doc: sources -->\n\n## Sources\n\n4. A\n5. B", (r) => {
+    none(r);
+    assert.match(r.html, /data-slot="subtitle">See <a class="reference" href="#source-5">\[5\]<\/a></);
+    assert.match(body(r.html), /<ol start="4"><li id="source-4">A<\/li><li id="source-5">B/);
+  }, (s) => `${s}\n  subtitle: "See [5]"`],
+  ["without the instruction a number in brackets stays text", "Known [1].\n\n1. A", (r) => assert.equal(body(r.html), "<main><p>Known [1].</p><ol><li>A</li></ol></main>")],
+  ["a reference without its source is named", "a\n\nKnown [1, 7].\n\n<!-- doc: sources -->\n\n1. A", (r) => {
+    assert.deepEqual(r.findings.map((f) => [f.code, f.severity, f.text, f.line]), [["reference-unknown", "warn", "[1, 7]", 11]]);
+    assert.match(body(r.html), /<p>Known \[1, 7\]\.<\/p>/);
+  }],
+  ["sources without a numbered list", "Text.\n\n<!-- doc: sources -->\n\n- A", (r) => assert.deepEqual(codes(r), [["instruction-empty", "block", "sources"]])],
+  ["two lists of sources with the same numbers", "<!-- doc: sources -->\n\n1. A\n\nText.\n\n<!-- doc: sources -->\n\n1. B", (r) => assert.deepEqual(codes(r), [["instruction-misplaced", "block", "sources"]])],
   ["a page break", "a\n\n<!-- doc: page-break -->\n\nb", (r) => assert.match(body(r.html), /<p>a<\/p><div data-page-break=""><\/div><p>b<\/p>/)],
   ["numbers stay with their unit, and word groups together", "About 15 % or 20 °C, e.g. here, 3 cows, `5 km`.", (r) => assert.match(body(r.html), /15\u00a0% or 20\u00a0°C, e\.g\.\u00a0here, 3 cows, <code>5 km<\/code>/)],
 
@@ -105,7 +127,7 @@ cases("harbor", [
   }],
   ["unknown instruction", "<!-- doc: bx -->\n\nText.", (r) => {
     assert.deepEqual(codes(r), [["instruction-unknown", "block", "bx"]]);
-    assert.match(r.findings[0].detail, /skip, contents, opening, page-break, box, hint/);
+    assert.match(r.findings[0].detail, /skip, contents, opening, page-break, sources, box, hint/);
   }],
   ["unknown setting of a block", '<!-- doc: hint color="red" -->\n\nText.', (r) => assert.deepEqual(codes(r), [["setting-unknown", "block", "color"]])],
   ["setting for an instruction that has none", '<!-- doc: page-break after="1" -->\n\nText.', (r) => assert.deepEqual(codes(r), [["setting-unknown", "block", "after"]])],
@@ -153,6 +175,13 @@ describe("documents: finished pages", { concurrency: 2 }, () => {
     assert.match(words, /1\/2/);
     assert.match(words, /Measured with a pin meter/);
     assert.match(await pdfInfo(day.pdf), /Title:\s+Repairing a wooden hull\nAuthor:\s+Ann Example/);
+  });
+
+  test("links, references and their sources are accessible", async () => {
+    const { one } = await madeDocuments("harbor", { one: `---\n${top.harbor}\n---\n\nSee [a *page* with **more**](https://example.org).\n\n[![Rows](brand/pictures/sail.jpg)](https://example.org)\n\n Known [1] and [1, 2].\n\n<!-- doc: sources -->\n\n1. First.\n2. Second.` });
+    assert.deepEqual(one.findings, []);
+    await assertAccessible(one.pdf);
+    assert.equal((await pdfDestinations(one.pdf)).match(/"source-\d"/g).length, 2);
   });
 
   test("orchard: a whole almanac, with contents that know their pages", async () => {
