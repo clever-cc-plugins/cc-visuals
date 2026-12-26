@@ -1,6 +1,6 @@
 # Skill contract
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
 
 What every skill of this plugin does the same way. The SKILL.md names the steps; this file says how to behave in them.
 
@@ -33,7 +33,7 @@ With `--auto` in the arguments nobody is there to answer.
 - Never ask anything, in no step, and never wait. Skip the feedback question.
 - For every open choice take the default, write it down, and name it at delivery in one line each.
 - When a default would mean inventing something or publishing something private, leave it out instead.
-- Stop only when the work cannot be done: no kit, no browser, or a blocking problem that three repairs did not solve. Then say what is missing and which command solves it.
+- Stop only when the work cannot be done: no kit, no browser (for documents: no `uv` or Pango), or a blocking problem that three repairs did not solve. Then say what is missing and which command solves it.
 
 Without `--auto` ask only where a step says so, one question at a time, each with a default.
 
@@ -47,9 +47,9 @@ Each SKILL.md contains the complete command under "Tool command". Copy it with i
 | 1         | something blocks                          | read `errors` (kit or piece files) or `findings` (the page), repair, repeat |
 | 2         | wrong call, or something is not set up    | read the message; for a missing setup see below                             |
 
-`errors` name a field and what is wrong with it. `findings` name a code, page and place; `layout-and-legibility.md` explains every code and its usual repair, for graphics together with `svg-format.md`. Never edit the tool, and never build a way around it with another renderer.
+`errors` name a field and what is wrong with it. `findings` name a code, page and place; `layout-and-legibility.md` explains every code and its usual repair, for graphics together with `svg-format.md`. For documents all codes stand in `document-format.md`. Never edit the tool, and never build a way around it with another renderer.
 
-Call the tool as a command of its own, not chained with other commands and not from a script, so that the user's permission rules can recognise it. Open files of the plugin and write files of the project with the Read and Write tools. The tool's source does not have to be read: what it expects stands in `kit-format.md`, `svg-format.md` and in the SKILL.md, and `validate` names every mistake.
+Call the tool as a command of its own, not chained with other commands and not from a script, so that the user's permission rules can recognise it. Open files of the plugin and write files of the project with the Read and Write tools. The tool's source does not have to be read: what it expects stands in `kit-format.md`, `svg-format.md`, `document-format.md` and in the SKILL.md, and `validate` names every mistake.
 
 ## Setup
 
@@ -59,12 +59,15 @@ Run `setup` at the start of a run. It changes nothing. Its report says which bro
 - **System libraries missing:** show the command from the report. Someone with administrator rights has to run it. Never use `sudo` yourself.
 - **Warning about the sandbox:** mention it once, go on.
 
+PDF documents need no browser. For them `setup --documents` checks `uv`, the Python packages and the system library Pango.
+
 ## Files
 
 - Write only into the folders the skill names, never into the plugin folder.
 - Before changing a file the user may have edited, read it and show the change.
 - Never overwrite an earlier output. `new` creates a folder that does not exist yet.
 - Graphics in texts are the exception, because one file stays in use for as long as the text does. Before changing them, `adopt` finds out what the user edited, and those edits stay.
+- A PDF is made anew from its text, but it replaces an earlier one only when the user has said so. A yes to replacing covers PDFs of this tool. One from another tool, or one with comments by readers, needs a yes of its own.
 - In a text of the user, insert only. Never change their sentences.
 
 ## Learnings and feedback

@@ -303,7 +303,7 @@ test("a character that no font has does not stop the run", async () => assert.de
 
 test("an installed font that is missing stops before anything is set", async () => {
   const source = graphicWith("harbor", text("One", 'data-width="900"'));
-  const change = { json: (k) => ((k.fonts = [{ family: "No Such Font", installed: true, weight: "400", style: "normal", license: "x" }]), (k.graphics.font = "No Such Font")) };
+  const change = { json: (k) => ((k.fonts = [{ family: "No Such Font", installed: true, weight: "400", style: "normal", license: "x" }]), (k.graphics.font = "No Such Font"), delete k.documents) };
   const result = await set("harbor", source, change);
   assert.deepEqual(codes(result.findings), [["font-missing", "block", "No Such Font"]]);
   assert.equal(result.source, source);

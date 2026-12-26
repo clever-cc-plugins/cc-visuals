@@ -1,10 +1,13 @@
-import { spawn } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { openGraphic, setGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/graphic.mjs";
 import { checkGraphic } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-graphic.mjs";
+import { kitForDocuments, runDocuments } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/documents.mjs";
 import { runChecks } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/checks.mjs";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
 import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/piece.mjs";
@@ -52,13 +55,35 @@ export function changeKit(kit, { json: mutate = () => {}, files = {} }) {
   const json = JSON.parse(readFileSync(file, "utf8"));
   mutate(json);
   writeFileSync(file, JSON.stringify(json));
-  for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
+  for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(existsSync(join(kit, path)) ? readFileSync(join(kit, path), "utf8") : ""));
 }
 
 export function brokenKit(name, json, files) {
   const { project, kit } = copyProject(name);
   changeKit(kit, { json, files });
   return loadKit(kit, project);
+}
+
+// Puts wrong values in all places of kit.json that `select` accepts, one after the other. Loading must name each one.
+export async function tryWrongValues(name, select) {
+  const { project, kit: path } = copyProject(name);
+  const file = join(path, "kit.json");
+  const original = readFileSync(file, "utf8");
+  const places = (value, at = []) => [at, ...(value !== null && typeof value === "object" ? Object.keys(value).flatMap((key) => places(value[key], [...at, key])) : [])];
+  for (const at of places(JSON.parse(original)).filter(select))
+    for (const wrong of [null, "nope", 5, [], [null], {}]) {
+      const root = { json: JSON.parse(original) };
+      const parent = at.slice(0, -1).reduce((value, key) => value[key], root.json);
+      const isGroup = typeof (at.length ? parent[at.at(-1)] : parent) === "object";
+      if (at.length) parent[at.at(-1)] = wrong;
+      else root.json = wrong;
+      writeFileSync(file, JSON.stringify(root.json));
+      const label = `${at.join(".") || "kit.json"} = ${JSON.stringify(wrong)}`;
+      const { kit, errors } = await loadKit(path, project).catch((error) => assert.fail(`${label}: ${error.stack}`));
+      assert.equal(kit === null, errors.length > 0, label);
+      assert.ok(errors.every((e) => e.field && e.message), label);
+      if (isGroup && ["nope", 5].includes(wrong)) assert.ok(errors.length, `${label} is accepted`);
+    }
 }
 
 const boldFrame = { harbor: "poster", orchard: "card" };
@@ -134,13 +159,17 @@ export async function findingsPerPage(browser, name, pages, overrides = {}) {
 
 // Turns a kit.json into one that v0.1.0 could have written.
 export function stripNewFields(json) {
-  for (const field of ["graphics", "palettes", "fallbackFonts"]) delete json[field];
+  for (const field of ["graphics", "palettes", "fallbackFonts", "documents"]) delete json[field];
   delete json.icons?.tags;
   for (const [name, world] of Object.entries(json.worlds)) {
     if (name !== json.defaultWorld) delete json.worlds[name];
-    for (const field of ["graphic", "use", "logos"]) delete world[field];
+    for (const field of ["graphic", "document", "use", "logos"]) delete world[field];
   }
 }
+
+// What follows an image and is its caption, and what is none. Graphics and documents have to agree on it. Each holds "40 boats".
+export const captions = ["\n\n_40 boats. Counted in spring._", "\n*40 boats.*", "\n\n**Fig. 2: Boats.** All 40 boats of the yard."];
+export const noCaptions = ["\n\nWe counted 40 boats.", "\n\n_All_ 40 boats.", "\n\n**Note:** 40 boats.", "\n\nText.\n\n_40 boats, much later._"];
 
 const placementFor = { harbor: "web", orchard: "page" };
 export const graphicFixtures = ["steps", "bars", "formula"];
@@ -186,3 +215,73 @@ export const graphicRules = (browser, kitName, source, input = {}) =>
     if (session.broken) throw new Error(JSON.stringify(session.findings));
     return checkGraphic(session, kit, input);
   });
+
+const run = promisify(execFile);
+
+let pythonPath;
+
+// Runs Python with the packages of the document part. `code` reads `job` and sets `answer`.
+export async function documentPython(code, job) {
+  const folder = join(pluginRoot, "skills/_shared/scripts/document");
+  const script = ["--offline", "--script", join(folder, "document.py")];
+  pythonPath ??= run("uv", ["sync", "--quiet", "--locked", ...script]).then(() => run("uv", ["python", "find", ...script])); // The packages may not be set up yet in a fresh clone.
+  const python = (await pythonPath).stdout.trim();
+  const child = spawn(python, ["-c", `import json, sys\nfrom pathlib import Path\nsys.path.insert(0, ${JSON.stringify(folder)})\njob = json.load(sys.stdin)\n${code}\nprint(json.dumps(answer))`], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1" } });
+  let [stdout, stderr] = ["", ""];
+  child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
+  child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
+  child.stdin.end(JSON.stringify(job));
+  const exit = await new Promise((resolve) => child.on("close", resolve));
+  if (exit !== 0) throw new Error(stderr);
+  return JSON.parse(stdout);
+}
+export const pdfInfo = async (file) => (await run("pdfinfo", [file])).stdout;
+export const pdfAttachments = async (file) => (await run("pdfdetach", ["-list", file])).stdout;
+export const pdfImages = async (file) => (await run("pdfimages", ["-list", file])).stdout;
+export const pdfDestinations = async (file) => (await run("pdfinfo", ["-dests", file])).stdout;
+export const pdfText = async (file) => (await run("pdftotext", ["-layout", file, "-"])).stdout;
+
+// Dresses Markdown texts with a kit, without making pages, in a copy with `change` or in `project`. `sources` maps labels to texts, the answer maps them to
+// { html, info, findings, texts }.
+export async function dressed(kitName, sources, { change, ...given } = {}) {
+  const { project, kit: path } = given.project ? given : change ? copyProject(kitName) : { project: projectDir(kitName), kit: kitDir(kitName) };
+  if (change) changeKit(path, change);
+  const { kit, errors } = await loadKit(path, project);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  return documentPython(
+    `import assets, source, template
+def show(text):
+    s = source.read_source(text, lambda address: assets.description(address, job["dir"]))
+    html, info = template.build_html(s, job["kit"], job["dir"])
+    return {"html": html, "info": info, "findings": s.findings, "texts": s.texts}
+answer = {label: show(text) for label, text in job["sources"].items()}`,
+    { sources, dir: project, kit: kitForDocuments(kit) },
+  );
+}
+
+// Makes documents with a kit. The answer maps the labels to what runDocuments says about each.
+export async function madeDocuments(kitName, sources, { change, files = {} } = {}) {
+  const { project, kit: path } = copyProject(kitName);
+  if (change) changeKit(path, change);
+  for (const [name, data] of Object.entries(files)) {
+    mkdirSync(dirname(join(project, name)), { recursive: true });
+    writeFileSync(join(project, name), data);
+  }
+  const { kit, errors } = await loadKit(path, project);
+  if (errors.length) throw new Error(JSON.stringify(errors));
+  const documents = Object.entries(sources).map(([label, source], i) => ({ label, id: String(i), source, dir: project }));
+  const made = await runDocuments({ kit, documents, imagesDir: process.env.CC_VISUALS_KEEP ? mkdtempSync(join(process.env.CC_VISUALS_KEEP, `${kitName}-`)) : tempDir() });
+  return Object.fromEntries(documents.map(({ label }, i) => [label, made.documents[i]]));
+}
+
+export const documentText = (name) => readFileSync(new URL(`fixtures/documents/${name}.md`, import.meta.url), "utf8");
+
+// Checks files against PDF/UA-1. Without veraPDF nothing is checked, except where it is required, as in CI.
+export async function assertAccessible(...files) {
+  const { stdout } = await run("verapdf", ["--flavour", "ua1", "--format", "text", ...files]).catch((error) => {
+    if (error.code === "ENOENT" && !process.env.CC_VISUALS_REQUIRE_VERAPDF) return { stdout: files.map(() => "PASS").join("\n") };
+    return error.stdout ? error : Promise.reject(error);
+  });
+  const verdicts = stdout.split("\n").filter((line) => /^(PASS|FAIL)/.test(line));
+  if (verdicts.length !== files.length || verdicts.some((line) => !line.startsWith("PASS"))) throw new Error(`Not accessible: ${stdout}`);
+}

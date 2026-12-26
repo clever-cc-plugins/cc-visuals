@@ -32,6 +32,6 @@ test("every finding code of the tool is explained", () => {
   const codes = [...scripts.matchAll(/(?:\bcode: |\badd\(|\bfinding\()(?:\w+ \? )?["`]([a-z-]+)(?:\$\{kind\})?["`](?: : "([a-z-]+)")?/g)].flatMap(([, a, b]) => [a, b]).filter(Boolean);
   const known = [...new Set(codes)].flatMap((code) => (code === "contrast-" ? ["contrast-text", "contrast-shape"] : [code]));
   assert.ok(known.length > 30, known.join(" "));
-  const text = read("layout-and-legibility.md") + read("svg-format.md");
+  const text = read("layout-and-legibility.md") + read("svg-format.md") + read("document-format.md") + read("kit-format.md");
   assert.deepEqual(known.filter((code) => !text.includes(`\`${code}\``)), []);
 });

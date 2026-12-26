@@ -8,7 +8,8 @@ const NAME = /^[a-z][a-z0-9-]*$/;
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-function length(value) {
+// A length in px, or null.
+export function length(value) {
   const match = isText(value) && value.match(/^(\d+(?:\.\d+)?)(px|mm|pt)$/);
   return match && Number(match[1]) > 0 ? Number(match[1]) * PX_PER_UNIT[match[2]] : null;
 }

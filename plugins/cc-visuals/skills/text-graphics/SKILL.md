@@ -3,7 +3,7 @@ name: text-graphics
 description: >
   Use this skill to make graphics for articles, pages and documents in the look of the project's design kit: it reads a text, finds the passages where a drawing explains more than words, draws them as SVG (flows, charts, comparisons, plans and more), exports PNG for websites, and places them in the text. It also draws a single graphic from a request, and updates graphics when their text has changed.
   Invoke when the user says "add graphics to this article", "illustrate this text", "make a diagram of…", "draw a chart for this page", "make an infographic for the whitepaper" or "update the graphics in this text", in any language.
-  Do NOT use it for posts on social media (social-post), for photos or mood pictures, or to create or change the design kit (visuals-onboarding).
+  Do NOT use it for posts on social media (social-post), to turn a text into a PDF (pdf-document), for photos or mood pictures, or to create or change the design kit (visuals-onboarding).
 argument-hint: "[text file or request] [--auto]"
 allowed-tools: Read, Write, Edit, Bash
 ---
@@ -131,6 +131,8 @@ Without telling the story of the work, in this order:
 4. what the user should look at: assumptions, calculated values, contradictions between text and graphic, edits of theirs that break a rule, shifted samples. Leave this out if there is nothing.
 
 For a document, add once that the SVG needs the project's font wherever it is opened. For a language written from right to left, say that the direction of flow was turned and ask for a look by somebody who reads it.
+
+If the text is one that people pass on or print, and the kit has templates for documents, add one sentence: `pdf-document` can turn it into a designed PDF.
 
 The source stays editable: the SVG files in the graphics folder can be changed in any drawing program, and the changes will be kept.
 

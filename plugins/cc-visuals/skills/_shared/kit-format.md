@@ -1,19 +1,20 @@
 # Design kit format
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-26_
 
 A design kit is a folder in the user's project. It holds everything that makes output look like that project. The plugin holds no look of its own: when a kit lacks a value, `validate` names the field, and nothing is filled in silently.
 
-| File                                  | Holds                                                 |
-| ------------------------------------- | ----------------------------------------------------- |
-| `kit.md`                              | Rules in words and preferences; registered as context |
-| `kit.json`                            | Settings, paths, color worlds, frames                 |
-| `kit.tokens.json`                     | Colors, type and spacing as DTCG 2025.10 tokens       |
-| `frames/<id>.html`, `frames/<id>.css` | One frame each                                        |
-| `samples/`                            | Sample pieces and graphics with approved renders      |
-| `import.md`                           | Where each rule of an existing design system went     |
+| File                                  | Holds                                                       |
+| ------------------------------------- | ----------------------------------------------------------- |
+| `kit.md`                              | Rules in words and preferences; registered as context       |
+| `kit.json`                            | Settings, paths, color worlds, frames                       |
+| `kit.tokens.json`                     | Colors, type and spacing as DTCG 2025.10 tokens             |
+| `frames/<id>.html`, `frames/<id>.css` | One frame each                                              |
+| `documents/`                          | HTML parts and stylesheets of the document templates        |
+| `samples/`                            | Sample pieces, graphics and documents with approved renders |
+| `import.md`                           | Where each rule of an existing design system went           |
 
-What a skill needs: posts need `frames`, graphics in texts need `graphics`. A kit has one of them or both. Everything else is shared.
+What a skill needs: posts need `frames`, graphics in texts need `graphics`, PDF documents need `documents`. A kit has at least one of them. Everything else is shared.
 
 Check a kit with the tool command from the SKILL.md: `validate --kit <dir> --project <project root>`.
 
@@ -124,6 +125,42 @@ All values above are examples. Everything here is required for posts, except `lo
 
 `validate` also returns `warnings`: role pairs with too little contrast in a world, and neighbouring palette colors that are hard to tell apart, also with a color vision deficiency. A brand color is the owner's decision, so a warning never makes a kit invalid. Every drawing is checked for its own contrast anyway.
 
+## The part for documents
+
+`document-format.md` contains a complete small example with its HTML and CSS. These are all fields of `documents`:
+
+| Field                             | Meaning                                                                                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `minType`                         | the smallest type on a page, such as `"7.5pt"`                                                                                                                                                                       |
+| `edge`                            | how far everything readable stays away from the edge of the paper, such as `"5mm"`                                                                                                                                   |
+| `templates.<name>`                | one entry for each kind of document this project makes                                                                                                                                                               |
+| `….use`                           | one sentence that says what the template is for; skills choose by it                                                                                                                                                 |
+| `….css`                           | stylesheets in their order; several templates can share one. No `@import` and no `@font-face`: the fonts of the kit are always there                                                                                 |
+| `….opening`                       | the HTML part at the beginning, a cover or the head of the first page                                                                                                                                                |
+| `….world`                         | the color world without a request; without it `defaultWorld` applies                                                                                                                                                 |
+| `….settings.<name>`               | what a text can set: `kind` (`text`, `date`, `choice`, `list`, `icon`, `logo`, `picture`), `required`, `default`, `options` for a choice, `alt` as the alternative text of an icon or picture without one of its own |
+| `….oneOf`                         | groups of settings of which exactly one is needed, such as `[["icon", "picture"]]`                                                                                                                                   |
+| `….blocks.<name>`                 | `html`, `takes` (`section`, `heading`, `element`, `nothing`), `place` (`flow` or `margin`), and `settings` of its own                                                                                                |
+| `….automatic`                     | blocks without an instruction: `quotation`, `heading-2`, `numbered-heading-2` (for "2 Grafting"), `start`, `end`                                                                                                     |
+| `….contents`, `….contentsDepth`   | `after-opening` or `none`; how many levels of headings the contents show                                                                                                                                             |
+| `….figures`                       | the placement from `graphics.placements` that describes figures in this template. `validate` compares its `shownAt` with the width that figures have in the sample                                                   |
+| `….maxPages`                      | a longer document gives a warning; 0 for no limit                                                                                                                                                                    |
+| `pictures.folders`, `….catalogue` | where pictures for covers and chapters lie, and a file that describes them, if there is one                                                                                                                          |
+| `pictures.fallback`               | `{ "file", "alt" }`: the neutral picture for a required place that has none                                                                                                                                          |
+| `pictures.marked`                 | `{ "nameContains", "word", "required" }`: pictures whose file name contains this carry the note `word`, for example that they were made with AI. With `required`, a picture of unknown origin carries it as well     |
+| `language.<code>`                 | `contents` (heading of the contents), `labels.<template>`, `words.<name>` for what HTML parts and choices show, `keepTogether` for word groups that no line break may divide. The plugin ships no words of its own   |
+| `worlds.<name>.document`          | the roles for documents, beside `bold`, `quiet` and `graphic`. Every world needs the roles of `graphic` and all roles that a stylesheet or a `data-color` names                                                      |
+
+`validate` lists all of this under `documents`. It also warns about the samples:
+
+- `sample-missing`: no sample shows this template. Make one, otherwise nobody notices when an update shifts its look.
+- `sample-blocked`: this sample has findings that stop a PDF. Build its `document.md` with `document` and repair what it names.
+- `figures-missing`: the sample shows no figure although the template names a placement. Add one, so that the width can be checked.
+- `figures-differ`: figures have another width in the sample than the placement says. Correct `shownAt`, because graphics are drawn for it.
+- `samples-unchecked`: PDF documents cannot be made on this system, so the samples were not looked at.
+
+A sample is a folder in `samples/` with a `document.md`, a short text that shows everything the template can do. Its pictures are named relative to this folder.
+
 ## Paths
 
 Paths are relative to the kit folder and may point to files elsewhere in the project. Refer to existing files instead of copying them. Files outside the project are refused.
@@ -175,18 +212,22 @@ The canvas is 1080 × 1350 px. The HTML contains each slot exactly once, plus sh
 
 ## kit.md
 
-Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Icon style**, **Do and don't**, **Preferences**. Take over existing wording from the project's own documents.
+Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Documents** (what each template and block is for), **Icon style**, **Do and don't**, **Preferences**. Take over existing wording from the project's own documents.
 
-| Preference             | For      | Default                                       |
-| ---------------------- | -------- | --------------------------------------------- |
-| Stop before drawing    | both     | no                                            |
-| Language               | both     | the language of the conversation              |
-| Address form           | both     | as in the project's voice guide, if any       |
-| Color world            | both     | `defaultWorld` in `kit.json`                  |
-| Output folder          | posts    | `posts/`                                      |
-| Account                | posts    | asked during onboarding, no default           |
-| Keep exports in Git    | posts    | yes                                           |
-| Graphics folder        | graphics | `graphics/` next to the text                  |
-| Graphics in the text   | graphics | image (or note, see `graphics-in-text.md`)    |
-| Most graphics per text | graphics | no limit                                      |
-| Keep graphic exports   | graphics | only those a text points to (or all, or none) |
+| Preference             | For             | Default                                        |
+| ---------------------- | --------------- | ---------------------------------------------- |
+| Stop before drawing    | posts, graphics | no                                             |
+| Language               | all             | the language of the conversation               |
+| Address form           | all             | as in the project's voice guide, if any        |
+| Color world            | all             | `defaultWorld` in `kit.json`                   |
+| Output folder          | posts           | `posts/`                                       |
+| Account                | posts           | asked during onboarding, no default            |
+| Keep exports in Git    | posts           | yes                                            |
+| Folder for PDFs        | documents       | next to the text                               |
+| Keep PDFs in Git       | documents       | yes                                            |
+| Earlier PDFs           | documents       | ask; per template "replace" or "keep versions" |
+| Stop before building   | documents       | no                                             |
+| Graphics folder        | graphics        | `graphics/` next to the text                   |
+| Graphics in the text   | graphics        | image (or note, see `graphics-in-text.md`)     |
+| Most graphics per text | graphics        | no limit                                       |
+| Keep graphic exports   | graphics        | only those a text points to (or all, or none)  |

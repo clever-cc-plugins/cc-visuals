@@ -1,0 +1,25 @@
+@page {
+  size: A4;
+  margin: 26mm 25mm 22mm;
+  background: var(--role-surface);
+  @top-left { content: string(short); font: 8pt var(--font-space-grotesk); color: var(--role-muted); }
+  @bottom-right { content: counter(page) "/" counter(pages); font: 8pt var(--font-space-grotesk); color: var(--role-muted); }
+}
+@page :first { margin-top: 0; @top-left { content: none; } }
+[data-part="opening"] { string-set: short attr(data-set-short); }
+.band { position: relative; height: 72mm; margin-inline: -25mm; background: var(--role-band); color: var(--role-on-band); }
+.band > * { position: absolute; margin: 0; }
+.logo { inset-inline-start: 25mm; top: 12mm; height: 9mm; }
+.words { inset-inline-start: 25mm; top: 25mm; width: 105mm; height: 43mm; }
+.kicker { font-size: 8pt; color: var(--role-mark); }
+.words h1 { margin-block: 1mm 2.5mm; font-size: 20pt; line-height: 1.15; }
+.subtitle { font-size: 10pt; line-height: 1.35; }
+.badge { inset-inline-end: 25mm; top: 21mm; width: 38mm; height: 38mm; }
+.badge svg { width: 38mm; height: 38mm; }
+.photo { inset-inline-end: 0; top: 0; width: 66mm; height: 72mm; object-fit: cover; }
+.lead { margin-block-start: 7mm; font-size: 12pt; line-height: 1.4; }
+main { margin-block-start: 7mm; }
+.box { padding: 5mm; background: var(--role-field); border-inline-start: 1.5mm solid var(--role-accent); break-inside: avoid; }
+.sign, .sign svg { width: 8mm; height: 8mm; }
+.sign { float: inline-end; }
+.hint { padding-inline-start: 4mm; border-inline-start: 1mm solid var(--role-accent); break-inside: avoid; }

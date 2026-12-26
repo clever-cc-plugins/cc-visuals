@@ -37,7 +37,7 @@ A public plugin in the clever-cc-plugins marketplace that turns a topic, an idea
 1. Foundation, onboarding, self-contained posts: single image and document post, each with post text. Released as v0.1.0.
 2. Vector graphics for running text, together with bringing an existing design system into the kit completely. Documents and print build on both. Built as `text-graphics` and as a part of `visuals-onboarding`, accepted by the owner on 2026-12-25.
    - 2b. Creating a new design system with the user, with positioning (cc-concept), brand voice (cc-content) and personal branding strategy (cc-career) as inputs when they exist. It holds up no other stage and can come later.
-3. Designed PDF documents
+3. Designed PDF documents, with templates that live in the kit of the project. Built as `pdf-document` and as a part of `visuals-onboarding`, accepted by the owner on 2026-12-26.
 4. Print-ready PDFs with color management
 5. Images with a photo or a generated motif: share images, headers, banners, decorative images. After this stage a project with its own visual setup can switch.
 6. Presentations and Office templates
@@ -51,6 +51,7 @@ Each stage gets its own design, approved by the owner before anything is built.
 - **Graphics for running text are not only diagrams (owner, 2026-12-25).** The term covers every visual that needs no pixels and loosens up a longer text: charts and flows as well as number tiles, step cards, comparisons, schematic drawings, plans and sketches of interfaces.
 - **Two engines, chosen by output (owner, 2026-12-25).** The browser renders posts, images and later video. WeasyPrint makes designed documents and print files, because Chromium supports neither running headers from the content nor bleed nor CMYK. Python and Pango are needed only by those who make such documents.
 - **Drawings are reused, not redrawn (owner, 2026-12-25).** An SVG made for a text can also be placed in a social image (stage 5) or on a slide (stage 6). Each output still checks the drawing at its own size, because type that is legible in a document can be too small on a phone.
+- **Document types belong to the project (owner, 2026-12-26).** What people need as a designed PDF differs too much for ready-made types in the plugin. A report, a CV or a whitepaper is a template in the design kit; the plugin brings structure, page breaks, accessibility and checks.
 - **Presentations are shared with cc-coach (owner, 2026-12-25).** `presentation-coach` keeps message, structure, objections, notes and the editing of the file. cc-visuals chooses the form per slide, makes the graphics and, on request, a PowerPoint template from the kit. Each works without the other.
 - **Replace a project's own visual setup only as a whole (owner, 2026-12-25).** Some projects already have a working design system with their own tools: diagrams as SVG, designed PDFs with templates and print files, all built on the same rules. The plugin takes over there only when it can do everything that works today, and when it can bring the existing design system into the kit format. Until then such a project keeps its own setup, and no kit is added next to it, because two places for the same colors and rules drift apart. Before planning a later stage, list what such a project can do today and use the list as its acceptance test.
 

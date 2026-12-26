@@ -60,6 +60,18 @@
         "accent": "{color.apple}",
         "on-accent": "{color.cream}",
         "line": "{color.bark}"
+      },
+      "document": {
+        "surface": "{color.cream}",
+        "field": "{color.mauve}",
+        "text": "{color.plum}",
+        "muted": "{color.bark}",
+        "accent": "{color.apple}",
+        "line": "{color.bark}",
+        "cover": "{color.plum}",
+        "glow": "{color.apricot}",
+        "on-accent": "{color.cream}",
+        "on-cover": "{color.cream}"
       }
     }
   },
@@ -115,5 +127,99 @@
       12
     ],
     "connectors": "free"
+  },
+  "documents": {
+    "templates": {
+      "almanac": {
+        "use": "Longer texts that are read from start to end",
+        "css": [
+          "documents/almanac.css"
+        ],
+        "opening": "documents/cover.html",
+        "settings": {
+          "season": {
+            "kind": "text"
+          },
+          "picture": {
+            "kind": "picture",
+            "required": true
+          },
+          "topics": {
+            "kind": "list"
+          }
+        },
+        "contents": "after-opening",
+        "contentsDepth": 2,
+        "blocks": {
+          "chapter": {
+            "html": "documents/chapter.html",
+            "takes": "heading",
+            "settings": {
+              "picture": {
+                "kind": "picture"
+              }
+            }
+          },
+          "numbered": {
+            "html": "documents/numbered.html",
+            "takes": "heading"
+          },
+          "aside": {
+            "html": "documents/aside.html",
+            "takes": "nothing",
+            "place": "margin",
+            "settings": {
+              "text": {
+                "kind": "text",
+                "required": true
+              }
+            }
+          },
+          "closing": {
+            "html": "documents/closing.html",
+            "takes": "nothing",
+            "settings": {
+              "thanks": {
+                "kind": "text",
+                "default": "{title}"
+              }
+            }
+          }
+        },
+        "automatic": {
+          "heading-2": "chapter",
+          "numbered-heading-2": "numbered",
+          "end": "closing"
+        },
+        "figures": "page",
+        "maxPages": 40
+      }
+    },
+    "pictures": {
+      "folders": [
+        "../brand/pictures"
+      ],
+      "fallback": {
+        "file": "../brand/pictures/pattern.jpg",
+        "alt": "A pattern of hexagons"
+      },
+      "marked": {
+        "nameContains": "-generated",
+        "word": "generated",
+        "required": true
+      }
+    },
+    "minType": "7pt",
+    "edge": "5mm",
+    "language": {
+      "en": {
+        "contents": "In this almanac",
+        "words": {
+          "chapter": "Chapter",
+          "generated": "Picture made with AI"
+        },
+        "keepTogether": []
+      }
+    }
   }
 }

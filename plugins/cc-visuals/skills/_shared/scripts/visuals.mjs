@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
@@ -10,10 +11,11 @@ import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeMani
 import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { approveSamples, checkSamplesStale, compareSamples } from "./lib/samples.mjs";
+import { approveSamples, checkDocumentSamples, checkSamplesStale, compareSamples, needsBrowser } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
 
@@ -23,6 +25,7 @@ class UsageError extends Error {}
 const usage = `Usage: visuals.mjs <command> [options]
 
   setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
+  setup --documents [--install-documents]
   import-tokens <tokens.json of a Claude design system> --out <file>
   validate --kit <dir> [--project <dir>] [--data <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -30,6 +33,8 @@ const usage = `Usage: visuals.mjs <command> [options]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
+  document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --replace-protected | --numbered] [--data <dir>]
+  pages <file.pdf> [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -44,8 +49,15 @@ const commands = {
       "install-library": { type: "boolean" },
       "install-browser": { type: "boolean" },
       "self-test": { type: "boolean" },
+      documents: { type: "boolean" },
+      "install-documents": { type: "boolean" },
     },
     async run({ values }) {
+      if (values.documents) {
+        if (values["install-documents"]) await installDocuments();
+        const documents = await documentSetup();
+        return { code: documents.nextSteps.length ? 2 : 0, output: { documents } };
+      }
       if (values["install-library"]) {
         if (!values.data) throw new UsageError("--install-library needs --data <dir>");
         await installLibrary(values.data);
@@ -75,14 +87,14 @@ const commands = {
       if (!values.kit) throw new UsageError("validate needs --kit <dir>");
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
-      const { browser } = await launch({ dataDir: values.data });
+      const { browser } = Object.keys(kit.frames).length ? await launch({ dataDir: values.data }) : {};
       try {
-        const sizes = Object.keys(kit.frames).length ? await centreSizes(browser, kit) : {};
+        const sizes = browser ? await centreSizes(browser, kit) : {};
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
         const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
-        return { code: 0, output: { errors, warnings: kit.warnings, version: kit.version, worlds, frames, graphics: describeGraphics(kit) } };
+        return { code: 0, output: { errors, warnings: [...kit.warnings, ...(await checkDocumentSamples(kit))], version: kit.version, worlds, frames, graphics: describeGraphics(kit), documents: describeDocuments(kit) } };
       } finally {
-        await browser.close();
+        await browser?.close();
       }
     },
   },
@@ -196,6 +208,36 @@ const commands = {
       return kit ? { code: 0, output: { icons: findIcons(kit, words) } } : { code: 1, output: { errors } };
     },
   },
+  document: {
+    positionals: Infinity,
+    options: { ...kitOptions, final: { type: "boolean" }, out: { type: "string" }, replace: { type: "boolean" }, "replace-protected": { type: "boolean" }, numbered: { type: "boolean" } },
+    async run({ values, positionals }) {
+      if (!values.kit || !positionals.length) throw new UsageError("document needs Markdown files and --kit <dir>");
+      const files = [...new Set(positionals.map((file) => resolve(file)))];
+      for (const file of files) if (!/\.(md|markdown)$/i.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not a Markdown file`);
+      if ([values.replace, values["replace-protected"], values.numbered].filter(Boolean).length > 1) throw new UsageError("Use only one of --replace, --replace-protected and --numbered");
+      if (values.out && files.length > 1) throw new UsageError("--out works with one text only");
+      if (values.out && extname(values.out).toLowerCase() !== ".pdf") throw new UsageError("--out must end in .pdf");
+      const targets = new Map(files.map((file) => [file, values.out ? resolve(values.out) : `${file.slice(0, -extname(file).length)}.pdf`]));
+      if (new Set(targets.values()).size < files.length) throw new UsageError("Two of these texts would get the same PDF");
+      for (const target of targets.values()) if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${target} is a folder`);
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      if (!kit.documents) return { code: 1, output: { errors: [{ field: "documents", message: "this kit has no part for documents yet" }] } };
+      const { documents, engine } = await makeDocuments(kit, files, targets, values);
+      return { code: documents.some((d) => d.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { documents, findings: checkSamplesStale(kit, engine) } };
+    },
+  },
+  pages: {
+    positionals: 1,
+    options: {},
+    async run({ values, positionals: [file] }) {
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist`);
+      const pages = await drawPages(resolve(file), values.data);
+      if (!pages) throw new UsageError(`${file} cannot be read as a PDF`);
+      return { code: 0, output: { pages } };
+    },
+  },
   samples: {
     options: { ...kitOptions, approve: { type: "boolean" }, compare: { type: "boolean" } },
     async run({ values }) {
@@ -203,13 +245,13 @@ const commands = {
       if (Boolean(values.approve) === Boolean(values.compare)) throw new UsageError("samples needs either --approve or --compare");
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
-      const { browser, info } = await launch({ dataDir: values.data });
+      const { browser, info } = needsBrowser(kit) ? await launch({ dataDir: values.data }) : {};
       try {
         const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit);
         if (!output) throw new UsageError("The samples were never approved. Look at them and run samples --approve first.");
         return { code: output.findings.some((f) => f.severity === "block") ? 1 : 0, output };
       } finally {
-        await browser.close();
+        await browser?.close();
       }
     },
   },

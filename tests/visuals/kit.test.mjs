@@ -3,7 +3,7 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { test } from "node:test";
 import { loadKit } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/kit.mjs";
-import { brokenKit, copyProject, kitDir, kitNames, makePiece, projectDir, runCli, tempDir } from "./helpers.mjs";
+import { brokenKit, copyProject, kitDir, kitNames, makePiece, projectDir, runCli, tempDir, tryWrongValues } from "./helpers.mjs";
 
 for (const name of kitNames)
   test(`${name} is valid`, async () => {
@@ -42,26 +42,8 @@ for (const [label, mutate, field, files] of [
 ])
   test(label, async () => assert.deepEqual((await brokenKit("harbor", mutate, files)).errors.map((e) => e.field), [field]));
 
-test("no wrong value in kit.json stops the check, and each is named", async () => {
-  const { project, kit: path } = copyProject("harbor");
-  const file = join(path, "kit.json");
-  const original = readFileSync(file, "utf8");
-  const places = (value, at = []) => [at, ...(value !== null && typeof value === "object" ? Object.keys(value).flatMap((key) => places(value[key], [...at, key])) : [])];
-  for (const at of places(JSON.parse(original)))
-    for (const wrong of [null, "nope", 5, [], [null], {}]) {
-      const root = { json: JSON.parse(original) };
-      const parent = at.slice(0, -1).reduce((value, key) => value[key], root.json);
-      const isGroup = typeof (at.length ? parent[at.at(-1)] : parent) === "object";
-      if (at.length) parent[at.at(-1)] = wrong;
-      else root.json = wrong;
-      writeFileSync(file, JSON.stringify(root.json));
-      const label = `${at.join(".") || "kit.json"} = ${JSON.stringify(wrong)}`;
-      const { kit, errors } = await loadKit(path, project).catch((error) => assert.fail(`${label}: ${error.stack}`));
-      assert.equal(kit === null, errors.length > 0, label);
-      assert.ok(errors.every((e) => e.field && e.message), label);
-      if (isGroup && ["nope", 5].includes(wrong)) assert.ok(errors.length, `${label} is accepted`);
-    }
-});
+// The part for documents has as many values as all others together, so kit-documents.test.mjs tries it.
+test("no wrong value in kit.json stops the check, and each is named", () => tryWrongValues("harbor", (at) => at[0] !== "documents"));
 
 test("all errors are reported at once", async () => {
   const { kit, errors } = await brokenKit("harbor", (k) => {
@@ -127,6 +109,7 @@ test("a kit without a logo is valid", async () => {
   const withoutLogo = { "frames/poster.html": (s) => s.replace(/<img[^>]*>/, ""), "frames/sheet.html": (s) => s.replace(/<img[^>]*>/, "") };
   const { kit, errors } = await brokenKit("harbor", (k) => {
     delete k.logos;
+    delete k.documents;
     delete k.worlds.dusk.logos;
   }, withoutLogo);
   assert.deepEqual(errors, []);
