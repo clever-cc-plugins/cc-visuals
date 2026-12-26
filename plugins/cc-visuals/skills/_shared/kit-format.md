@@ -151,7 +151,12 @@ All values above are examples. Everything here is required for posts, except `lo
 | `language.<code>`                 | `contents` (heading of the contents), `labels.<template>`, `words.<name>` for what HTML parts and choices show, `keepTogether` for word groups that no line break may divide. The plugin ships no words of its own   |
 | `worlds.<name>.document`          | the roles for documents, beside `bold`, `quiet` and `graphic`. Every world needs the roles of `graphic` and all roles that a stylesheet or a `data-color` names                                                      |
 
-`validate` lists all of this under `documents`. For each template it warns when no sample shows it.
+`validate` lists all of this under `documents`. It also warns about the samples:
+
+- `sample-missing`: no sample shows this template. Make one, otherwise nobody notices when an update shifts its look.
+- `figures-missing`: the sample shows no figure although the template names a placement. Add one, so that the width can be checked.
+- `figures-differ`: figures have another width in the sample than the placement says. Correct `shownAt`, because graphics are drawn for it.
+- `samples-unchecked`: PDF documents cannot be made on this system, so the samples were not looked at.
 
 A sample is a folder in `samples/` with a `document.md`, a short text that shows everything the template can do. Its pictures are named relative to this folder.
 

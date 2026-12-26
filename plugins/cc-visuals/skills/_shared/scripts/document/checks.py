@@ -94,7 +94,9 @@ def lost(pages, tree, source):
     shown = {}
     for page in pages:
         for text in page.texts:
-            if text.container is not None and not text.generated:
+            # A heading in the contents does not replace the heading itself.
+            in_contents = any(el.get("data-part") == "contents" for el in tree.around(text.element))
+            if text.container is not None and not text.generated and not in_contents:
                 shown[text.container] = shown.get(text.container, "") + text.text
     everything = "\n".join(squeezed(text) for text in shown.values())
     wanted = Counter(squeezed(text) for text, _ in source.texts)

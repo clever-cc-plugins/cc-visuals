@@ -39,7 +39,7 @@ test("every code the tool reports is explained with its severity, and no other",
 });
 
 test("every attribute, setting and instruction is explained", () => {
-  for (const name of ["slot", "has", "word", "logo", "color", "note", "part", "block", "place", "level", "columns", "align", "loose", "template", "world"]) assert.match(format, new RegExp(`data-${name}\\b`), `data-${name}`);
+  for (const name of ["slot", "has", "word", "logo", "color", "stroke", "note", "part", "block", "place", "level", "columns", "align", "loose", "template", "world"]) assert.match(format, new RegExp(`data-${name}\\b`), `data-${name}`);
   for (const kind of ["text", "date", "icon", "picture", "logo", "choice", "list"]) assert.match(format, new RegExp(`^\\| \`${kind}\``, "m"), kind);
   for (const name of ["skip", "contents", "opening", "page-break"]) assert.ok(format.includes(`<!-- doc: ${name} -->`), name);
 });
