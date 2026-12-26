@@ -4,11 +4,11 @@ import json
 import re
 import unicodedata
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, unquote, urlparse
+from urllib.request import url2pathname
 from xml.etree import ElementTree
 
 SVG = "{http://www.w3.org/2000/svg}"
-
 
 # Addresses that mean the same on every computer. Any other would name a file or a program of this one.
 SHAREABLE = re.compile(r"(?:https?|mailto|tel):|#", re.IGNORECASE)
@@ -16,29 +16,48 @@ SHAREABLE = re.compile(r"(?:https?|mailto|tel):|#", re.IGNORECASE)
 
 def locate(address, folder, root):
     """The file behind a relative address, if it exists inside the project."""
-    if re.match(r"[a-z][a-z0-9+.-]*:|//", address, re.IGNORECASE):
+    address = unquote(address)
+    # Backslashes and drives are plain names here, but on Windows they can lead to another computer.
+    if re.match(r"[a-z][a-z0-9+.-]*:|/", address, re.IGNORECASE) or "\\" in address:
         return None
-    path = (Path(folder) / unquote(address)).resolve()
+    path = (Path(folder) / address).resolve()
     return path if path.is_file() and path.is_relative_to(Path(root).resolve()) else None
 
 
-def graphic_of(address, folder):
-    """The SVG that an exported picture was made from, or the SVG itself. None for everything else."""
-    path = folder / unquote(address)
-    if path.suffix.lower() == ".svg":
-        return path if path.is_file() else None
-    source = path.parent.parent / f"{path.stem}.svg"
-    try:
-        records = json.loads((source.parent / "manifest.json").read_text("utf-8"))["graphics"]
-        exports = records[path.stem]["exports"]
-    except (OSError, ValueError, KeyError, TypeError):
+def file_of(url):
+    """The file behind a file address. None for all others, and for files on another computer."""
+    parts = urlparse(url)
+    path = unquote(parts.path)
+    if parts.scheme != "file" or parts.netloc or path.startswith("//") or "\\" in path:
         return None
-    return source if f"{path.parent.name}/{path.name}" in exports and source.is_file() else None
+    return Path(url2pathname(parts.path))
 
 
-def description(address, folder):
+def name_of(url):
+    return unquote(url).rpartition("/")[2]
+
+
+def record_of(svg):
+    """What the tool noted about a graphic it has drawn, or None."""
+    try:
+        return json.loads((svg.parent / "manifest.json").read_text("utf-8"))["graphics"].get(svg.stem)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def graphic_of(file, root):
+    """The SVG that an exported picture was made from, or the SVG itself. None for everything else."""
+    if file.suffix.lower() == ".svg":
+        return file
+    source = locate(f"../{quote(file.stem)}.svg", file.parent, root)
+    exports = (record_of(source) or {}).get("exports", []) if source else []
+    return source if f"{file.parent.name}/{file.name}" in exports else None
+
+
+def description(address, folder, root):
     """The alternative text that a graphic of the project carries itself, or None."""
-    source = graphic_of(address, Path(folder))
+    file = locate(address, folder, root)
+    source = graphic_of(file, root) if file else None
     try:
         element = ElementTree.parse(source).find(f"{SVG}desc") if source else None
     except (OSError, ElementTree.ParseError):
@@ -63,12 +82,12 @@ def resolve(address, folder, root):
     file = locate(address, folder, root)
     if not file:
         return None, "file-refused"
-    source = graphic_of(address, Path(folder))
+    source = graphic_of(file, root)
     if not source:
         return file, None
     if not needs_picture(source):
-        return source.resolve(), None
+        return source, None
     if file.suffix.lower() != ".svg":
         return file, None
-    picture = file.parent / "export" / f"{file.stem}.png"
-    return (picture, None) if picture.is_file() and graphic_of(f"export/{picture.name}", file.parent) else (None, "graphic-needs-picture")
+    picture = locate(f"export/{quote(file.stem)}.png", file.parent, root)
+    return (picture, None) if picture and graphic_of(picture, root) else (None, "graphic-needs-picture")

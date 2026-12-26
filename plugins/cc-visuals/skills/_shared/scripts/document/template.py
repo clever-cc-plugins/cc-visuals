@@ -20,8 +20,12 @@ PART = re.compile(r"(?:left|center|right|top|bottom|\d{1,3}%)(?: (?:left|center|
 UNIT = re.compile(r"(?<=\d) (?=(?:%|‰|°C?|€|\$|£|[kcmµ]?m[²³]?|[kmµ]?g|t|[mc]?l|[kMGT]B|[kMG]?W|kWh|h|min|s)(?!\w))")
 # Rules every template needs. They come first, so that a template can overrule them.
 BASE = """
-html { hyphenate-character: "-"; }
+html { hyphenate-character: "-"; hyphenate-limit-chars: 7 3 3; }
+code, pre { font-family: inherit; }
 img { max-width: 100%; }
+/* The usual circle is missing in many fonts. :where keeps every rule of the kit stronger. */
+:where(li) ul { list-style-type: "– "; }
+li > dd { display: block; margin: 0; }
 [data-align="right"] { text-align: right; }
 [data-align="center"] { text-align: center; }
 .picture-note { display: block; }
@@ -30,6 +34,9 @@ img { max-width: 100%; }
 [data-place="margin"] { float: right; clear: right; break-inside: avoid; }
 [data-page-break] { break-after: page; }
 """
+
+# What an entry of a list may hold beside its text without needing a body of its own.
+IN_A_LINE = {"a", "b", "br", "code", "em", "i", "img", "ol", "s", "span", "strong", "sub", "sup", "ul"}
 
 
 class Stop(Exception):
@@ -251,6 +258,19 @@ class Dresser:
             self.warn("link-local", address, "This link leads to a place on this computer, so it became plain text.", line=int(link.get("data-line", 0)) or None)
             link.tag = "span"
             link.attrib.clear()
+
+    def list_entries(self, page):
+        """An entry with blocks in it needs one element around its content. WeasyPrint makes only <dd> the body of an
+        entry; without it the blocks would stand beside the body, which PDF/UA forbids."""
+        for entry in page.iter("li"):
+            if all(child.tag in IN_A_LINE for child in entry):
+                continue
+            inner = Element("dd")
+            inner.text, entry.text = entry.text, None
+            inner.extend(list(entry))
+            for child in list(entry):
+                entry.remove(child)
+            entry.append(inner)
 
     # HTML parts of the kit
 
@@ -487,6 +507,7 @@ class Dresser:
                 page.append(self.block(template["automatic"][place], {}, None))
         self.links(page)
         self.keep_together(page)
+        self.list_entries(page)
         return f"<!doctype html>{to_html(root)}"
 
     def keep_together(self, element):

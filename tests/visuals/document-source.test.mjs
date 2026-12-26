@@ -23,11 +23,12 @@ describe("documents: from Markdown to structure", () => {
     mkdirSync(join(dir, "graphics/export"), { recursive: true });
     writeFileSync(join(dir, "graphics/gate.svg"), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><title>Gate</title><desc>A gate for wet hulls.</desc></svg>');
     writeFileSync(join(dir, "graphics/manifest.json"), '{"graphics":{"gate":{"exports":["export/gate.png"]}}}');
+    writeFileSync(join(dir, "graphics/export/gate.png"), "png");
     results = await documentPython(
       `import assets, source
 html = lambda el: source.to_html(el) if el is not None else None
 def show(text):
-    s = source.read_source(text, lambda path: assets.description(path, Path(job["dir"])))
+    s = source.read_source(text, lambda path: assets.description(path, job["dir"], job["dir"]))
     return {"settings": s.settings, "title": html(s.title), "lang": s.lang, "author": s.author, "date": s.date, "html": html(s.body), "texts": s.texts, "findings": s.findings}
 answer = {label: show(text) for label, text in job["sources"].items()}`,
       { sources, dir },
@@ -141,7 +142,7 @@ answer = {label: show(text) for label, text in job["sources"].items()}`,
     assert.equal(r.html.replace(/ data-line="\d+"/g, ""), '<main><table data-columns="2"><thead><tr><th>a</th><th data-align="right">b</th></tr></thead><tbody><tr><td>1</td><td data-align="right">2</td></tr></tbody></table></main>'));
   read("a footnote stands where it is mentioned", "One[^1], again[^1], two[^b].\n\n[^1]: First *note*.\n\n    More.\n[^b]: Second.", (r) => {
     assert.match(r.html, /One<span class="footnote">First <em>note<\/em>\.<br>More\.<\/span>, again<sup class="footnote-again">1<\/sup>, two<span class="footnote">Second\.<\/span>\./);
-    assert.ok(r.texts.some(([text]) => text.includes("First note.")));
+    assert.ok(r.texts.some(([text]) => text === "First note. More."));
   });
   read("a footnote that nobody mentions is refused", "One.\n\n[^z]: Lost.", (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 2)), [["footnote-unused", "block"]]));
   read("a footnote with a list is refused", "One[^1].\n\n[^1]: a\n\n    - b", (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 3)), [["footnote-refused", "block", 1]]));

@@ -14,6 +14,7 @@ The Node part starts it and decides which files are kept. Exit code 3: something
 """
 
 import json
+import logging
 import sys
 
 
@@ -31,6 +32,9 @@ from pathlib import Path
 
 import assets
 import pypdfium2
+from checks import check
+from findings import block
+from layout import Tree, read_pages
 from source import read_source, text_of
 from template import build_html
 from weasyprint.urls import URLFetcher
@@ -38,6 +42,16 @@ from weasyprint.urls import URLFetcher
 DPI = 110  # Of the page images.
 PICTURE_DPI = 200  # Pictures with more pixels are reduced to this.
 VARIANT = "pdf/ua-1"
+
+messages = []  # What WeasyPrint says about the document it works on.
+
+
+class Listener(logging.Handler):
+    def emit(self, record):
+        messages.append(record.getMessage())
+
+
+logging.getLogger("weasyprint").handlers = [Listener(logging.WARNING)]
 
 
 class Fetcher(URLFetcher):
@@ -49,7 +63,8 @@ class Fetcher(URLFetcher):
         self.refused = []
 
     def fetch(self, url, headers=None):
-        path = Path.from_uri(url).resolve() if url.startswith("file:") else None
+        file = assets.file_of(url)
+        path = file.resolve() if file else None
         if not path or not path.is_relative_to(self.root):
             self.refused.append(url)
             raise ValueError(f"not allowed: {url}")
@@ -57,19 +72,25 @@ class Fetcher(URLFetcher):
 
 
 def build(document, kit, images):
-    source = read_source(document["source"], lambda address: assets.description(address, document["dir"]))
+    source = read_source(document["source"], lambda address: assets.description(address, document["dir"], kit["root"]))
     html, info = build_html(source, kit, document["dir"], document.get("template"), document.get("world"))
     info = {**info, "title": text_of(source.title) if source.title is not None else None, "lang": source.lang, "pageCount": 0}
     result = {"id": document["id"], "pdf": None, "pages": [], "findings": source.findings, "info": info}
     if html is None:
         return result
     fetcher = Fetcher(kit["root"])
-    rendered = weasyprint.HTML(string=html, url_fetcher=fetcher).render(pdf_variant=VARIANT)
+    messages.clear()
+    page = weasyprint.HTML(string=html, url_fetcher=fetcher)
+    rendered = page.render(pdf_variant=VARIANT)
     folder = images / document["id"]
     folder.mkdir(parents=True, exist_ok=True)
     pdf = folder / "document.pdf"
     rendered.write_pdf(pdf, pdf_variant=VARIANT, dpi=PICTURE_DPI)
     info["pageCount"] = len(rendered.pages)
+    tree = Tree(page.etree_element)
+    pages = read_pages(rendered, tree)
+    source.findings += check(pages, tree, pdf, source, kit, kit["documents"]["templates"][info["template"]], messages)
+    source.findings += [block("file-refused", url, "This address lies outside the project, so nothing was loaded.") for url in dict.fromkeys(fetcher.refused)]
     return {**result, "pdf": str(pdf), "pages": draw(pdf, folder)}
 
 

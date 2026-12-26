@@ -58,11 +58,14 @@ def move_content(origin, target):
 
 
 def text_of(element):
+    """The text without its footnotes."""
+
     def parts(el):
         yield el.text or ""
         for child in el:
             yield " " if child.tag == "br" else ""
-            yield from parts(child)
+            if child.get("class") != "footnote":
+                yield from parts(child)
             yield child.tail or ""
 
     return " ".join("".join(parts(element)).split())
@@ -304,6 +307,7 @@ class Builder:
             if i:
                 SubElement(note, "br")
             self.inline(note, child.children[0].children, child.map[0] + 1)
+        self.source.texts.append((text_of(note), line))
 
     def words(self, target, nodes, line):
         """Fills an element with the content of a line of text and remembers what readers have to find in the PDF."""

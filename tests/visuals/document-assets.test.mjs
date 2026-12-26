@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
-import { copyProject, dressed, madeDocuments, pdfAttachments } from "./helpers.mjs";
+import { copyProject, documentPython, dressed, madeDocuments, pdfAttachments } from "./helpers.mjs";
 
 const codes = ({ findings }) => findings.map((f) => [f.code, f.severity, f.text, f.line]);
 const almanac = (text, more = "") => `---\ntitle: T\nlang: en\ndocument:\n  template: almanac\n  picture: brand/pictures/rows.jpg\n  picture-alt: Rows\n  picture-marked: no${more}\n---\n\n${text}`;
@@ -17,22 +17,26 @@ const read = (label, text, check, more) => {
 const image = (r) => r.html.match(/<main>.*?<img [^>]*src="file:\/\/([^"]*)"/s)?.[1].split("/project/")[1];
 
 describe("documents: pictures, graphics and links", () => {
+  const { project, kit } = copyProject("orchard");
   before(async () => {
-    const { project, kit } = copyProject("orchard");
     const write = (file, data) => (mkdirSync(join(project, file, ".."), { recursive: true }), writeFileSync(join(project, file), data));
     for (const [name, label] of [["gate", "Gate"], ["sahn", "\u0635\u062d\u0646"], ["marks", "a\u0303\u0332"], ["loose", "Gate"]]) {
       write(`graphics/${name}.svg`, drawing(label));
       write(`graphics/export/${name}.png`, "png");
     }
     const exported = (name) => ({ exports: [`export/${name}.png`] });
-    write("graphics/manifest.json", JSON.stringify({ graphics: { gate: exported("gate"), sahn: exported("sahn"), marks: { exports: [] } } }));
+    writeFileSync(join(project, "../secret.svg"), drawing("Secret"));
+    symlinkSync(join(project, "../secret.svg"), join(project, "graphics/away.svg"));
+    write("graphics/export/away.png", "png");
+    write("graphics/manifest.json", JSON.stringify({ graphics: { gate: exported("gate"), away: exported("away"), sahn: exported("sahn"), marks: { exports: [] } } }));
     write("pictures/Boot & Käse #1.jpg", "jpg");
     write("pictures/tree-generated.jpg", "jpg");
+    for (const name of ["\\\\server\\a.png", "C:\\a.png"]) write(name, "png"); // Plain names here, other places on Windows.
     symlinkSync("/etc/hostname", join(project, "pictures/link.jpg"));
     results = await dressed(null, sources, { project, kit });
   });
 
-  for (const [label, address] of [["on the network", "https://example.com/a.png"], ["without a scheme", "//example.com/a.png"], ["as a file address", "file:///etc/hostname"], ["outside the project", "../../etc/hostname"], ["behind a link that leads outside", "pictures/link.jpg"], ["that does not exist", "nope.png"]])
+  for (const [label, address] of [["on the network", "https://example.com/a.png"], ["without a scheme", "//example.com/a.png"], ["as a file address", "file:///etc/hostname"], ["outside the project", "../../etc/hostname"], ["behind a link that leads outside", "pictures/link.jpg"], ["that does not exist", "nope.png"], ["on another computer in the way of Windows", "%5C%5Cserver%5Ca.png"], ["with an encoded absolute path", "%2Fetc%2Fhostname"], ["with an encoded drive", "C%3A%5Ca.png"]])
     read(`refused: a picture ${label}`, `Text.\n\n![A](${address})`, (r) => {
       assert.deepEqual(codes(r), [["file-refused", "block", address, 13]]);
       assert.doesNotMatch(r.html, /<img [^>]*src="(?!file:[^"]*project)/);
@@ -46,6 +50,17 @@ describe("documents: pictures, graphics and links", () => {
   read("a graphic with Arabic labels stays a picture", "![Gate](graphics/export/sahn.png)", (r) => assert.equal(image(r), "graphics/export/sahn.png"));
   read("an SVG with Arabic labels becomes a picture", "![Gate](graphics/sahn.svg)", (r) => assert.equal(image(r), "graphics/export/sahn.png"));
   read("an SVG that needs a picture and has none", "![Gate](graphics/marks.svg)", (r) => assert.deepEqual(codes(r), [["graphic-needs-picture", "block", "graphics/marks.svg", 11]]));
+  test("the text of a graphic outside the project is not read", async () => {
+    const code = `import assets
+answer = [assets.description(a, job["project"] + "/graphics", job["project"]) for a in ("gate.svg", "../../secret.svg", "away.svg", "export/away.png")]`;
+    assert.deepEqual(await documentPython(code, { project }), ["Drawn", null, null, null]);
+  });
+  test("addresses of files that name another computer are none", async () => {
+    const code = `import assets
+answer = [str(assets.file_of(u)) for u in ("file:///a%20b/c%23.png", "file://server/a.png", "file:////server/a.png", "file:///%5C%5Cserver/a.png", "file:///%2Fserver/a.png", "https://example.com/a.png")]`;
+    assert.deepEqual(await documentPython(code, {}), ["/a b/c#.png", "None", "None", "None", "None", "None"]);
+  });
+  read("a graphic whose SVG leads outside the project stays a picture", "![Gate](graphics/export/away.png)", (r) => assert.equal(image(r), "graphics/export/away.png"));
   read("an image without an alternative text", "![](pictures/tree-generated.jpg)", (r) => assert.deepEqual(codes(r), [["alt-missing", "block", "pictures/tree-generated.jpg", 11]]));
 
   for (const address of ["notes/a.md", "file:///home/me/a.pdf", "/etc/hostname", "C:\\a.pdf", "javascript:alert(1)"])

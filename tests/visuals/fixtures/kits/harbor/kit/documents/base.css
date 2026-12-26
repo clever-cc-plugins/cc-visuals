@@ -12,6 +12,7 @@ ul, ol { padding-inline-start: 5mm; }
 li + li { margin-block-start: 1mm; }
 a { color: var(--role-accent); }
 p { orphans: 2; widows: 2; }
+main p { max-width: 145mm; }
 code { font-size: 0.95em; }
 pre { white-space: pre-wrap; padding: 3mm; background: var(--role-field); }
 table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
