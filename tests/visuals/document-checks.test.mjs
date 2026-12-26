@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
-import { assertAccessible, documentPython, documentText, kitDir, madeDocuments, pdfText, tempDir } from "./helpers.mjs";
+import { assertAccessible, documentPython, documentText, kitDir, madeDocuments, pdfImages, pdfText, tempDir } from "./helpers.mjs";
 
 const png = (width, height) => {
   // The smallest gray PNG of this size.
@@ -156,6 +156,12 @@ describe("documents: checks", { concurrency: 2 }, () => {
     const css = "@page { margin: 24mm 20mm 22mm 72mm } .aside { margin-right: 0; margin-inline-end: -52mm }";
     const { one } = await madeDocuments("orchard", { one: source }, { change, files: { "kit/documents/almanac.css": readFileSync(join(kitDir("orchard"), "documents/almanac.css"), "utf8") + css } });
     assert.deepEqual(one.findings.map(shown), []);
+  });
+
+  test("pictures with more pixels than paper can show are reduced", async () => {
+    const { one } = await madeDocuments("harbor", { one: text("harbor", "![A](huge.png)") }, { files: { "huge.png": png(3000, 1500) } });
+    const resolutions = (await pdfImages(one.pdf)).split("\n").slice(2).filter(Boolean).map((line) => Number(line.trim().split(/\s+/)[12]));
+    assert.ok(resolutions.length && resolutions.every((ppi) => ppi > 150 && ppi <= 201), String(resolutions));
   });
 
   test("a large file is named", async () => {

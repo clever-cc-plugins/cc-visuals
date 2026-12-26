@@ -49,7 +49,7 @@ They are HTML comments, so they stay invisible wherever else the text is shown. 
 | `<!-- doc: page-break -->`                   | a new page; a last resort, because it is wrong again after the next change                |
 | `<!-- doc: <block> name="value" -->`         | uses a block of the template                                                              |
 
-`validate` lists the blocks of each template with what they take: the next `section` (a heading with everything below it), the next `heading`, the next `element` (paragraph, list, quotation, table, image) or `nothing`. A value stands in double or single quotation marks. Blocks listed under `automatic` appear without an instruction; an instruction before the same place wins.
+`validate` lists the blocks of each template with what they take: the next `section` (a heading with everything below it), the next `heading`, the next `element` (paragraph, list, quotation, table, image) or `nothing`. A value stands in double or single quotation marks. Blocks listed under `automatic` appear without an instruction; an instruction before the same place wins. A block for the start or the end is left out when the text sets it anywhere itself, for example with other settings.
 
 ## The text
 

@@ -531,8 +531,9 @@ class Dresser:
         for place in ("start", "end"):
             if place == "end":
                 page.append(body)
-            if place in template["automatic"]:
-                page.append(self.block(template["automatic"][place], {}, None))
+            name = template["automatic"].get(place)
+            if name and not any(el.get("data-block") == name for el in body.iter()):  # The text may have set it itself.
+                page.append(self.block(name, {}, None))
         self.links(page)
         self.number_footnotes(page)
         self.keep_together(page)

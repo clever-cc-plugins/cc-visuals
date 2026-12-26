@@ -83,11 +83,11 @@ def build(document, kit, images):
     fetcher = Fetcher(kit["root"])
     messages.clear()
     page = weasyprint.HTML(string=html, url_fetcher=fetcher)
-    rendered = page.render(pdf_variant=VARIANT)
+    rendered = page.render(pdf_variant=VARIANT, dpi=PICTURE_DPI)
     folder = images / document["id"]
     folder.mkdir(parents=True, exist_ok=True)
     pdf = folder / "document.pdf"
-    rendered.write_pdf(pdf, pdf_variant=VARIANT, dpi=PICTURE_DPI)
+    rendered.write_pdf(pdf, pdf_variant=VARIANT)
     info["pageCount"] = len(rendered.pages)
     tree = Tree(page.etree_element)
     pages = read_pages(rendered, tree)

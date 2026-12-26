@@ -123,6 +123,7 @@ cases("orchard", [
     assert.deepEqual([...places].sort((a, b) => a - b), places);
     assert.match(r.html, /<p class="thanks" data-slot="thanks">T<\/p>/);
   }],
+  ["a block at the end that the text sets itself is not doubled", "Text.\n\n<!-- doc: closing -->", (r) => assert.equal(r.html.match(/data-block="closing"/g).length, 1)],
   ["contents are left out when there are no headings, and not doubled", "<!-- doc: contents -->\n\n## A", (r) => assert.equal(r.html.match(/data-part="contents"/g).length, 1)],
   ["headings get their block, numbered ones another", "## 1 One\n\n## 2 Two\n\n## Three", (r) => {
     assert.equal(r.html.match(/data-block="numbered"/g).length, 2);
