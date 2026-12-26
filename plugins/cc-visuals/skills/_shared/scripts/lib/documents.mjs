@@ -66,15 +66,16 @@ export async function documentSetup() {
 }
 
 export async function installDocuments() {
-  const { code, stderr } = await uv(["sync", "--locked", "--script", SCRIPT]);
-  if (code !== 0) throw new Error(`uv could not load the packages: ${stderr.trim()}`);
+  const result = await uv(["sync", "--locked", "--script", SCRIPT]).catch(() => null); // Without uv, documentSetup names the next step.
+  if (result && result.code !== 0) throw new Error(`uv could not load the packages: ${result.stderr.trim()}`);
 }
 
 // The kit as Python gets it: plain data, paths instead of functions, and the CSS that every template can rely on.
 export function kitForDocuments({ root, fonts, fallbackFonts, logos, iconsDir, worlds, worldLogos, defaultWorld, tokensCss, documents, graphics }) {
   const faces = fonts
     .filter((font) => !font.installed)
-    .map((font) => `@font-face { font-family: ${cssString(font.family)}; src: url("${pathToFileURL(font.file)}"); font-weight: ${font.weight}; font-style: ${font.style}; }`);
+    // WeasyPrint ignores a range of weights with a warning. The weights of a variable font work without it.
+    .map((font) => `@font-face { font-family: ${cssString(font.family)}; src: url("${pathToFileURL(font.file)}"); ${/ /.test(font.weight) ? "" : `font-weight: ${font.weight}; `}font-style: ${font.style}; }`);
   const families = [...new Set(fonts.map((font) => font.family))].map((family) => `${fontVariable(family)}: ${[...new Set([family, ...fallbackFonts])].map(cssString).join(", ")};`);
   const roles = Object.entries(worlds).map(([name, world]) => [name, `:root { ${Object.entries(world.document).map(([role, value]) => `--role-${role}: ${value};`).join(" ")} }`]);
   return {
@@ -107,12 +108,13 @@ async function runJob(job) {
 
 const statOf = (file) => lstatSync(file, { throwIfNoEntry: false });
 
-// The place for a PDF, and the names with a number beside it up to the first free one.
-function placesFor(target, numbered) {
-  const places = [target];
+// The place for a PDF. With `numbered` it is the first free one: nothing lies there, and no other text of this run goes there.
+function placeFor(target, numbered, taken) {
   const stem = target.slice(0, -extname(target).length);
-  for (let n = 2; numbered && statOf(places.at(-1)); n++) places.push(`${stem}-${n}.pdf`);
-  return places;
+  let place = target;
+  for (let n = 2; numbered && (statOf(place) || (place !== target && taken.has(place))); n++) place = `${stem}-${n}.pdf`;
+  taken.add(place);
+  return place;
 }
 
 // Why an existing PDF is not replaced unasked. The earlier version may already be with others, so only the user decides about it.
@@ -161,25 +163,25 @@ export async function makeDocuments(kit, files, targets, { final, replace, "repl
   const imagesDir = imagesFolder(data);
   for (const file of files) rmSync(join(imagesDir, idOf(file)), { recursive: true, force: true });
 
-  const places = new Map(files.map((file) => [file, final ? placesFor(targets.get(file), numbered) : []]));
-  const existing = [...places.values()].flat().filter((path) => statOf(path)?.isFile());
+  const taken = new Set(targets.values());
+  const places = new Map(final ? files.map((file) => [file, placeFor(targets.get(file), numbered, taken)]) : []);
+  const existing = [...places.values()].filter((path) => statOf(path)?.isFile());
   const built = await runDocuments({ kit, imagesDir, existing, documents: files.map((file) => ({ id: idOf(file), source: readFileSync(file, "utf8"), dir: dirname(file) })) });
 
   const documents = files.map((file, i) => {
     const { info, pages, pdf, findings } = built.documents[i];
     const result = { file, template: info.template ?? null, world: info.world ?? null, pageCount: info.pageCount, pages, pdf: null, findings, outdated: false };
     if (!final) return result;
-    const target = targets.get(file);
+    const place = places.get(file);
     if (!findings.some((f) => f.severity === "block")) {
-      const obstacle = (path) => built.existing[path] && inTheWay(built.existing[path]);
-      const free = places.get(file).find((path) => !obstacle(path) || replaceAny || (replace && obstacle(path).code === "pdf-exists"));
-      if (free) {
-        writeInside(dirname(free), basename(free), readFileSync(pdf));
-        return { ...result, pdf: free };
+      const obstacle = built.existing[place] && inTheWay(built.existing[place]);
+      if (!obstacle || replaceAny || (replace && obstacle.code === "pdf-exists")) {
+        writeInside(dirname(place), basename(place), readFileSync(pdf));
+        return { ...result, pdf: place };
       }
-      findings.push({ page: 0, text: basename(target), ...obstacle(target) });
+      findings.push({ page: 0, text: basename(place), ...obstacle });
     }
-    return { ...result, outdated: Boolean(statOf(target)) };
+    return { ...result, outdated: Boolean(statOf(targets.get(file))) };
   });
 
   const finished = documents.filter((d) => d.pdf);

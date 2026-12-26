@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SetupError } from "./browser.mjs";
@@ -15,6 +15,7 @@ const TOLERANCE = 2;
 const FIGURE_TOLERANCE = 0.02;
 const inMm = (px) => Math.round((px / 96) * 254) / 10;
 const SIDES = ["x", "y", "width", "height"];
+const UNCHECKED = { code: "samples-unchecked", detail: "The samples were not checked, because PDF documents cannot be made on this system yet. Run setup --documents." };
 
 const folder = (kit) => join(kit.dir, "samples");
 
@@ -79,14 +80,19 @@ async function withGraphicSample(browser, kit, file, use) {
   }
 }
 
-// Builds the samples that are documents, all in one run. Resolves to null if there are none.
+// Builds the samples that are documents, all in one run. `pages` are the images themselves. Resolves to null if there are none.
 async function buildDocuments(kit) {
   const names = sampleNames(kit).filter(isDocument(kit));
   if (!names.length) return null;
   if (!kit.documents) return { engine: null, results: names.map((sample) => ({ sample, findings: [{ code: "sample-invalid", severity: "block", page: 0, text: "documents", detail: "This sample is a document, but the kit has no part for documents." }] })) };
   const documents = names.map((name, i) => ({ id: String(i), source: readFileSync(documentFile(kit, name), "utf8"), dir: join(folder(kit), name), measure: true }));
-  const built = await runDocuments({ kit, imagesDir: mkdtempSync(join(tmpdir(), "cc-visuals-samples-")), documents });
-  return { engine: engineOf(built), results: names.map((sample, i) => ({ sample, ...built.documents[i] })) };
+  const imagesDir = mkdtempSync(join(tmpdir(), "cc-visuals-samples-"));
+  try {
+    const built = await runDocuments({ kit, imagesDir, documents });
+    return { engine: engineOf(built), results: names.map((sample, i) => ({ sample, ...built.documents[i], pages: built.documents[i].pages.map((page) => readFileSync(page)) })) };
+  } finally {
+    rmSync(imagesDir, { recursive: true, force: true });
+  }
 }
 
 export async function approveSamples(browser, info, kit) {
@@ -95,7 +101,7 @@ export async function approveSamples(browser, info, kit) {
   const documents = await buildDocuments(kit);
   for (const { sample, layout, pages = [], findings: found } of documents?.results ?? []) {
     layouts[sample] = layout;
-    pages.forEach((page, i) => images.push([`${sample}/approved-${String(i + 1).padStart(2, "0")}.png`, readFileSync(page)]));
+    pages.forEach((page, i) => images.push([`${sample}/approved-${String(i + 1).padStart(2, "0")}.png`, page]));
     findings.push(...found.filter((f) => f.severity === "block").map((f) => ({ ...f, sample })));
   }
   for (const sample of samples.filter((name) => !isDocument(kit)(name))) {
@@ -138,7 +144,11 @@ export async function compareSamples(browser, kit) {
   const approved = readApproved(kit);
   if (!approved) return null;
   const findings = [];
-  const documents = new Map((await buildDocuments(kit))?.results.map((result) => [result.sample, result]));
+  const built = await buildDocuments(kit).catch((error) => {
+    if (!(error instanceof SetupError)) throw error;
+    return { results: samples.filter(isDocument(kit)).map((sample) => ({ sample, findings: [{ ...UNCHECKED, severity: "warn", page: 0 }] })) };
+  });
+  const documents = new Map(built?.results.map((result) => [result.sample, result]));
   for (const sample of samples) {
     const before = approved.layouts[sample];
     if (!before) {
@@ -177,12 +187,14 @@ export async function checkDocumentSamples(kit) {
     results = (await buildDocuments(kit))?.results ?? [];
   } catch (error) {
     if (!(error instanceof SetupError)) throw error;
-    return [{ code: "samples-unchecked", field: "documents.templates", detail: "The samples were not checked, because PDF documents cannot be made on this system yet. Run setup --documents." }];
+    return [{ ...UNCHECKED, field: "documents.templates" }];
   }
   const missing = Object.keys(kit.documents.templates).filter((name) => !results.some((r) => r.info.template === name));
   return [
     ...missing.map((name) => ({ code: "sample-missing", field: `documents.templates.${name}`, detail: "This template has no sample, so nobody notices when an update shifts its look." })),
-    ...results.flatMap(({ sample, info, figureWidths }) => {
+    ...results.flatMap(({ sample, info, figureWidths, findings }) => {
+      const blocking = [...new Set(findings.filter((f) => f.severity === "block").map((f) => f.code))];
+      if (blocking.length) return [{ code: "sample-blocked", field: `samples.${sample}`, detail: `This sample could not be delivered as a PDF: ${blocking.join(", ")}. Run document for its document.md to see the reasons.` }];
       const placement = kit.documents.templates[info.template]?.figures;
       if (!placement || !figureWidths) return [];
       if (!figureWidths.length) return [{ code: "figures-missing", field: `samples.${sample}`, detail: `The sample shows no figure, so the width of the placement ${placement} cannot be checked.` }];

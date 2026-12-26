@@ -21,7 +21,7 @@ UNIT = re.compile(r"(?<=\d) (?=(?:%|‰|°C?|€|\$|£|[kcmµ]?m[²³]?|[kmµ]?g
 # Rules every template needs. They come first, so that a template can overrule them.
 BASE = """
 html { hyphenate-character: "-"; hyphenate-limit-chars: 7 3 3; }
-code, pre { font-family: inherit; }
+code, pre { font-family: inherit; hyphens: manual; overflow-wrap: break-word; }
 img { max-width: 100%; }
 /* The usual circle is missing in many fonts. :where keeps every rule of the kit stronger. */
 :where(li) ul { list-style-type: "– "; }
@@ -31,7 +31,7 @@ li > dd { display: block; margin: 0; }
 .picture-note { display: block; }
 .footnote { float: footnote; }
 .footnote-again { font-size: 0.75em; vertical-align: super; line-height: 0; }
-[data-place="margin"] { float: right; clear: right; break-inside: avoid; }
+[data-place="margin"] { float: inline-end; clear: inline-end; break-inside: avoid; }
 [data-page-break] { break-after: page; }
 """
 
@@ -48,6 +48,10 @@ class Dresser:
         self.source, self.kit, self.folder = source, kit, Path(folder)
         self.documents = kit["documents"]
         self.given = dict(source.settings)
+        for name in ("template", "world"):
+            if name in self.given and not isinstance(self.given[name], str):
+                self.report("setting-invalid", name, "This setting takes one name.", line=source.lines.get(name))
+                raise Stop
         self.template_name = self.choose(self.given.pop("template", None) if not template else template)
         self.template = self.documents["templates"][self.template_name]
         self.given.pop("template", None)
@@ -94,6 +98,9 @@ class Dresser:
         for name in given:
             if name not in defined and name not in companions:
                 self.report("setting-unknown", name, f"Known here: {', '.join(defined) or 'no settings'}.", line=self.source.lines.get(name, line))
+        for name in [name for name in companions if name in given and not isinstance(given[name], str)]:
+            self.report("setting-invalid", name, "This setting takes one text.", line=self.source.lines.get(name, line))
+            given = {key: value for key, value in given.items() if key != name}
         chosen = {}
         for group in groups:
             present = [name for name in group if name in given]
@@ -109,6 +116,8 @@ class Dresser:
                 if setting["required"]:
                     value = self.missing(name, setting, line)
                 if value is None:
+                    for companion in [c for c in companions if c in given and c.rpartition("-")[0] == name]:
+                        self.report("setting-invalid", companion, f"This belongs to {name}, which is not set.", line=self.source.lines.get(companion, line))
                     continue
             shown = self.value(name, setting, value, given, self.source.lines.get(name, line))
             if shown is not None:
@@ -131,6 +140,7 @@ class Dresser:
             value = known.get(part)
             if part in defined:
                 value = given.get(part) or self.default(defined[part], defined, given)
+                value = value if isinstance(value, str) else None  # Anything else is refused where it stands.
                 value = self.words["words"].get(value, value) if defined[part]["kind"] == "choice" else value
             if value:
                 result += between + str(value)
@@ -150,7 +160,7 @@ class Dresser:
         invalid = lambda detail: self.report("setting-invalid", f"{name}: {value}", detail, line=line)
         if kind == "list":
             return [inline_markdown(self.source, str(item), line) for item in (value if isinstance(value, list) else [value])]
-        if not isinstance(value, str) and not (kind == "picture" and isinstance(value, dict)):
+        if not isinstance(value, str) and value is not self.documents["pictures"]["fallback"]:
             return invalid("This setting takes one text.")
         if kind == "text":
             return inline_markdown(self.source, value, line)
@@ -258,6 +268,16 @@ class Dresser:
             self.warn("link-local", address, "This link leads to a place on this computer, so it became plain text.", line=int(link.get("data-line", 0)) or None)
             link.tag = "span"
             link.attrib.clear()
+
+    def number_footnotes(self, page):
+        """Numbers follow the order on the page, and instructions may have moved a part of the text."""
+        numbers = {}
+        for note in page.iter("span"):
+            if note.get("class") == "footnote":
+                numbers.setdefault(note.attrib.pop("data-of"), str(len(numbers) + 1))
+        for mark in page.iter("sup"):
+            if mark.get("class") == "footnote-again":
+                mark.text = numbers[mark.attrib.pop("data-of")]
 
     def list_entries(self, page):
         """An entry with blocks in it needs one element around its content. WeasyPrint makes only <dd> the body of an
@@ -488,7 +508,7 @@ class Dresser:
 
         values = self.read_values(template["settings"], self.given, source.lines.get("template", 1), template["oneOf"])
         tree = self.part(template["opening"], template["settings"], values, {"content": None} if self.moved else {})
-        opening = Element("div", {"data-part": "opening"})
+        opening = Element("div", {"data-part": "opening", "id": "title"})
         move_content(tree, opening)
         self.shown_as_attributes(opening, values)
         if self.moved:
@@ -514,6 +534,7 @@ class Dresser:
             if place in template["automatic"]:
                 page.append(self.block(template["automatic"][place], {}, None))
         self.links(page)
+        self.number_footnotes(page)
         self.keep_together(page)
         self.list_entries(page)
         return f"<!doctype html>{to_html(root)}"

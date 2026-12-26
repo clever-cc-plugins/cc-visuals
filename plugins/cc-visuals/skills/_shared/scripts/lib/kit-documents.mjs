@@ -67,7 +67,10 @@ function readPart(at, path, settings, tools, { needs, slots: own = [] }) {
   }
   if (needs && !slots.includes(needs)) return problem(`slot "${needs}" is required`);
 
-  for (const [tag, name] of html.matchAll(/<(\w+)\b[^>]*>/g)) {
+  for (const [tag, name] of html.matchAll(/<(\w+)\b(?:"[^"]*"|'[^']*'|[^'">])*>/g)) {
+    // The checks below read attributes in one form only, so another form must not slip through.
+    const names = tag.replace(/(?<=[a-z0-9-])="[^"]*"/g, "");
+    if (/=|\s\S*[A-Z]/.test(names)) return problem(`write attributes in lower case and with double quotes, such as class="a": ${tag}`);
     const attribute = (key) => tag.match(new RegExp(`\\s${key}="([^"]*)"`))?.[1];
     const kind = settings[attribute("data-slot")]?.kind;
     const [has, note, logo, color, stroke, src] = ["data-has", "data-note", "data-logo", "data-color", "data-stroke", "src"].map(attribute);
@@ -132,7 +135,6 @@ function readTemplate(name, json, tools) {
   if (world !== null && !Object.hasOwn(worlds, world)) fail(`${at}.world`, "must name one of the worlds");
 
   const settings = readFields(`${at}.settings`, json.settings ?? {}, tools);
-  const texts = Object.keys(settings).filter((s) => ["text", "date", "choice"].includes(settings[s].kind));
   const groups = Array.isArray(oneOf) ? oneOf : [oneOf];
   groups.forEach((group, i) => {
     if (!Array.isArray(group) || group.length < 2 || !group.every((s) => Object.hasOwn(settings, s))) fail(`${at}.oneOf[${i}]`, "a list of two or more settings of this template is required");
@@ -160,12 +162,19 @@ function readTemplate(name, json, tools) {
       }
     }
 
-  for (const [field, own] of [[`${at}.settings`, settings], ...Object.entries(blocks).map(([id, block]) => [`${at}.blocks.${id}.settings`, block.settings])])
-    for (const [setting, { default: value }] of Object.entries(own))
-      for (const part of matches(value ?? "", /\{([^{}]*)\}/g)) {
-        if (part === "label") tools.used.labels.add(name);
-        else if (![...GIVEN, ...texts].includes(part) || part === setting) fail(`${field}.${setting}.default`, `"{${part}}" is not known here`);
-      }
+  // A default shows settings beside it: those of the template, or those of the same block.
+  for (const [field, own] of [[`${at}.settings`, settings], ...Object.entries(blocks).map(([id, block]) => [`${at}.blocks.${id}.settings`, block.settings])]) {
+    const texts = Object.keys(own).filter((s) => ["text", "date", "choice"].includes(own[s].kind));
+    const partsOf = (setting) => matches(own[setting].default ?? "", /\{([^{}]*)\}/g);
+    const leadsTo = (setting, wanted, seen = new Set()) =>
+      partsOf(setting).some((part) => part === wanted || (texts.includes(part) && !seen.has(part) && leadsTo(part, wanted, seen.add(part))));
+    for (const setting of Object.keys(own)) {
+      if (partsOf(setting).includes("label")) tools.used.labels.add(name);
+      const unknown = partsOf(setting).find((part) => ![...GIVEN, "label", ...texts].includes(part));
+      if (unknown !== undefined) fail(`${field}.${setting}.default`, `"{${unknown}}" is not known here`);
+      else if (leadsTo(setting, setting)) fail(`${field}.${setting}.default`, "this default leads back to itself");
+    }
+  }
 
   const css = Array.isArray(json.css) ? json.css.map((path, i) => readStylesheet(`${at}.css[${i}]`, path, tools)) : [];
   if (!css.length) fail(`${at}.css`, "at least one stylesheet is required");

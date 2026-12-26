@@ -154,6 +154,7 @@ All values above are examples. Everything here is required for posts, except `lo
 `validate` lists all of this under `documents`. It also warns about the samples:
 
 - `sample-missing`: no sample shows this template. Make one, otherwise nobody notices when an update shifts its look.
+- `sample-blocked`: this sample has findings that stop a PDF. Build its `document.md` with `document` and repair what it names.
 - `figures-missing`: the sample shows no figure although the template names a placement. Add one, so that the width can be checked.
 - `figures-differ`: figures have another width in the sample than the placement says. Correct `shownAt`, because graphics are drawn for it.
 - `samples-unchecked`: PDF documents cannot be made on this system, so the samples were not looked at.

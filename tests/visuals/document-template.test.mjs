@@ -83,6 +83,26 @@ cases("harbor", [
   ["option that does not exist", "Text.", (r) => assert.deepEqual(codes(r), [["setting-invalid", "block", "audience: all"]]), (s) => `${s}\n  audience: all`],
   ["icon that does not exist", "Text.", (r) => assert.deepEqual(codes(r), [["icon-missing", "block", "ship"]]), (s) => s.replace("anchor", "ship")],
   ["list where a text belongs", "Text.", (r) => assert.deepEqual(codes(r).map((c) => c[0]), ["setting-invalid"]), (s) => `${s}\n  subtitle: [a, b]`],
+  ["picture with settings below it", "Text.", (r) => assert.deepEqual(codes(r).map((c) => c[0]), ["setting-invalid"]), (s) => s.replace("icon: anchor", "picture:\n    file: brand/pictures/sail.jpg\n    alt: Sail")],
+  ["list as the template", "Text.", (r) => assert.deepEqual([r.html, codes(r)], [null, [["setting-invalid", "block", "template"]]]), (s) => s.replace("leaflet", "[leaflet]")],
+  ["list as the world", "Text.", (r) => assert.deepEqual([r.html, codes(r)], [null, [["setting-invalid", "block", "world"]]]), (s) => `${s}\n  world: [dusk]`],
+  ["list as an alternative text", "Text.", (r) => assert.deepEqual(codes(r), [["setting-invalid", "block", "icon-alt"]]), (s) => `${s}\n  icon-alt: [a, b]`],
+  ["list as a choice that a default shows", "Text.", (r) => assert.deepEqual(codes(r).map((c) => c[0]), ["setting-invalid"]), (s) => `${s}\n  audience: [crew]`],
+  ["address of a picture that no system can open", "![A](a%00b.png)", (r) => assert.deepEqual(codes(r), [["file-refused", "block", "a%00b.png"]])],
+  ["alternative text without its picture", "Text.", (r) => assert.deepEqual(codes(r), [["setting-invalid", "block", "picture-alt"]]), (s) => `${s}\n  picture-alt: Sail`],
+  ["picture inside the text of a setting", "Text.", (r) => assert.deepEqual(codes(r), [["setting-invalid", "block", "a.png"]]), (s) => `${s}\n  subtitle: "See ![A](a.png)"`],
+  ["footnote inside the text of a setting", "Text.", (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 2)), [["footnote-refused", "block"]]), (s) => `${s}\n  subtitle: See^[note]`],
+  ["links to the title and from a setting", "[top](#t)\n\n## The end", (r) => {
+    none(r);
+    const targets = [...r.html.matchAll(/<a href="#([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(targets.length, 2);
+    for (const target of targets) assert.equal(r.html.split(` id="${target}"`).length, 2, target);
+  }, (s) => `${s}\n  subtitle: "[last](#the-end)"`],
+  ["a link in a setting that leads nowhere", "Text.", (r) => assert.deepEqual(codes(r), [["link-unknown", "warn", "#nope"]]), (s) => `${s}\n  subtitle: "[a](#nope)"`],
+  ["repeated footnotes follow the order on the page", "First[^a].\n\n<!-- doc: opening -->\n\nMoved[^b].\n\nAgain[^b] and[^a].\n\n[^a]: A.\n[^b]: B.", (r) => {
+    none(r);
+    assert.match(bare(r.html), /Moved<span class="footnote">B\.<\/span>.*Again<sup class="footnote-again">1<\/sup> and<sup class="footnote-again">2<\/sup>/s);
+  }],
   ["unknown instruction", "<!-- doc: bx -->\n\nText.", (r) => {
     assert.deepEqual(codes(r), [["instruction-unknown", "block", "bx"]]);
     assert.match(r.findings[0].detail, /skip, contents, opening, page-break, box, hint/);

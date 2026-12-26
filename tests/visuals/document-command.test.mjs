@@ -78,6 +78,16 @@ describe("document", { concurrency: 3 }, () => {
     assert.deepEqual(readdirSync(dirname(path("a.pdf"))).filter((f) => f.startsWith("a.")), ["a.md", "a.pdf"]);
   });
 
+  test("--numbered never writes two texts to one place, nor over a link", async () => {
+    const { path, run } = project({ "a.md": text("Text.", "First"), "a-2.md": text("Text.", "Second"), "b.md": text(), "precious.pdf": "precious" });
+    await foreignPdf(path("a.pdf"));
+    symlinkSync(path("precious.pdf"), path("b.pdf"));
+    const { documents } = await run(["a.md", "a-2.md", "b.md"], "--final", "--numbered");
+    assert.deepEqual(documents.map((d) => basename(d.pdf)), ["a-3.pdf", "a-2.pdf", "b-2.pdf"]);
+    assert.match(await pdfInfo(path("a-3.pdf")), /Title:\s+First/);
+    assert.ok(lstatSync(path("b.pdf")).isSymbolicLink());
+  });
+
   test("a PDF from another tool or with comments is protected", async () => {
     const { path, run } = project({ "a.md": text(), "b.md": text(), "c.md": text() });
     await run(["b.md"], "--final");

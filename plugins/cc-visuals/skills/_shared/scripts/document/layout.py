@@ -10,6 +10,8 @@ import assets
 from weasyprint.formatting_structure import boxes
 
 # Elements that hold a text of their own. A footnote is one as well.
+# Text that the stylesheet adds. A first letter or a first line is a part of the text itself.
+GENERATED = ("::before", "::after", "::marker", "::footnote-call", "::footnote-marker")
 CONTAINERS = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "figcaption", "pre", "blockquote"}
 
 
@@ -32,6 +34,7 @@ class Text:
     column: object  # The box whose width the line has to keep, as (left, right).
     line: int  # Pieces with the same number stand in one line.
     generated: bool  # Page numbers, list marks and footnote marks.
+    faded: bool  # Whether opacity lies on it.
     clips: list = field(default_factory=list)  # Boxes that cut off what leaves them.
     limits: list = field(default_factory=list)  # Boxes of a fixed height, as (element, bottom).
 
@@ -88,6 +91,8 @@ def read_pages(document, tree):
         element = getattr(box, "element", None)
         if isinstance(box, boxes.PageBox):
             element = None
+        if box.style["opacity"] < 1:
+            state = {**state, "faded": True}
         if isinstance(box, boxes.TextBox):
             if box.style["visibility"] == "visible" and box.text.strip():
                 size = box.style["font_size"]
@@ -109,7 +114,8 @@ def read_pages(document, tree):
                         container=tree.container(element) if state["part"] == "page" else None,
                         column=state["column"],
                         line=state["line"],
-                        generated=state["part"] == "margin" or "::" in (box.element_tag or ""),
+                        generated=state["part"] == "margin" or (box.element_tag or "").endswith(GENERATED) or (element is not None and element.get("class") == "footnote-again"),
+                        faded=state["faded"],
                         clips=state["clips"],
                         limits=state["limits"],
                     )
@@ -141,7 +147,7 @@ def read_pages(document, tree):
         page = Page(box.margin_width(), box.margin_height(), box.content_box_y(), box.content_box_y() + box.height)
         pages.append(page)
         for child in box.children:
-            visit(child, page, {"part": "page", "column": None, "line": 0, "clips": [], "limits": []})
+            visit(child, page, {"part": "page", "column": None, "line": 0, "clips": [], "limits": [], "faded": False})
     return pages
 
 

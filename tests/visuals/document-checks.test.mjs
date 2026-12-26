@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { crc32, deflateSync } from "node:zlib";
-import { assertAccessible, documentPython, documentText, madeDocuments, tempDir } from "./helpers.mjs";
+import { assertAccessible, documentPython, documentText, kitDir, madeDocuments, pdfText, tempDir } from "./helpers.mjs";
 
 const png = (width, height) => {
   // The smallest gray PNG of this size.
@@ -31,6 +32,8 @@ const head = { harbor: "title: T\nlang: en\ndocument:\n  template: leaflet\n  ic
 const rows = {
   harbor: [
     ["a paragraph that the stylesheet hides", "text-lost", "block", /^Gone/, "## x\n\nGone text.", "There.", "h2 + p { display: none }"],
+    ["a hidden table whose words also stand elsewhere", "text-lost", "block", /^(Year|Sum|2|15)$/, "In the Year the Sum was 2 of 15.\n\n| Year | Sum |\n|---|---|\n| 2 | 15 |", "In the Year the Sum was 2 of 15.", "table { display: none }"],
+    ["text that opacity makes pale", "text-faded", "block", /Pale/, "## x\n\nPale text.", "Text.", "h2 + p { opacity: 0.2 }"],
     ["text that its box cuts off", "text-clipped", "block", /dries/, `<!-- doc: box -->\n\n## A\n\n${words.repeat(8)}`, "<!-- doc: box -->\n\n## A\n\nShort.", ".box { height: 20mm; overflow: hidden }"],
     ["text beyond the page", "text-outside", "block", /Out/, "## Out\n\na", "a", "h2 { margin-inline-start: -40mm }"],
     ["text close to the edge", "near-edge", "block", /Close/, "## Close\n\na", "a", "h2 { margin-inline-start: -22mm }"],
@@ -138,6 +141,21 @@ describe("documents: checks", { concurrency: 2 }, () => {
     assert.deepEqual(shows.one.findings.map(shown), []);
     const hides = await madeDocuments("orchard", { one: chapters }, { files: { "kit/documents/numbered.html": '<div><div data-slot="content"><span data-slot="number"></span> <span data-slot="wording" style="display: none"></span></div></div>' } });
     assert.deepEqual(hides.one.findings.filter((f) => f.code === "text-lost").map((f) => f.text), ["Budding", "Grafting"]);
+  });
+
+  test("a drop cap is part of its text, and code is not divided", async () => {
+    const css = 'p::first-letter { font-size: 1.6em } h2 + p::first-letter { float: left; font-size: 2em; line-height: 1 }';
+    const { one } = await madeDocuments("harbor", { one: text("harbor", `Plain text.\n\n## A\n\n${words.repeat(3)}\n\n${"The variable `environment` counts. ".repeat(12)}\n\n\`\`\`\n${"environment=production ".repeat(12)}\n\`\`\``) }, { files: { "kit/documents/leaflet.css": readFileSync(join(kitDir("harbor"), "documents/leaflet.css"), "utf8") + css } });
+    assert.deepEqual(one.findings.map(shown), []);
+    assert.doesNotMatch(await pdfText(one.pdf), /environ?-|en-$|envi-|produc?-/m);
+  });
+
+  test("notes in the margin stand on the other side when a language is written from right to left", async () => {
+    const change = { json: (k) => (k.documents.language.he = k.documents.language.en) };
+    const source = text("orchard", Array.from({ length: 3 }, (_, i) => `<!-- doc: aside text="Note ${i}: a remark in the margin that needs several lines." -->\n\n${words}`).join("\n\n")).replace("lang: en", "lang: he");
+    const css = "@page { margin: 24mm 20mm 22mm 72mm } .aside { margin-right: 0; margin-inline-end: -52mm }";
+    const { one } = await madeDocuments("orchard", { one: source }, { change, files: { "kit/documents/almanac.css": readFileSync(join(kitDir("orchard"), "documents/almanac.css"), "utf8") + css } });
+    assert.deepEqual(one.findings.map(shown), []);
   });
 
   test("a large file is named", async () => {

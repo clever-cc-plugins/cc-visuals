@@ -132,6 +132,8 @@ Without telling the story of the work, in this order:
 
 For a document, add once that the SVG needs the project's font wherever it is opened. For a language written from right to left, say that the direction of flow was turned and ask for a look by somebody who reads it.
 
+If the text is one that people pass on or print, and the kit has templates for documents, add one sentence: `pdf-document` can turn it into a designed PDF.
+
 The source stays editable: the SVG files in the graphics folder can be changed in any drawing program, and the changes will be kept.
 
 ## Step 8: Feedback

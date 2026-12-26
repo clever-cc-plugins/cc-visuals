@@ -18,9 +18,11 @@ from mdit_py_plugins.footnote import footnote_plugin
 OUTSIDE = ("title", "author", "date", "lang")  # Settings that other tools also write, so they count outside of `document`.
 HARMLESS = re.compile(r"<(/?)(br|sub|sup|kbd)\s*/?>", re.IGNORECASE)
 COMMENT = re.compile(r"<!--(.*?)-->", re.DOTALL)
-INSTRUCTION = re.compile(r"\s*doc\s*:\s*(.*?)\s*", re.DOTALL)
+INSTRUCTION = re.compile(r"\s*doc\s*:\s*(.*?)\s*", re.DOTALL | re.IGNORECASE)
 VALUE = r"""([a-z][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))"""
 CALL = re.compile(rf"(/?[a-z][a-z0-9-]*)((?:\s+{VALUE})*)", re.DOTALL)
+# A comment that was surely meant as an instruction, such as "doc skip" or "docs: contents". Ignoring it would print a passage that somebody wanted to leave out.
+MISSPELLED = re.compile(rf"\s*docs?\b(?:\s*[:;].*|\s*-?\s*{CALL.pattern}\s*)", re.DOTALL | re.IGNORECASE)
 FILE_IN_NOTE = re.compile(r"`([^`\n]+\.(?:svg|png|pdf))`", re.IGNORECASE)
 NUMBER = re.compile(r"(\d{1,3}(?:\.\d{1,3})*)(\.?)\s+(?=\S)")
 
@@ -35,6 +37,7 @@ class Source:
     date: str | None = None
     body: Element = field(default_factory=lambda: Element("main"))
     texts: list = field(default_factory=list)  # Every visible text with its line.
+    slugs: dict = field(default_factory=dict)  # The names of headings in links, with their targets.
     findings: list = field(default_factory=list)
 
 
@@ -58,13 +61,13 @@ def move_content(origin, target):
 
 
 def text_of(element):
-    """The text without its footnotes."""
+    """The text without its footnotes and their marks."""
 
     def parts(el):
         yield el.text or ""
         for child in el:
             yield " " if child.tag == "br" else ""
-            if child.get("class") != "footnote":
+            if child.get("class") not in ("footnote", "footnote-again"):
                 yield from parts(child)
             yield child.tail or ""
 
@@ -104,7 +107,7 @@ def yaml_entries(node):
 
 def split_settings(text):
     """The entries of the block at the top, and the text with that block emptied, so that line numbers stay right."""
-    match = re.match(r"---[ \t]*\n(?=[ \t]*(?:#|[\"']?[\w-]+[\"']?[ \t]*:))(.*?\n)(?:---|\.\.\.)[ \t]*(?:\n|$)", text, re.DOTALL)
+    match = re.match(r"---[ \t]*\n(?=[ \t]*(?:#|[\"']?[\w-]+(?: [\w-]+){0,3}[\"']?[ \t]*:))(.*?\n)(?:---|\.\.\.)[ \t]*(?:\n|$)", text, re.DOTALL)
     if not match:
         return {}, text
     rest = "\n" * match.group(0).count("\n") + text[match.end() :]
@@ -176,7 +179,7 @@ class Builder:
         self.describe = describe
         self.footnotes = {}
         self.numbers = {}
-        self.slugs = {}
+        self.slugs = source.slugs
         self.level = 1
 
     def report(self, *arguments, **options):
@@ -188,6 +191,8 @@ class Builder:
         """The instruction in a comment, or None for an ordinary comment."""
         match = INSTRUCTION.fullmatch(comment)
         if not match:
+            if MISSPELLED.fullmatch(comment):
+                self.report("instruction-unknown", " ".join(comment.split())[:80], "This looks like an instruction, but it does not begin with “doc:”. Correct it, or begin an ordinary comment with another word.", line=line)
             return None
         call = CALL.fullmatch(match.group(1))
         values = {}
@@ -296,17 +301,20 @@ class Builder:
 
     def footnote(self, parent, identifier, line):
         if identifier in self.numbers:
-            SubElement(parent, "sup", {"class": "footnote-again"}).text = str(self.numbers[identifier])
+            SubElement(parent, "sup", {"class": "footnote-again", "data-of": str(identifier)}).text = str(self.numbers[identifier])
+            return
+        if identifier not in self.footnotes:
+            self.report("footnote-refused", "", "A setting holds no footnote. Put it into the text.", line=line)
             return
         self.numbers[identifier] = len(self.numbers) + 1
-        note = SubElement(parent, "span", {"class": "footnote"})
+        note = SubElement(parent, "span", {"class": "footnote", "data-of": str(identifier)})
         for i, child in enumerate(c for c in self.footnotes[identifier].children if c.type != "footnote_anchor"):
             if child.type != "paragraph":
                 self.report("footnote-refused", "", "A footnote holds text only, no lists, tables or quotations.", line=line)
                 continue
             if i:
                 SubElement(note, "br")
-            self.inline(note, child.children[0].children, child.map[0] + 1)
+            self.inline(note, child.children[0].children, child.map[0] + 1 if child.map else line)
         self.source.texts.append((text_of(note), line))
 
     def words(self, target, nodes, line):
@@ -470,7 +478,10 @@ class Builder:
             stack.append((looks, level, section))
         flush()
         self.number_headings(self.source.body)
-        self.resolve_links()
+        if self.source.title is not None:
+            self.slugs.setdefault(slug(text_of(self.source.title)), "title")
+            self.resolve_links(self.source.title)
+        self.resolve_links(self.source.body)
 
     def take_title(self, items):
         """The first heading of level 1 is the title, unless the settings name another one."""
@@ -526,8 +537,8 @@ class Builder:
                     sections[i][0].set("data-cut", str(match.end()))
             self.number_headings(sections[i], number)
 
-    def resolve_links(self):
-        for parent in list(self.source.body.iter()):
+    def resolve_links(self, root):
+        for parent in list(root.iter()):
             for link in [child for child in parent if child.tag == "a" and child.get("href", "").startswith("#")]:
                 target = self.slugs.get(unquote(link.get("href")[1:]).lower())
                 if target:
@@ -594,7 +605,14 @@ def is_caption(nodes):
 def inline_markdown(source, text, line):
     """The value of a setting, which may be formatted like a line of text."""
     element = Element("span")
-    Builder(source, None).inline(element, SyntaxTreeNode(parser().parseInline(text)).children[0].children, line)
+    builder = Builder(source, None)
+    builder.inline(element, SyntaxTreeNode(parser().parseInline(text)).children[0].children, line)
+    builder.resolve_links(element)
+    for parent in list(element.iter()):
+        for image in [child for child in parent if child.tag == "img"]:
+            builder.report("setting-invalid", image.get("src"), "The text of a setting holds no picture.", line=line)
+            image.tag = "span"
+            image.attrib.clear()
     return element
 
 

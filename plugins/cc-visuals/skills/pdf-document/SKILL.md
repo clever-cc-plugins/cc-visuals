@@ -94,7 +94,7 @@ Then, without telling the story of the work, in this order:
 1. the PDF with its complete path, its number of pages, the template
 2. what you wrote into the text: settings, blocks, pictures, one line each
 3. what the user should look at: assumptions, places with a neutral picture, statements the layout may have made wrong, warnings that remain, shifted samples. Leave this out if there is nothing.
-4. `verified: true` means that veraPDF confirmed the accessibility. With `false` and no finding `accessibility`, say in one sentence that the PDF is built to be accessible but was not verified, because veraPDF is not installed.
+4. `verified: true` means that veraPDF confirmed the accessibility. With `false` and no finding `accessibility`, say in one sentence that the PDF is built to be accessible but was not verified, because veraPDF is missing or did not finish.
 
 ## Step 6: Feedback
 

@@ -37,6 +37,12 @@ describe("documents: setup", { concurrency: 4 }, () => {
     assert.equal("documents" in plain.json, false);
   });
 
+  test("loading the packages without uv names the next step as well", async () => {
+    const { code, json } = await setup({ PATH: tempDir() }, "--install-documents");
+    assert.equal(code, 2);
+    assert.match(json.documents.nextSteps[0], /Install uv/);
+  });
+
   test("packages that were never loaded are named with the command that loads them", async () => {
     const { code, json } = await setup(fakeUv('[ "$1" = --version ] && echo "uv 0.14.0" && exit 0; echo "Packages were unavailable because the network was disabled." >&2; exit 1'));
     assert.equal(code, 2);
@@ -59,6 +65,25 @@ describe("documents: setup", { concurrency: 4 }, () => {
     assert.match(await pdfInfo(documents[0].pdf), /Creator:\s+cc-visuals/);
     await assertAccessible(documents[0].pdf);
     assert.equal(existsSync(join(pluginRoot, "skills/_shared/scripts/document/__pycache__")), false);
+  });
+
+  test("a fault in one document does not stop the others", async () => {
+    const imagesDir = tempDir();
+    const broken = await kit();
+    broken.documents.templates.broken = { ...broken.documents.templates.leaflet, opening: null };
+    const document = (id, template) => ({ id, template, source: `${settings}# T\n\nText.`, dir: imagesDir });
+    const { documents } = await runDocuments({ kit: broken, documents: [document("one", "broken"), document("two", "leaflet")], imagesDir });
+    assert.deepEqual(documents[0].findings.map((f) => [f.code, f.severity]), [["build-failed", "block"]]);
+    assert.match(documents[0].findings[0].detail, /TypeError.*template\.py/s);
+    assert.deepEqual([documents[0].pdf, documents[0].info.pageCount, documents[1].findings, documents[1].info.pageCount], [null, 0, [], 1]);
+  });
+
+  test("a font with a range of weights gives no warning", async () => {
+    const imagesDir = tempDir();
+    const variable = await kit();
+    variable.fonts = variable.fonts.map((font) => ({ ...font, weight: "200 800" }));
+    const { documents } = await runDocuments({ kit: variable, documents: [{ id: "one", source: `${settings}# T\n\nText.`, dir: imagesDir }], imagesDir });
+    assert.deepEqual(documents[0].findings.filter((f) => f.code === "css-ignored"), []);
   });
 
   test("settings for uv in the folder of the text are not read", async () => {

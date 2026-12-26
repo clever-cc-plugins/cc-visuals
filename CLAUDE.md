@@ -18,7 +18,7 @@ Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboardi
 | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `.claude/format-markdown.sh`                            | PostToolUse hook: formats Markdown files with prettier after edits                             |
 | `.claude/guard-secret-files.sh`                         | PreToolUse hook: blocks reads/edits/writes of secret .env files                                |
-| `.claude/learnings.md`                                  | TODO: add description                                                                          |
+| `.claude/learnings.md`                                  | Corrections and recurring issues, one line each with a source marker                           |
 | `.claude/settings.json`                                 | Permissions, hooks, environment variables                                                      |
 | `.githooks/pre-commit`                                  | Date stamping of shared files, CLAUDE.md table sync, then secret scanning (gitleaks)           |
 | `.github/workflows/claude-code-review.yml`              | Reviews PRs from trusted authors: Claude reads files only, a separate job posts the comment    |
@@ -28,10 +28,10 @@ Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboardi
 | `.gitignore`                                            | Git ignore patterns                                                                            |
 | `CLAUDE.md`                                             | Project instructions, loaded every message                                                     |
 | `plugins/cc-visuals/.claude-plugin/plugin.json`         | Plugin manifest                                                                                |
-| `plugins/cc-visuals/skills/pdf-document/SKILL.md`       | TODO: add description                                                                          |
-| `plugins/cc-visuals/skills/social-post/SKILL.md`        | TODO: add description                                                                          |
-| `plugins/cc-visuals/skills/text-graphics/SKILL.md`      | TODO: add description                                                                          |
-| `plugins/cc-visuals/skills/visuals-onboarding/SKILL.md` | TODO: add description                                                                          |
+| `plugins/cc-visuals/skills/pdf-document/SKILL.md`       | Skill: turns a text into a designed, accessible PDF with a template of the kit                 |
+| `plugins/cc-visuals/skills/social-post/SKILL.md`        | Skill: makes LinkedIn posts with visual, post text and alternative text                        |
+| `plugins/cc-visuals/skills/text-graphics/SKILL.md`      | Skill: draws graphics for passages of a text as SVG and PNG                                    |
+| `plugins/cc-visuals/skills/visuals-onboarding/SKILL.md` | Skill: sets up and changes the design kit of a project                                         |
 | `scripts/stamp-shared-files.sh`                         | Pre-commit: stamps `_Last updated_` on changed `_shared/*.md`                                  |
 | `scripts/sync-config-table.sh`                          | Keeps Key Config Files table in sync on each commit                                            |
 

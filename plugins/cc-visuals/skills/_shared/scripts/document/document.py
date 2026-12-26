@@ -16,6 +16,7 @@ The Node part starts it and decides which files are kept. Exit code 3: something
 import json
 import logging
 import sys
+import traceback
 
 
 def stop(missing, detail):
@@ -95,6 +96,17 @@ def build(document, kit, images):
     return {**result, "pdf": str(pdf), "pages": draw(pdf, folder), **(summary(pages, tree) if document.get("measure") else {})}
 
 
+def build_or_explain(document, kit, images):
+    """A fault of the tool in one document must not take the others with it."""
+    try:
+        return build(document, kit, images)
+    except Exception as error:
+        place = traceback.extract_tb(error.__traceback__)[-1]
+        detail = f"This is a fault of the tool, not of the text. {type(error).__name__}: {error} ({Path(place.filename).name}, line {place.lineno})"
+        info = {"template": None, "world": None, "title": None, "lang": None, "pageCount": 0}
+        return {"id": document["id"], "pdf": None, "pages": [], "findings": [block("build-failed", "", detail)], "info": info}
+
+
 def draw(pdf, folder):
     files = []
     with pypdfium2.PdfDocument(pdf) as document:
@@ -135,7 +147,7 @@ def main():
             return {"pages": None}
     return {
         "weasyprint": weasyprint.__version__,
-        "documents": [build(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]],
+        "documents": [build_or_explain(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]],
         "existing": {file: inspect(file) for file in job.get("existing", [])},
     }
 

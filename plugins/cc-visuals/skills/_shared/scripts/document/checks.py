@@ -37,6 +37,7 @@ def check(pages, tree, pdf, source, kit, template, messages):
             *lost(pages, tree, source),
             *places(pages, documents["edge"]),
             *overlaps(pages),
+            *faded(pages),
             *sizes(pages, documents["minType"]),
             *fonts(pages, document, kit),
             *contrast(pages, document),
@@ -98,13 +99,25 @@ def lost(pages, tree, source):
             in_contents = any(el.get("data-part") == "contents" for el in tree.around(text.element))
             if text.container is not None and not text.generated and not in_contents:
                 shown[text.container] = shown.get(text.container, "") + text.text
-    everything = "\n".join(squeezed(text) for text in shown.values())
-    wanted = Counter(squeezed(text) for text, _ in source.texts)
-    reported = set()
+    # Each wanted text uses up its place, the longest first. Otherwise a short one, such as the cell of a hidden table, would be found inside another text.
+    left = [squeezed(text) for text in shown.values()]
+    whole = Counter(left)
+    missing = set()
+    for key in sorted(filter(None, (squeezed(text) for text, _ in source.texts)), key=len, reverse=True):
+        if whole[key]:
+            whole[key] -= 1
+            left[left.index(key)] = ""
+            continue
+        i = next((i for i, text in enumerate(left) if key in text), None)
+        if i is None:
+            missing.add(key)
+            continue
+        whole[left[i]] -= 1
+        left[i] = left[i].replace(key, "\n", 1)
+        whole[left[i]] += 1
     for text, line in source.texts:
-        key = squeezed(text)
-        if key and key not in reported and everything.count(key) < wanted[key]:
-            reported.add(key)
+        if squeezed(text) in missing:
+            missing.remove(squeezed(text))
             yield block("text-lost", short(text), "This text is in the source but not in the PDF. Either the template hides it, or it is a fault of the tool.", line)
 
 
@@ -157,6 +170,10 @@ def overlaps(pages):
                     break
                 if other[0] < right - 2 * SLACK and x < other[2] - 2 * SLACK and other[4].container is not text.container:
                     yield block("text-overlap", short(other[4].text), f"This text stands on “{short(text.text, 40)}”.", page=number)
+
+
+def faded(pages):
+    return once(block("text-faded", short(text.text), "Opacity takes this text away from screen readers, and the contrast cannot be checked. Mix the color in the tokens instead.", page=number) for number, page in enumerate(pages, start=1) for text in page.texts if text.faded)
 
 
 def is_mark(text):

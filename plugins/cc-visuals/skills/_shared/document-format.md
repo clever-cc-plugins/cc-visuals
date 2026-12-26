@@ -58,7 +58,7 @@ CommonMark with tables and footnotes.
 - **Images** need an alternative text. A paragraph after the image that is completely in italics, or begins with a bold label such as `**Fig. 1: …**`, becomes its caption.
 - **Graphics of the project:** when the text shows the exported PNG, the document takes the SVG it was made from. If the graphic does not fit the pages, for example because its labels get too small, draw a version for the placement named in the template's `figures` and save it next to the graphic as `<graphic>-<placement>.svg`. The document then shows that version by itself, and the text stays as it is. So the same text serves a website and a PDF. A graphic with letters that join or carry marks stays a PNG.
 - **Notes for the person who builds the page**, as `text-graphics` writes them, become the graphic they describe.
-- **Footnotes** are written as `[^1]`. They hold paragraphs only.
+- **Footnotes** are written as `[^1]` with their text below, or in place as `^[text]`. They hold paragraphs only.
 - **Links** to web pages, mail addresses, telephone numbers and headings of the text stay links. A link to a file becomes plain text, because it would show the folders of this computer.
 - **HTML** is refused except `<br>`, `<sub>`, `<sup>` and `<kbd>`. Other comments disappear.
 - Files outside the project and on the network are never loaded.
@@ -308,9 +308,10 @@ The hull needs about eleven weeks to dry.[^1] No trick has made it faster.
 | `data-note="<name>"`     | shows the note for marked pictures, if this picture is marked                                                                                                                                        |
 
 - The opening needs the slot `title`, a block that takes something needs `content`. A block for a heading can also have `number` and `wording`, which receive the parts of "2 Grafting".
+- Attributes are written in lower case and with double quotes.
 - Slots for pictures and logos are `img`, slots for lists `ul` or `ol`.
 - Fixed pictures of the template are `img` with `src` and `alt`. There are no pictures without an alternative text, not even decorative ones.
-- A default can contain `{title}`, `{author}`, `{date}`, `{label}` (the name of the template from `language.<lang>.labels`) and the name of another setting. Where one is empty, the text before it goes as well.
+- A default can contain `{title}`, `{author}`, `{date}`, `{label}` (the name of the template from `language.<lang>.labels`) and the name of another setting beside it, in a block one of the same block. Where one is empty, the text before it goes as well.
 
 ### Structure of the page
 
@@ -335,7 +336,7 @@ Colors are always `var(--role-<name>)`, fonts `var(--font-<family in lower case 
 ### What the print engine does differently
 
 - Pictures as a CSS background are refused, because some readers lose them. Use an `img` with `position: absolute` and `object-fit: cover`.
-- `opacity` on an element with text takes the text away from screen readers. Mix the color in the tokens instead.
+- `opacity` on an element with text takes the text away from screen readers, so it is refused. Mix the color in the tokens instead. Pictures may have it.
 - Use `inset-inline-start`, `margin-inline` and `text-align: start`, and the page turns around by itself for languages written from right to left.
 - A block with `"place": "margin"` floats beside the text and moves down when another one is there. The text needs a margin or a padding on that side, and the block a width and a negative `margin-inline-end`.
 - Elements with a fixed height do not grow. Give a title room for a long one; the tool reports what does not fit.
@@ -366,18 +367,19 @@ Findings with the severity `block` stop the PDF. Each names a page or a line of 
 | `picture-coarse`        | warn       | use a larger original, or show the picture smaller                                                                      |
 | `graphic-too-small`     | block/warn | arrange the graphic anew for this placement, as `<graphic>-<placement>.svg`; a warning for graphics from elsewhere      |
 | `graphic-needs-picture` | block      | run `graphic --final --png` for this file                                                                               |
-| `instruction-unknown`   | block      | a typing error, or a block of another template                                                                          |
+| `instruction-unknown`   | block      | a typing error, a block of another template, or a comment that only looks like an instruction                           |
 | `instruction-misplaced` | block      | put the instruction into a paragraph of its own                                                                         |
 | `instruction-empty`     | block      | what the instruction needs does not follow; move it                                                                     |
 | `skip-open`             | block      | the beginning or the end of a skipped passage is missing                                                                |
 | `note-unclear`          | block      | the note for a graphic does not fit its file: compare the alternative text with the one in the SVG                      |
 | `html-refused`          | block      | write it as Markdown, or leave the passage out with `skip`                                                              |
 | `heading-skipped`       | warn       | only change the level if the user agrees; the PDF has the right one anyway                                              |
-| `footnote-refused`      | block      | a footnote holds paragraphs only                                                                                        |
+| `footnote-refused`      | block      | a footnote holds paragraphs only, and the text of a setting holds no footnote                                           |
 | `footnote-unused`       | block      | nothing in the text refers to this footnote                                                                             |
 | `link-unknown`          | warn       | the text has no such heading, so the link became plain text; correct it                                                 |
 | `link-local`            | warn       | the link became plain text; replace it by a web address if there is one                                                 |
 | `text-lost`             | block      | a stylesheet hides this text; repair the template                                                                       |
+| `text-faded`            | block      | opacity lies on this text: mix the color in the tokens instead                                                          |
 | `text-clipped`          | block      | a box cuts text off: let it grow, or shorten the setting                                                                |
 | `text-outside`          | block      | text leaves the page: repair the template                                                                               |
 | `near-edge`             | block      | text stands closer to the edge of the paper than printers allow                                                         |
@@ -397,3 +399,4 @@ Findings with the severity `block` stop the PDF. Each names a page or a line of 
 | `pdf-protected`         | block      | the same, but the PDF is not from this tool or holds comments; a general "replace" does not cover it, ask               |
 | `accessibility`         | warn       | veraPDF names rules of PDF/UA-1 that are broken; most of the time an HTML part of the template is the cause             |
 | `samples-stale`         | warn       | run `samples --compare`                                                                                                 |
+| `build-failed`          | block      | a fault of the tool: keep the message, tell the user, and try without the last thing you added                          |

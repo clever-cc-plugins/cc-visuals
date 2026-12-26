@@ -77,6 +77,8 @@ const cases = {
     ["alternative text that is no text", (k) => (leaflet(k).settings.icon.alt = {}), `${T}.settings.icon.alt`],
     ["default that is no option", (k) => (leaflet(k).settings.audience.default = "nobody"), `${T}.settings.audience.default`],
     ["default with an unknown part", (k) => (leaflet(k).settings.short.default = "{nope}"), `${T}.settings.short.default`],
+    ["defaults that lead back to each other", (k) => ((leaflet(k).settings.subtitle.default = "{short}"), (leaflet(k).settings.short.default = "{subtitle}")), `${T}.settings.subtitle.default`, undefined, 2],
+    ["default of a block that names a setting of the template", (k) => (leaflet(k).blocks.box.settings.label2 = { kind: "text", default: "{subtitle}" }), `${B}.box.settings.label2.default`],
     ["one of an unknown setting", (k) => (leaflet(k).oneOf = [["icon", "photo"]]), `${T}.oneOf[0]`],
     ["one of a single setting", (k) => (leaflet(k).oneOf = [["icon"]]), `${T}.oneOf[0]`],
     ["name of a block that is an instruction", (k) => (leaflet(k).blocks.skip = leaflet(k).blocks.hint), `${B}.skip`],
@@ -110,6 +112,10 @@ const cases = {
     ["condition on an unknown setting", () => {}, `${T}.opening`, add("opening.html", '<p data-has="nope"></p>')],
     ["word that no language has", () => {}, "documents.language.en.words.part", add("opening.html", '<p data-word="part"></p>'), 2],
     ["script", () => {}, `${T}.opening`, add("opening.html", "<script>1</script>")],
+    ["attribute in single quotes", () => {}, `${T}.opening`, add("opening.html", "<img src='../../brand/logo-light.svg'>")],
+    ["attribute without quotes", () => {}, `${T}.opening`, add("opening.html", "<p data-word=part></p>")],
+    ["attribute with a space before its value", () => {}, `${T}.opening`, add("opening.html", '<p data-slot = "nope"></p>')],
+    ["attribute in capitals", () => {}, `${T}.opening`, add("opening.html", '<p DATA-SLOT="nope"></p>')],
     ["color in an HTML part", () => {}, `${B}.box.html`, add("box.html", '<p style="color: #ff0000"></p>')],
     ["image without a file", () => {}, `${T}.opening`, add("opening.html", '<img src="nope.png" alt="a">')],
     ["image without an alternative text", () => {}, `${T}.opening`, add("opening.html", '<img src="../../brand/logo-light.svg">')],
@@ -146,6 +152,11 @@ describe("broken kits", { concurrency: 8 }, () => {
 test("a kit whose graphics are broken is not blamed for its figures as well", async () => {
   const { errors } = await brokenKit("orchard", (k) => (k.graphics.placements = {}));
   assert.deepEqual(errors.map((e) => e.field), ["graphics.placements"]);
+});
+
+test("the value of an attribute may hold any sign", async () => {
+  const { errors } = await brokenKit("harbor", () => {}, add("opening.html", `<p class="a" title="It's 2 > 1 = yes">x</p>`));
+  assert.deepEqual(errors, []);
 });
 
 test("an url in a stylesheet starts at the stylesheet", async () => {

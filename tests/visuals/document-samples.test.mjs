@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { changeKit, copyProject, runCli, tempDir } from "./helpers.mjs";
@@ -68,6 +68,23 @@ describe("samples of documents", { concurrency: 2 }, () => {
     assert.deepEqual(await warnings(), [["figures-missing", "samples.long"]]);
     rmSync(file);
     assert.deepEqual(await warnings(), [["sample-missing", "documents.templates.almanac"]]);
+  });
+
+  test("validate names a sample that cannot be built, and leaves nothing in the temporary folder", async () => {
+    const { kit } = sampled("harbor", "![](nope.png)");
+    changeKit(kit, { json: (k) => delete k.frames });
+    const TMPDIR = tempDir();
+    const { json } = await runCli(["validate", "--kit", kit, "--project", join(kit, "..")], { env: { TMPDIR } });
+    assert.deepEqual(json.warnings.map((w) => [w.code, w.field]), [["sample-blocked", "samples.long"]]);
+    assert.match(json.warnings[0].detail, /alt-missing, file-refused/);
+    assert.deepEqual(readdirSync(TMPDIR).filter((name) => name.startsWith("cc-visuals")), []);
+  });
+
+  test("a comparison goes on where documents cannot be made", async () => {
+    const { kit, command } = sampled("harbor");
+    assert.equal((await command("samples", "--approve")).code, 0);
+    const { code, json } = await runCli(["samples", "--compare", "--kit", kit, "--project", join(kit, "..")], { env: { PATH: tempDir() } });
+    assert.deepEqual([code, json?.findings.map((f) => [f.code, f.severity, f.sample])], [0, [["samples-unchecked", "warn", "long"]]]);
   });
 
   test("validate goes on where documents cannot be made", async () => {

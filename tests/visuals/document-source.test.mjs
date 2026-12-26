@@ -40,6 +40,10 @@ answer = {label: show(text) for label, text in job["sources"].items()}`,
     assert.match(r.title, />Inside</);
     assert.deepEqual([r.author, r.lang, r.settings], ["Ann", "en", { template: "leaflet", subtitle: "Sub" }]);
   });
+  read("the first setting may have several words", "---\ndate created: 2026-03-01\ntitle: T\n---\n\nText.", (r) => {
+    assert.match(r.title, />T</);
+    assert.deepEqual([r.findings, r.texts.map((t) => t[0])], [[], ["T", "Text."]]);
+  });
   read("a date, a number and the word no stay text", settings("date: 2026-03-01\ndocument:\n  season: no\n  version: 1.10\n  topics: [one, 2]"), (r) => {
     assert.deepEqual([r.date, r.settings], ["2026-03-01", { season: "no", version: "1.10", topics: ["one", "2"] }]);
   });
@@ -91,6 +95,11 @@ answer = {label: show(text) for label, text in job["sources"].items()}`,
   });
   read("an instruction in the middle of a line is refused", "a <!-- doc: contents --> b", (r) => assert.deepEqual(codes(r), [["instruction-misplaced", "block", 1, "contents"]]));
   read("an instruction that cannot be read is refused", '<!-- doc: box icon="a -->', (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 3)), [["instruction-unknown", "block", 1]]));
+  for (const [open, close] of [["Doc: skip", "DOC : /skip"], ["doc:skip", "doc:/skip"]])
+    read(`the case and the spaces of an instruction do not matter: ${open}`, `a\n\n<!-- ${open} -->\n\nsecret\n\n<!-- ${close} -->\n\nb`, (r) => assert.deepEqual([r.findings, r.texts.map((t) => t[0])], [[], ["a", "b"]]));
+  for (const comment of ["doc skip", "doc; skip", "docs: page-break", "Docs skip", "doc - skip", 'doc box icon="anchor"', "doc /skip"])
+    read(`a comment that was meant as an instruction is refused: ${comment}`, `a\n\n<!-- ${comment} -->\n\nb`, (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 3)), [["instruction-unknown", "block", 3]]));
+  for (const comment of ["docs are in the other folder", "document: x", "The doc: y", "doctor", "doc"]) read(`an ordinary comment stays one: ${comment}`, `a\n\n<!-- ${comment} -->`, (r) => assert.deepEqual(r.findings, []));
   read("skipped passages are left out, headings and texts too", "a\n\n<!-- doc: skip -->\n\n## Gone\n\ngone\n\n<!-- doc: /skip -->\n\nb", (r) => {
     assert.doesNotMatch(r.html, /gone/i);
     assert.deepEqual(r.texts, [["a", 1], ["b", 11]]);
@@ -141,8 +150,12 @@ answer = {label: show(text) for label, text in job["sources"].items()}`,
   read("a table has a head and the direction of its columns", "| a | b |\n|---|--:|\n| 1 | 2 |", (r) =>
     assert.equal(r.html.replace(/ data-line="\d+"/g, ""), '<main><table data-columns="2"><thead><tr><th>a</th><th data-align="right">b</th></tr></thead><tbody><tr><td>1</td><td data-align="right">2</td></tr></tbody></table></main>'));
   read("a footnote stands where it is mentioned", "One[^1], again[^1], two[^b].\n\n[^1]: First *note*.\n\n    More.\n[^b]: Second.", (r) => {
-    assert.match(r.html, /One<span class="footnote">First <em>note<\/em>\.<br>More\.<\/span>, again<sup class="footnote-again">1<\/sup>, two<span class="footnote">Second\.<\/span>\./);
-    assert.ok(r.texts.some(([text]) => text === "First note. More."));
+    assert.match(r.html, /One<span class="footnote" data-of="\d+">First <em>note<\/em>\.<br>More\.<\/span>, again<sup class="footnote-again" data-of="\d+">1<\/sup>, two<span class="footnote" data-of="\d+">Second\.<\/span>\./);
+    assert.deepEqual(r.texts.map((t) => t[0]).sort(), ["First note. More.", "One, again, two.", "Second."]);
+  });
+  read("a footnote may be written where it is mentioned", "One^[A *short* note.], two[^b].\n\n[^b]: Second.", (r) => {
+    assert.deepEqual(r.findings, []);
+    assert.match(r.html, /One<span class="footnote"[^>]*>A <em>short<\/em> note\.<\/span>, two<span class="footnote"[^>]*>Second\.<\/span>/);
   });
   read("a footnote that nobody mentions is refused", "One.\n\n[^z]: Lost.", (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 2)), [["footnote-unused", "block"]]));
   read("a footnote with a list is refused", "One[^1].\n\n[^1]: a\n\n    - b", (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 3)), [["footnote-refused", "block", 1]]));

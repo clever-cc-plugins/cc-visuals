@@ -20,8 +20,11 @@ def locate(address, folder, root):
     # Backslashes and drives are plain names here, but on Windows they can lead to another computer.
     if re.match(r"[a-z][a-z0-9+.-]*:|/", address, re.IGNORECASE) or "\\" in address:
         return None
-    path = (Path(folder) / address).resolve()
-    return path if path.is_file() and path.is_relative_to(Path(root).resolve()) else None
+    try:
+        path = (Path(folder) / address).resolve()
+        return path if path.is_file() and path.is_relative_to(Path(root).resolve()) else None
+    except (OSError, ValueError, RuntimeError):  # No system could open this name, or links that lead in a circle.
+        return None
 
 
 def file_of(url):
