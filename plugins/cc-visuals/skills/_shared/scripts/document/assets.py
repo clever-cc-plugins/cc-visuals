@@ -74,10 +74,20 @@ def needs_picture(file):
     return any(unicodedata.bidirectional(c) in ("R", "AL") or unicodedata.category(c).startswith("M") for c in text)
 
 
-def resolve(address, folder, root):
+def version_for(source, placement, root):
+    """The version of a graphic that was drawn for this placement: its own file, named <graphic>-<placement>.svg."""
+    placements = lambda svg: (record_of(svg) or {}).get("placements", [])
+    if not placement or placement in placements(source):
+        return source
+    version = locate(quote(f"{source.stem}-{placement}.svg"), source.parent, root)
+    return version if version and placement in placements(version) else source
+
+
+def resolve(address, folder, root, placement=None):
     """The file to show for an address in the text, and the code of what is wrong with it.
 
-    A graphic of the project is shown as the SVG it was drawn as, also when the text names its exported picture.
+    A graphic of the project is shown as the SVG it was drawn as, also when the text names its exported picture,
+    and in the version drawn for the placement if there is one. So one text serves a website and a document.
     """
     file = locate(address, folder, root)
     if not file:
@@ -85,6 +95,9 @@ def resolve(address, folder, root):
     source = graphic_of(file, root)
     if not source:
         return file, None
+    version = version_for(source, placement, root)
+    if version != source:
+        file = source = version
     if not needs_picture(source):
         return source, None
     if file.suffix.lower() != ".svg":

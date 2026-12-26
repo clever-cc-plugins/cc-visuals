@@ -56,7 +56,7 @@ They are HTML comments, so they stay invisible wherever else the text is shown. 
 CommonMark with tables and footnotes.
 
 - **Images** need an alternative text. A paragraph after the image that is completely in italics, or begins with a bold label such as `**Fig. 1: …**`, becomes its caption.
-- **Graphics of the project:** when the text shows the exported PNG, the document takes the SVG it was made from. The same text serves a website and a PDF. A graphic with letters that join or carry marks stays a PNG.
+- **Graphics of the project:** when the text shows the exported PNG, the document takes the SVG it was made from. If the graphic does not fit the pages, for example because its labels get too small, draw a version for the placement named in the template's `figures` and save it next to the graphic as `<graphic>-<placement>.svg`. The document then shows that version by itself, and the text stays as it is. So the same text serves a website and a PDF. A graphic with letters that join or carry marks stays a PNG.
 - **Notes for the person who builds the page**, as `text-graphics` writes them, become the graphic they describe.
 - **Footnotes** are written as `[^1]`. They hold paragraphs only.
 - **Links** to web pages, mail addresses, telephone numbers and headings of the text stay links. A link to a file becomes plain text, because it would show the folders of this computer.
@@ -363,7 +363,7 @@ Findings with the severity `block` stop the PDF. Each names a page or a line of 
 | `picture-fallback`      | warn       | choose a picture for this place, or accept the neutral one and name the place at delivery                               |
 | `picture-origin`        | warn       | find out where the picture comes from and write `<name>-marked`                                                         |
 | `picture-coarse`        | warn       | use a larger original, or show the picture smaller                                                                      |
-| `graphic-too-small`     | block/warn | arrange the graphic anew for this placement, in a file of its own; a warning for graphics from elsewhere                |
+| `graphic-too-small`     | block/warn | arrange the graphic anew for this placement, as `<graphic>-<placement>.svg`; a warning for graphics from elsewhere      |
 | `graphic-needs-picture` | block      | run `graphic --final --png` for this file                                                                               |
 | `instruction-unknown`   | block      | a typing error, or a block of another template                                                                          |
 | `instruction-misplaced` | block      | put the instruction into a paragraph of its own                                                                         |

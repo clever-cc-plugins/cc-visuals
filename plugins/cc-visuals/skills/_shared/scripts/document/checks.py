@@ -323,7 +323,7 @@ def pictures(pages, tree, kit, template):
                 least = placement["minType"] if placement else kit["documents"]["minType"]
                 if size and width and size * wide / width < least - 0.05:
                     make = block if is_own(picture.file) else warn
-                    yield make("graphic-too-small", name, f"The smallest label is shown at {size * wide / width * 0.75:.1f} pt, at least {least * 0.75:.1f} pt are needed. Arrange the graphic for this place in a file of its own.", line, number)
+                    yield make("graphic-too-small", name, f"The smallest label is shown at {size * wide / width * 0.75:.1f} pt, at least {least * 0.75:.1f} pt are needed. Arrange the graphic for this place in a file of its own, named <graphic>-<placement>.svg.", line, number)
                 continue
             try:
                 with Image.open(picture.file) as image:

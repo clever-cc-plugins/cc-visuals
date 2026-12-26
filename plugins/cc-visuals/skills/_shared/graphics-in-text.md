@@ -69,7 +69,7 @@ Leave out what is only correct: a step that never matters, the fourth decimal, t
 
 - The placement gives the width, the height is free. The form decides: a timeline is flat, a funnel or a stack is tall, a flow with more than five steps runs in two rows or downwards.
 - On a phone a wide graphic shrinks to about a third. Its topic should still be recognisable there; its smallest labels need not be readable, because the text carries them.
-- One graphic can serve several placements. The tool then checks the strictest one. If type gets too small in one place, that place gets its own file with a new arrangement, never a stretched copy.
+- One graphic can serve several placements. The tool then checks the strictest one. If type gets too small in one place, that place gets its own file with a new arrangement, never a stretched copy. Name it `<graphic>-<placement>.svg`: documents then find it by themselves.
 - Each language is a file of its own. Words grow and shrink in translation: short labels can double in length, so give boxes room. In languages written from right to left a flow runs from right to left as well; time axes follow the custom of the publication.
 
 ## Title, caption, alternative text

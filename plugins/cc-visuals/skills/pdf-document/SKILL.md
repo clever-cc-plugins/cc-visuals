@@ -68,7 +68,7 @@ Run `document` without `--final`. If it warns with `samples-stale`, run `samples
 
 1. Repair everything that blocks, with the remedies in `document-format.md`, and look at every warning.
 2. **Open the page images** under `pages` and answer the seven questions of "Looking at the pages" for yourself, with what you actually see.
-3. Repair in the order `document-layout.md` gives, at most three rounds. If a graphic of the project is too small for the document (`graphic-too-small`), draw it anew for the placement named in the template's `figures`: read `../text-graphics/SKILL.md` from step 3 on, write a file of its own with this placement in its name, and let the text show that file only if it serves no website. Otherwise ask which one the text should show.
+3. Repair in the order `document-layout.md` gives, at most three rounds. If a graphic of the project is too small for the document (`graphic-too-small`), draw it anew for the placement named in the template's `figures`: read `../text-graphics/SKILL.md` from step 3 on, and save it next to the graphic as `<graphic>-<placement>.svg`. The document takes this version by itself. Leave the image in the text as it is.
 4. What still blocks after three rounds is not delivered as finished. Show the page and name the problem.
 
 ## Step 5: Deliver

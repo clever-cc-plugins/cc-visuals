@@ -28,7 +28,11 @@ describe("documents: pictures, graphics and links", () => {
     writeFileSync(join(project, "../secret.svg"), drawing("Secret"));
     symlinkSync(join(project, "../secret.svg"), join(project, "graphics/away.svg"));
     write("graphics/export/away.png", "png");
-    write("graphics/manifest.json", JSON.stringify({ graphics: { gate: exported("gate"), away: exported("away"), sahn: exported("sahn"), marks: { exports: [] } } }));
+    for (const name of ["slip", "slip-page", "yard", "yard-page", "wall", "wall-page"]) write(`graphics/${name}.svg`, drawing("Slip"));
+    write("graphics/export/slip.png", "png");
+    const at = (...placements) => ({ exports: ["export/slip.png"], placements });
+    const placed = { slip: at("blog"), "slip-page": at("page"), yard: at("page", "blog"), "yard-page": at("page"), wall: at("blog") };
+    write("graphics/manifest.json", JSON.stringify({ graphics: { ...placed, gate: exported("gate"), away: exported("away"), sahn: exported("sahn"), marks: { exports: [] } } }));
     write("pictures/Boot & Käse #1.jpg", "jpg");
     write("pictures/tree-generated.jpg", "jpg");
     for (const name of ["\\\\server\\a.png", "C:\\a.png"]) write(name, "png"); // Plain names here, other places on Windows.
@@ -46,6 +50,12 @@ describe("documents: pictures, graphics and links", () => {
     assert.equal(r.html.match(/Boot%20%26%20K%C3%A4se%20%231\.jpg/g).length, 2);
   });
   read("the exported picture of a graphic becomes its SVG", "![Gate](graphics/export/gate.png)", (r) => assert.equal(image(r), "graphics/gate.svg"));
+  read("a graphic with a version for the pages of the template is shown in that version", "![Slip](graphics/export/slip.png)\n\n![Slip](graphics/slip.svg)", (r) => {
+    assert.deepEqual(r.findings, []);
+    assert.equal(r.html.match(/graphics\/slip-page\.svg/g).length, 2);
+  });
+  read("a graphic that was drawn for these pages itself stays", "![Yard](graphics/yard.svg)", (r) => assert.equal(image(r), "graphics/yard.svg"));
+  read("a file that only has the name of such a version is not taken", "![Wall](graphics/wall.svg)", (r) => assert.equal(image(r), "graphics/wall.svg"));
   read("a picture without a record stays", "![Gate](graphics/export/loose.png)", (r) => assert.equal(image(r), "graphics/export/loose.png"));
   read("a graphic with Arabic labels stays a picture", "![Gate](graphics/export/sahn.png)", (r) => assert.equal(image(r), "graphics/export/sahn.png"));
   read("an SVG with Arabic labels becomes a picture", "![Gate](graphics/sahn.svg)", (r) => assert.equal(image(r), "graphics/export/sahn.png"));

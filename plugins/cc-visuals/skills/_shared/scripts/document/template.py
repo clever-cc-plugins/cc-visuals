@@ -212,7 +212,7 @@ class Dresser:
     # Pictures and links
 
     def file(self, address, line):
-        file, code = assets.resolve(address, self.folder, self.kit["root"])
+        file, code = assets.resolve(address, self.folder, self.kit["root"], self.template["figures"])
         if code == "file-refused":
             self.report(code, address, "This file does not exist, or it lies outside the project.", line=line)
         elif code:
