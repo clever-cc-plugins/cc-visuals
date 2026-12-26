@@ -127,6 +127,7 @@ test("a kit without a logo is valid", async () => {
   const withoutLogo = { "frames/poster.html": (s) => s.replace(/<img[^>]*>/, ""), "frames/sheet.html": (s) => s.replace(/<img[^>]*>/, "") };
   const { kit, errors } = await brokenKit("harbor", (k) => {
     delete k.logos;
+    delete k.documents;
     delete k.worlds.dusk.logos;
   }, withoutLogo);
   assert.deepEqual(errors, []);

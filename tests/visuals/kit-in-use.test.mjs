@@ -43,6 +43,7 @@ const installed = (family) => ({
   json: (k) => {
     k.fonts = [{ family, installed: true, weight: "400 700", style: "normal", license: "commercial" }];
     k.graphics.font = family;
+    delete k.documents;
   },
   files: { "frames/poster.css": (css) => css.replaceAll("Space Grotesk", family) },
 });

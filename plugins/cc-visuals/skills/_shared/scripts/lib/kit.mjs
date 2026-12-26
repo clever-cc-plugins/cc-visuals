@@ -147,7 +147,7 @@ export async function loadKit(kitDir, projectDir) {
     logos,
     worlds: isObject(json.worlds) ? json.worlds : {},
     graphics: graphics ?? (json.graphics === undefined ? null : {}),
-    variables: [...(tokens?.keys() ?? [])].map(cssName),
+    variables: tokens && [...tokens.keys()].map(cssName),
     families: fontFamilies.filter(isText),
   });
 

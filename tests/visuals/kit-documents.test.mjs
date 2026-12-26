@@ -73,6 +73,8 @@ const cases = {
     ["name of a setting that is taken", (k) => (leaflet(k).settings.world = { kind: "text" }), `${T}.settings.world`],
     ["name of a setting that ends like a companion", (k) => (leaflet(k).settings["icon-alt"] = { kind: "text" }), `${T}.settings.icon-alt`],
     ["choice without options", (k) => delete leaflet(k).settings.audience.options, `${T}.settings.audience.options`],
+    ["default that is no text", (k) => (leaflet(k).settings.kicker.default = 5), `${T}.settings.kicker.default`],
+    ["alternative text that is no text", (k) => (leaflet(k).settings.icon.alt = {}), `${T}.settings.icon.alt`],
     ["default that is no option", (k) => (leaflet(k).settings.audience.default = "nobody"), `${T}.settings.audience.default`],
     ["default with an unknown part", (k) => (leaflet(k).settings.short.default = "{nope}"), `${T}.settings.short.default`],
     ["one of an unknown setting", (k) => (leaflet(k).oneOf = [["icon", "photo"]]), `${T}.oneOf[0]`],

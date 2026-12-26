@@ -38,10 +38,11 @@ function readFields(at, json, { fail, inBlock }) {
       else {
         const { kind, required = false, default: value = null, alt = null, options = null } = setting;
         if (!KINDS.includes(kind)) fail(`${field}.kind`, `must be one of ${KINDS.join(", ")}`);
+        for (const [part, text] of Object.entries({ default: value, alt })) if (text !== null && !isText(text)) fail(`${field}.${part}`, "must be a text");
         if (kind === "list" && inBlock) fail(`${field}.kind`, "a block has no lists, because an instruction is a single line");
         if (kind === "choice" && !(Array.isArray(options) && options.length && options.every(isText))) fail(`${field}.options`, "a list of names is required");
-        else if (kind === "choice" && value !== null && !options.includes(value)) fail(`${field}.default`, "must be one of the options");
-        settings[name] = { kind, required: Boolean(required), default: value, alt, options };
+        else if (kind === "choice" && isText(value) && !options.includes(value)) fail(`${field}.default`, "must be one of the options");
+        settings[name] = { kind, required: Boolean(required), default: isText(value) ? value : null, alt, options };
       }
     }
   return settings;
@@ -217,7 +218,7 @@ function readLanguages(json, { fail, used }) {
 }
 
 // `tools` come from loadKit: fail, file(field, path, extensions, from), folder(field, path), logos, worlds,
-// graphics, variables (names of the CSS variables of the tokens). `roles` in the answer are the roles that the
+// graphics, families, variables (names of the CSS variables of the tokens, null if they cannot be read). `roles` in the answer are the roles that the
 // templates ask for.
 export function readDocuments(json, tools) {
   if (json === undefined) return { documents: null, roles: [] };
@@ -232,10 +233,12 @@ export function readDocuments(json, tools) {
   if (!isObject(json.templates) || !Object.keys(json.templates).length) fail("documents.templates", "at least one entry is required");
   else for (const [name, template] of Object.entries(json.templates)) templates[name] = readTemplate(name, template, own);
 
-  const known = new Set([...used.defined, ...variables, ...families.map(fontVariable)]);
+  const known = new Set([...used.defined, ...(variables ?? []), ...families.map(fontVariable)]);
+  // Without readable tokens or fonts, every variable would be unknown. One error is enough.
+  const unreadable = (name) => (name.startsWith("--font-") ? !families.length : !variables);
   for (const [at, name] of used.variables)
     if (name.startsWith("--role-")) used.roles.add(name.slice("--role-".length));
-    else if (!known.has(name)) fail(at, `${name} is no role, no token and no font of the kit`);
+    else if (!known.has(name) && !unreadable(name)) fail(at, `${name} is no role, no token and no font of the kit`);
   const sizes = Object.fromEntries(["minType", "edge"].map((field) => [field, length(json[field]) ?? fail(`documents.${field}`, 'a length such as "7.5pt" or "5mm" is required')]));
   return { documents: { templates, pictures, ...sizes, language: readLanguages(json.language, own) }, roles: [...used.roles] };
 }
