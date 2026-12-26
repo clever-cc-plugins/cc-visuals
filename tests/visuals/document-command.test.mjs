@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { describe, test } from "node:test";
+import { changeKit, copyProject, documentPython, pdfInfo, runCli, tempDir } from "./helpers.mjs";
+
+const text = (body = "Text.", title = "T") => `---\ntitle: ${title}\nlang: en\ndocument:\n  template: leaflet\n  icon: anchor\n---\n\n${body}\n`;
+const refused = text("[x");
+const blocked = text("![](nope.png)");
+
+// A project with these texts in it, and a way to run the command there.
+function project(texts, change) {
+  const { project, kit } = copyProject("harbor");
+  if (change) changeKit(kit, change);
+  const path = (name) => join(project, name);
+  for (const [name, data] of Object.entries(texts)) {
+    mkdirSync(dirname(path(name)), { recursive: true });
+    writeFileSync(path(name), data);
+  }
+  const run = async (names, ...options) => {
+    const result = await runCli(["document", ...names.map(path), "--kit", kit, "--project", project, ...options]);
+    return { ...result, documents: result.json?.documents };
+  };
+  return { path, run };
+}
+
+// Makes a PDF that did not come from this tool, or puts a comment into one that did.
+const foreignPdf = (file) => documentPython("import pypdfium2\nd = pypdfium2.PdfDocument.new()\nd.new_page(100, 100)\nd.save(job)\nanswer = 1", file);
+const comment = (file) =>
+  documentPython(`import pypdfium2, pypdfium2.raw as raw
+d = pypdfium2.PdfDocument(Path(job).read_bytes())
+raw.FPDFPage_CloseAnnot(raw.FPDFPage_CreateAnnot(d[0], raw.FPDF_ANNOT_HIGHLIGHT))
+d.save(job)
+answer = 1`, file);
+const codes = (document) => document.findings.map((f) => [f.code, f.severity]);
+
+describe("document", { concurrency: 3 }, () => {
+  test("without --final only pictures of the pages are made, and the texts are never changed", async () => {
+    const { path, run } = project({ "a.md": text(), "notes/b.md": text("B", "Second") });
+    const data = tempDir();
+    const { code, documents } = await run(["a.md", "notes/b.md"], "--data", data);
+    assert.equal(code, 0);
+    assert.deepEqual(documents.map((d) => [d.file, d.template, d.world, d.pageCount, d.pdf, d.outdated, d.findings]), [[path("a.md"), "leaflet", "day", 1, null, false, []], [path("notes/b.md"), "leaflet", "day", 1, null, false, []]]);
+    for (const { pages } of documents) assert.ok(pages.length === 1 && pages[0].startsWith(join(data, "documents")) && existsSync(pages[0]));
+    assert.ok(!existsSync(path("a.pdf")) && !existsSync(path("notes/b.pdf")));
+    assert.equal(readFileSync(path("a.md"), "utf8"), text());
+
+    const folder = dirname(documents[0].pages[0]);
+    writeFileSync(join(folder, "page-07.png"), "old");
+    const again = await run(["a.md"], "--data", data);
+    assert.equal(dirname(again.documents[0].pages[0]), folder);
+    assert.ok(!existsSync(join(folder, "page-07.png")), "pages of an older run are still there");
+  });
+
+  test("with --final the PDF lies next to the text; our own one is replaced; a refused build keeps it and says so", async () => {
+    const { path, run } = project({ "a.md": text(), "notes/b.md": text() });
+    const first = await run(["a.md", "notes/b.md"], "--final");
+    assert.equal(first.code, 0, JSON.stringify(first.json));
+    assert.deepEqual(first.documents.map((d) => d.pdf), [path("a.pdf"), path("notes/b.pdf")]);
+    assert.match(await pdfInfo(path("a.pdf")), /Creator:\s+cc-visuals/);
+    assert.equal(first.documents[0].outdated, false);
+
+    writeFileSync(path("a.md"), text("Text.", "Changed"));
+    assert.equal((await run(["a.md"], "--final")).documents[0].pdf, path("a.pdf"));
+    assert.match(await pdfInfo(path("a.pdf")), /Title:\s+Changed/);
+
+    const before = readFileSync(path("a.pdf"));
+    writeFileSync(path("a.md"), blocked);
+    const { code, documents } = await run(["a.md"], "--final");
+    assert.equal(code, 1);
+    assert.deepEqual([documents[0].pdf, documents[0].outdated], [null, true]);
+    assert.deepEqual(readFileSync(path("a.pdf")), before);
+    assert.deepEqual(readdirSync(dirname(path("a.pdf"))).filter((f) => f.startsWith("a.")), ["a.md", "a.pdf"]);
+  });
+
+  test("a PDF from another tool or with comments is protected", async () => {
+    const { path, run } = project({ "a.md": text(), "b.md": text(), "c.md": text() });
+    await run(["b.md"], "--final");
+    await Promise.all([foreignPdf(path("a.pdf")), comment(path("b.pdf"))]);
+    writeFileSync(path("c.pdf"), "no PDF at all");
+    const before = ["a.pdf", "b.pdf", "c.pdf"].map((name) => readFileSync(path(name)));
+    const kept = await run(["a.md", "b.md", "c.md"], "--final");
+    assert.equal(kept.code, 1);
+    assert.deepEqual(kept.documents.map((d) => [codes(d), d.pdf, d.outdated]), Array(3).fill([[["pdf-protected", "block"]], null, true]));
+    assert.match(kept.documents[0].findings[0].detail, /another tool/);
+    assert.match(kept.documents[1].findings[0].detail, /1 comment/);
+
+    for (let i = 0; i < 2; i++) assert.deepEqual((await run(["a.md", "b.md"], "--final", "--numbered")).documents.map((d) => basename(d.pdf)), ["a-2.pdf", "b-2.pdf"]);
+    assert.deepEqual(["a.pdf", "b.pdf", "c.pdf"].map((name) => readFileSync(path(name))), before);
+
+    const replaced = await run(["a.md", "b.md", "c.md"], "--final", "--replace");
+    assert.deepEqual(replaced.documents.map((d) => d.pdf), [path("a.pdf"), path("b.pdf"), path("c.pdf")]);
+    assert.match(await pdfInfo(path("a.pdf")), /Creator:\s+cc-visuals/);
+  });
+
+  test("--out names the place, and a link in the way is replaced, not followed", async () => {
+    const { path, run } = project({ "a.md": text(), "precious.pdf": "precious" });
+    symlinkSync(path("precious.pdf"), path("a.pdf"));
+    assert.equal((await run(["a.md"], "--final")).documents[0].pdf, path("a.pdf"));
+    assert.ok(!lstatSync(path("a.pdf")).isSymbolicLink());
+    assert.equal(readFileSync(path("precious.pdf"), "utf8"), "precious");
+    assert.equal((await run(["a.md"], "--final", "--out", path("out/x.pdf"))).documents[0].pdf, path("out/x.pdf"));
+    assert.ok(existsSync(path("out/x.pdf")));
+  });
+
+  test("veraPDF checks what is delivered, and without it the result says so", async () => {
+    const { path, run } = project({ "a.md": text() });
+    const bin = tempDir();
+    const fake = (script) => writeFileSync(join(bin, "verapdf"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    const checked = async () => (await runCli(["document", path("a.md"), "--kit", path("kit"), "--project", path("."), "--final"], { env: { PATH: `${bin}:${process.env.PATH}` } })).json.documents[0];
+    fake('for f; do :; done; echo "PASS $f ua1"');
+    assert.deepEqual((({ verified, findings }) => [verified, findings])(await checked()), [true, []]);
+    fake('for f; do :; done; echo "FAIL $f ua1"; echo "  FAIL 7.2-20"; exit 1');
+    const failed = await checked();
+    assert.deepEqual([failed.verified, codes(failed), failed.findings[0].text, failed.pdf], [false, [["accessibility", "warn"]], "7.2-20", path("a.pdf")]);
+    fake("echo broken; exit 9");
+    assert.deepEqual((({ verified, findings }) => [verified, findings])(await checked()), [false, []]);
+  });
+
+  test("what cannot be started is refused with a reason", async () => {
+    const { path, run } = project({ "a.md": text(), "a.markdown": text(), "b.md": text(), "c.txt": "x", "bad.md": refused, "d.md": text(), "d.pdf/x": "" });
+    for (const [names, options, reason] of [
+      [[], [], /needs Markdown files/],
+      [["c.txt"], [], /not a Markdown file/],
+      [["nope.md"], [], /not a Markdown file/],
+      [["a.md", "b.md"], ["--final", "--out", path("x.pdf")], /--out works with one text/],
+      [["a.md"], ["--final", "--out", path("x.md")], /must end in \.pdf/],
+      [["a.md"], ["--final", "--replace", "--numbered"], /either --replace or --numbered/],
+      [["a.md", "a.markdown"], ["--final"], /same PDF/],
+      [["d.md"], ["--final"], /is a folder/],
+    ]) {
+      const { code, stderr } = await run(names, ...options);
+      assert.equal(code, 2, String(reason));
+      assert.match(stderr, reason);
+    }
+  });
+
+  test("a kit without documents says so", async () => {
+    const { run } = project({ "a.md": text() }, { json: (k) => delete k.documents });
+    const { code, json } = await run(["a.md"]);
+    assert.equal(code, 1);
+    assert.equal(json.errors[0].field, "documents");
+  });
+});

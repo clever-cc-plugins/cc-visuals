@@ -1,9 +1,13 @@
 // Designed PDF documents. WeasyPrint makes them, in a Python script that uv runs from its lock file.
 
-import { spawn } from "node:child_process";
-import { dirname } from "node:path";
+import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { SetupError } from "./browser.mjs";
+import { writeInside } from "./export.mjs";
 import { fontVariable } from "./kit-documents.mjs";
 import { cssString } from "./tokens.mjs";
 
@@ -87,7 +91,8 @@ export function kitForDocuments({ root, fonts, fallbackFonts, logos, iconsDir, w
   };
 }
 
-// Builds the documents of a job: { kit, imagesDir, documents: [{ id, source, dir, template, world }] }. Findings are part of the result; only a broken setup or a bug throws.
+// Builds the documents of a job: { kit, imagesDir, documents: [{ id, source, dir, template, world }], existing }.
+// `existing` are PDFs to inspect: the answer says for each { ours, comments }. Findings are part of the result; only a broken setup or a bug throws.
 export async function runDocuments(job) {
   const result = await python([], JSON.stringify({ ...job, kit: kitForDocuments(job.kit) })).catch(() => null);
   const answer = result && parse(result.stdout);
@@ -95,4 +100,69 @@ export async function runDocuments(job) {
   const documents = await documentSetup();
   if (documents.nextSteps.length) throw new SetupError("PDF documents cannot be made on this system yet", { documents });
   throw new Error(`The document could not be built: ${result?.stderr.trim()}`);
+}
+
+const statOf = (file) => lstatSync(file, { throwIfNoEntry: false });
+
+// The place for a PDF, and the names with a number beside it up to the first free one.
+function placesFor(target, numbered) {
+  const places = [target];
+  const stem = target.slice(0, -extname(target).length);
+  for (let n = 2; numbered && statOf(places.at(-1)); n++) places.push(`${stem}-${n}.pdf`);
+  return places;
+}
+
+function protection(state) {
+  if (!state || (state.ours && !state.comments)) return null;
+  return state.ours ? `It holds ${state.comments} comment${state.comments === 1 ? "" : "s"} by readers.` : "It comes from another tool.";
+}
+
+// Runs veraPDF on finished files. The answer maps each file to the rules it breaks, or to null if nothing was checked.
+async function verify(files) {
+  const stdout = await new Promise((done) => execFile("verapdf", ["--flavour", "ua1", "--format", "text", "-v", ...files], { timeout: 180_000 }, (_, output) => done(output ?? "")));
+  const result = new Map(files.map((file) => [file, null]));
+  let current;
+  for (const line of stdout.split(/\r?\n/)) {
+    const [, verdict, path] = line.match(/^(PASS|FAIL) (.*) ua1\s*$/) ?? [];
+    if (verdict) result.set((current = path), []);
+    else if (current && /^\s+FAIL /.test(line)) result.get(current).push(line.trim().slice(5));
+  }
+  return result;
+}
+
+// Builds texts into pages to look at and, with `final`, into PDFs beside them. `targets` maps a text to its PDF.
+export async function makeDocuments(kit, files, targets, { final, replace, numbered, data }) {
+  const id = (file) => createHash("sha256").update(file).digest("hex").slice(0, 16);
+  const imagesDir = data ? resolve(data, "documents") : mkdtempSync(join(tmpdir(), "cc-visuals-documents-"));
+  mkdirSync(imagesDir, { recursive: true });
+  for (const file of files) rmSync(join(imagesDir, id(file)), { recursive: true, force: true });
+
+  const places = new Map(files.map((file) => [file, final ? placesFor(targets.get(file), numbered) : []]));
+  const existing = [...places.values()].flat().filter((path) => statOf(path)?.isFile());
+  const built = await runDocuments({ kit, imagesDir, existing, documents: files.map((file) => ({ id: id(file), source: readFileSync(file, "utf8"), dir: dirname(file) })) });
+
+  const documents = files.map((file, i) => {
+    const { info, pages, pdf, findings } = built.documents[i];
+    const result = { file, template: info.template ?? null, world: info.world ?? null, pageCount: info.pageCount, pages, pdf: null, findings, outdated: false };
+    if (!final) return result;
+    const target = targets.get(file);
+    if (!findings.some((f) => f.severity === "block")) {
+      const free = replace ? target : places.get(file).find((path) => !protection(built.existing[path]));
+      if (free) {
+        writeInside(dirname(free), basename(free), readFileSync(pdf));
+        return { ...result, pdf: free };
+      }
+      findings.push({ code: "pdf-protected", severity: "block", page: 0, text: basename(target), detail: `This PDF was not replaced. ${protection(built.existing[target])} Allow it with --replace, or write beside it with --numbered.` });
+    }
+    return { ...result, outdated: Boolean(statOf(target)) };
+  });
+
+  const finished = documents.filter((d) => d.pdf);
+  const broken = finished.length ? await verify(finished.map((d) => d.pdf)) : new Map();
+  for (const document of finished) {
+    const rules = broken.get(document.pdf);
+    document.verified = rules?.length === 0;
+    if (rules?.length) document.findings.push({ code: "accessibility", severity: "warn", page: 0, text: rules.join(", "), detail: "veraPDF found that the PDF breaks these rules of PDF/UA-1." });
+  }
+  return documents;
 }

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { dirname, extname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
-import { documentSetup, installDocuments } from "./lib/documents.mjs";
+import { documentSetup, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
@@ -33,6 +33,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
+  document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --numbered] [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
 `;
@@ -204,6 +205,26 @@ const commands = {
       if (!values.kit || !words.length) throw new UsageError("icons needs words and --kit <dir>");
       const { kit, errors } = await loadKit(values.kit, values.project);
       return kit ? { code: 0, output: { icons: findIcons(kit, words) } } : { code: 1, output: { errors } };
+    },
+  },
+  document: {
+    positionals: Infinity,
+    options: { ...kitOptions, final: { type: "boolean" }, out: { type: "string" }, replace: { type: "boolean" }, numbered: { type: "boolean" } },
+    async run({ values, positionals }) {
+      if (!values.kit || !positionals.length) throw new UsageError("document needs Markdown files and --kit <dir>");
+      const files = [...new Set(positionals.map((file) => resolve(file)))];
+      for (const file of files) if (!/\.(md|markdown)$/i.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not a Markdown file`);
+      if (values.replace && values.numbered) throw new UsageError("Use either --replace or --numbered");
+      if (values.out && files.length > 1) throw new UsageError("--out works with one text only");
+      if (values.out && extname(values.out).toLowerCase() !== ".pdf") throw new UsageError("--out must end in .pdf");
+      const targets = new Map(files.map((file) => [file, values.out ? resolve(values.out) : `${file.slice(0, -extname(file).length)}.pdf`]));
+      if (new Set(targets.values()).size < files.length) throw new UsageError("Two of these texts would get the same PDF");
+      for (const target of targets.values()) if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${target} is a folder`);
+      const { kit, errors } = await loadKit(values.kit, values.project);
+      if (!kit) return { code: 1, output: { errors } };
+      if (!kit.documents) return { code: 1, output: { errors: [{ field: "documents", message: "this kit has no part for documents yet" }] } };
+      const documents = await makeDocuments(kit, files, targets, values);
+      return { code: documents.some((d) => d.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { documents } };
     },
   },
   samples: {

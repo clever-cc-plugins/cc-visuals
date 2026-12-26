@@ -32,6 +32,7 @@ from pathlib import Path
 
 import assets
 import pypdfium2
+import pypdfium2.raw as raw
 from checks import check
 from findings import block
 from layout import Tree, read_pages
@@ -104,11 +105,33 @@ def draw(pdf, folder):
     return files
 
 
+def inspect(file):
+    """Whether this tool made a PDF, and how many comments readers have left in it."""
+    try:
+        with pypdfium2.PdfDocument(file) as document:
+            ours = document.get_metadata_value("Creator").startswith("cc-visuals")
+            return {"ours": ours, "comments": sum(comments(page) for page in document)}
+    except pypdfium2.PdfiumError:  # Damaged, locked or no PDF at all.
+        return {"ours": False, "comments": 0}
+
+
+def comments(page):
+    count = 0
+    for i in range(raw.FPDFPage_GetAnnotCount(page)):
+        annotation = raw.FPDFPage_GetAnnot(page, i)
+        count += raw.FPDFAnnot_GetSubtype(annotation) not in (raw.FPDF_ANNOT_LINK, raw.FPDF_ANNOT_WIDGET, raw.FPDF_ANNOT_POPUP)
+        raw.FPDFPage_CloseAnnot(annotation)
+    return count
+
+
 def main():
     if "--check" in sys.argv:
         return {"weasyprint": weasyprint.__version__}
     job = json.load(sys.stdin)
-    return {"documents": [build(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]]}
+    return {
+        "documents": [build(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]],
+        "existing": {file: inspect(file) for file in job.get("existing", [])},
+    }
 
 
 print(json.dumps(main()))
