@@ -177,7 +177,7 @@ Rules that wait for documents in `import.md` come first. Each gets its place in 
 
 **A document is not a post.** It is read for longer, printed in black and white and passed on. Running text needs calm lines of 60 to 80 characters, and color belongs to few places.
 
-For each template settle in words a user understands: which settings a text must bring, which blocks there are and what each is for (this goes into `kit.md`, because skills choose blocks by it), whether contents appear by themselves, and how long such a document usually is. For places with pictures: the folders, a neutral picture for when nothing fits, and whether certain pictures need a note, for example that they were made with AI. If the kit has graphics, `figures` names their placement in this template; add one if none fits.
+For each template settle in words a user understands: which settings a text must bring, which blocks there are and what each is for (this goes into `kit.md`, because skills choose blocks by it), whether contents appear by themselves, how long such a document usually is, and what happens to the earlier PDF when the text changes: "replace" or "keep versions" (preference "Earlier PDFs", noted per template). For places with pictures: the folders, a neutral picture for when nothing fits, and whether certain pictures need a note, for example that they were made with AI. If the kit has graphics, `figures` names their placement in this template; add one if none fits.
 
 **Try it before it counts as finished,** with drafts beside the real text:
 

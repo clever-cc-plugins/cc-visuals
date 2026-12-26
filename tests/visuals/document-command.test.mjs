@@ -52,7 +52,7 @@ describe("document", { concurrency: 3 }, () => {
     assert.ok(!existsSync(join(folder, "page-07.png")), "pages of an older run are still there");
   });
 
-  test("with --final the PDF lies next to the text; our own one is replaced; a refused build keeps it and says so", async () => {
+  test("with --final the PDF lies next to the text; an earlier one is only replaced when asked to; a refused build keeps it and says so", async () => {
     const { path, run } = project({ "a.md": text(), "notes/b.md": text() });
     const first = await run(["a.md", "notes/b.md"], "--final");
     assert.equal(first.code, 0, JSON.stringify(first.json));
@@ -61,7 +61,12 @@ describe("document", { concurrency: 3 }, () => {
     assert.equal(first.documents[0].outdated, false);
 
     writeFileSync(path("a.md"), text("Text.", "Changed"));
-    assert.equal((await run(["a.md"], "--final")).documents[0].pdf, path("a.pdf"));
+    const earlier = readFileSync(path("a.pdf"));
+    const asked = await run(["a.md"], "--final");
+    assert.deepEqual([asked.code, codes(asked.documents[0]), asked.documents[0].pdf, asked.documents[0].outdated], [1, [["pdf-exists", "block"]], null, true]);
+    for (const name of ["a-2.pdf", "a-3.pdf"]) assert.equal((await run(["a.md"], "--final", "--numbered")).documents[0].pdf, path(name));
+    assert.deepEqual(readFileSync(path("a.pdf")), earlier);
+    assert.equal((await run(["a.md"], "--final", "--replace")).documents[0].pdf, path("a.pdf"));
     assert.match(await pdfInfo(path("a.pdf")), /Title:\s+Changed/);
 
     const before = readFileSync(path("a.pdf"));
@@ -85,10 +90,11 @@ describe("document", { concurrency: 3 }, () => {
     assert.match(kept.documents[0].findings[0].detail, /another tool/);
     assert.match(kept.documents[1].findings[0].detail, /1 comment/);
 
-    for (let i = 0; i < 2; i++) assert.deepEqual((await run(["a.md", "b.md"], "--final", "--numbered")).documents.map((d) => basename(d.pdf)), ["a-2.pdf", "b-2.pdf"]);
+    assert.deepEqual((await run(["a.md", "b.md"], "--final", "--replace")).documents.map((d) => [codes(d), d.pdf]), Array(2).fill([[["pdf-protected", "block"]], null]));
+    assert.deepEqual((await run(["a.md", "b.md"], "--final", "--numbered")).documents.map((d) => basename(d.pdf)), ["a-2.pdf", "b-2.pdf"]);
     assert.deepEqual(["a.pdf", "b.pdf", "c.pdf"].map((name) => readFileSync(path(name))), before);
 
-    const replaced = await run(["a.md", "b.md", "c.md"], "--final", "--replace");
+    const replaced = await run(["a.md", "b.md", "c.md"], "--final", "--replace-protected");
     assert.deepEqual(replaced.documents.map((d) => d.pdf), [path("a.pdf"), path("b.pdf"), path("c.pdf")]);
     assert.match(await pdfInfo(path("a.pdf")), /Creator:\s+cc-visuals/);
   });
@@ -107,7 +113,7 @@ describe("document", { concurrency: 3 }, () => {
     const { path, run } = project({ "a.md": text() });
     const bin = tempDir();
     const fake = (script) => writeFileSync(join(bin, "verapdf"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
-    const checked = async () => (await runCli(["document", path("a.md"), "--kit", path("kit"), "--project", path("."), "--final"], { env: { PATH: `${bin}:${process.env.PATH}` } })).json.documents[0];
+    const checked = async () => (await runCli(["document", path("a.md"), "--kit", path("kit"), "--project", path("."), "--final", "--replace"], { env: { PATH: `${bin}:${process.env.PATH}` } })).json.documents[0];
     fake('for f; do :; done; echo "PASS $f ua1"');
     assert.deepEqual((({ verified, findings }) => [verified, findings])(await checked()), [true, []]);
     fake('for f; do :; done; echo "FAIL $f ua1"; echo "  FAIL 7.2-20"; exit 1');
@@ -125,7 +131,7 @@ describe("document", { concurrency: 3 }, () => {
       [["nope.md"], [], /not a Markdown file/],
       [["a.md", "b.md"], ["--final", "--out", path("x.pdf")], /--out works with one text/],
       [["a.md"], ["--final", "--out", path("x.md")], /must end in \.pdf/],
-      [["a.md"], ["--final", "--replace", "--numbered"], /either --replace or --numbered/],
+      [["a.md"], ["--final", "--replace", "--numbered"], /only one of/],
       [["a.md", "a.markdown"], ["--final"], /same PDF/],
       [["d.md"], ["--final"], /is a folder/],
     ]) {

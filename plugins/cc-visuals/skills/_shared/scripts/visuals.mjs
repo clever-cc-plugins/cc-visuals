@@ -33,7 +33,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
-  document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --numbered] [--data <dir>]
+  document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --replace-protected | --numbered] [--data <dir>]
   pages <file.pdf> [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
@@ -210,12 +210,12 @@ const commands = {
   },
   document: {
     positionals: Infinity,
-    options: { ...kitOptions, final: { type: "boolean" }, out: { type: "string" }, replace: { type: "boolean" }, numbered: { type: "boolean" } },
+    options: { ...kitOptions, final: { type: "boolean" }, out: { type: "string" }, replace: { type: "boolean" }, "replace-protected": { type: "boolean" }, numbered: { type: "boolean" } },
     async run({ values, positionals }) {
       if (!values.kit || !positionals.length) throw new UsageError("document needs Markdown files and --kit <dir>");
       const files = [...new Set(positionals.map((file) => resolve(file)))];
       for (const file of files) if (!/\.(md|markdown)$/i.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not a Markdown file`);
-      if (values.replace && values.numbered) throw new UsageError("Use either --replace or --numbered");
+      if ([values.replace, values["replace-protected"], values.numbered].filter(Boolean).length > 1) throw new UsageError("Use only one of --replace, --replace-protected and --numbered");
       if (values.out && files.length > 1) throw new UsageError("--out works with one text only");
       if (values.out && extname(values.out).toLowerCase() !== ".pdf") throw new UsageError("--out must end in .pdf");
       const targets = new Map(files.map((file) => [file, values.out ? resolve(values.out) : `${file.slice(0, -extname(file).length)}.pdf`]));

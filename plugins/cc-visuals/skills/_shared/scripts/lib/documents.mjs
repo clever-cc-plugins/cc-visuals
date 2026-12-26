@@ -115,9 +115,11 @@ function placesFor(target, numbered) {
   return places;
 }
 
-function protection(state) {
-  if (!state || (state.ours && !state.comments)) return null;
-  return state.ours ? `It holds ${state.comments} comment${state.comments === 1 ? "" : "s"} by readers.` : "It comes from another tool.";
+// Why an existing PDF is not replaced unasked. The earlier version may already be with others, so only the user decides about it.
+function inTheWay({ ours, comments }) {
+  if (ours && !comments) return { code: "pdf-exists", severity: "block", detail: "There already is a PDF in this place. Replace it with --replace, or write beside it with --numbered or --out." };
+  const reason = ours ? `It holds ${comments} comment${comments === 1 ? "" : "s"} by readers.` : "It comes from another tool.";
+  return { code: "pdf-protected", severity: "block", detail: `There already is a PDF in this place. ${reason} Replace it with --replace-protected, or write beside it with --numbered or --out.` };
 }
 
 // Runs veraPDF on finished files, also from the folder of the script: Windows looks for programs there first. The answer maps each file to the rules it breaks, or to null if nothing was checked.
@@ -151,7 +153,7 @@ export async function drawPages(file, data) {
 }
 
 // Builds texts into pages to look at and, with `final`, into PDFs beside them. `targets` maps a text to its PDF.
-export async function makeDocuments(kit, files, targets, { final, replace, numbered, data }) {
+export async function makeDocuments(kit, files, targets, { final, replace, "replace-protected": replaceAny, numbered, data }) {
   const imagesDir = imagesFolder(data);
   for (const file of files) rmSync(join(imagesDir, idOf(file)), { recursive: true, force: true });
 
@@ -165,12 +167,13 @@ export async function makeDocuments(kit, files, targets, { final, replace, numbe
     if (!final) return result;
     const target = targets.get(file);
     if (!findings.some((f) => f.severity === "block")) {
-      const free = replace ? target : places.get(file).find((path) => !protection(built.existing[path]));
+      const obstacle = (path) => built.existing[path] && inTheWay(built.existing[path]);
+      const free = places.get(file).find((path) => !obstacle(path) || replaceAny || (replace && obstacle(path).code === "pdf-exists"));
       if (free) {
         writeInside(dirname(free), basename(free), readFileSync(pdf));
         return { ...result, pdf: free };
       }
-      findings.push({ code: "pdf-protected", severity: "block", page: 0, text: basename(target), detail: `This PDF was not replaced. ${protection(built.existing[target])} Allow it with --replace, or write beside it with --numbered.` });
+      findings.push({ page: 0, text: basename(target), ...obstacle(target) });
     }
     return { ...result, outdated: Boolean(statOf(target)) };
   });

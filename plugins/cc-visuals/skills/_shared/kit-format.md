@@ -208,19 +208,20 @@ The canvas is 1080 × 1350 px. The HTML contains each slot exactly once, plus sh
 
 Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Documents** (what each template and block is for), **Icon style**, **Do and don't**, **Preferences**. Take over existing wording from the project's own documents.
 
-| Preference             | For             | Default                                       |
-| ---------------------- | --------------- | --------------------------------------------- |
-| Stop before drawing    | posts, graphics | no                                            |
-| Language               | all             | the language of the conversation              |
-| Address form           | all             | as in the project's voice guide, if any       |
-| Color world            | all             | `defaultWorld` in `kit.json`                  |
-| Output folder          | posts           | `posts/`                                      |
-| Account                | posts           | asked during onboarding, no default           |
-| Keep exports in Git    | posts           | yes                                           |
-| Folder for PDFs        | documents       | next to the text                              |
-| Keep PDFs in Git       | documents       | yes                                           |
-| Stop before building   | documents       | no                                            |
-| Graphics folder        | graphics        | `graphics/` next to the text                  |
-| Graphics in the text   | graphics        | image (or note, see `graphics-in-text.md`)    |
-| Most graphics per text | graphics        | no limit                                      |
-| Keep graphic exports   | graphics        | only those a text points to (or all, or none) |
+| Preference             | For             | Default                                        |
+| ---------------------- | --------------- | ---------------------------------------------- |
+| Stop before drawing    | posts, graphics | no                                             |
+| Language               | all             | the language of the conversation               |
+| Address form           | all             | as in the project's voice guide, if any        |
+| Color world            | all             | `defaultWorld` in `kit.json`                   |
+| Output folder          | posts           | `posts/`                                       |
+| Account                | posts           | asked during onboarding, no default            |
+| Keep exports in Git    | posts           | yes                                            |
+| Folder for PDFs        | documents       | next to the text                               |
+| Keep PDFs in Git       | documents       | yes                                            |
+| Earlier PDFs           | documents       | ask; per template "replace" or "keep versions" |
+| Stop before building   | documents       | no                                             |
+| Graphics folder        | graphics        | `graphics/` next to the text                   |
+| Graphics in the text   | graphics        | image (or note, see `graphics-in-text.md`)     |
+| Most graphics per text | graphics        | no limit                                       |
+| Keep graphic exports   | graphics        | only those a text points to (or all, or none)  |

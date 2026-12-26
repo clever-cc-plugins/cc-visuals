@@ -392,6 +392,7 @@ Findings with the severity `block` stop the PDF. Each names a page or a line of 
 | `heading-alone`         | warn       | a heading, an introducing sentence or a hint is separated from what belongs to it                                       |
 | `too-many-pages`        | warn       | the text may belong into another template                                                                               |
 | `file-large`            | warn       | use smaller originals of the pictures                                                                                   |
-| `pdf-protected`         | block      | the PDF in this place is not from this tool or holds comments; only the user decides about it                           |
+| `pdf-exists`            | block      | an earlier PDF lies in this place; replace it or keep it, as the user decides                                           |
+| `pdf-protected`         | block      | the same, but the PDF is not from this tool or holds comments; a general "replace" does not cover it, ask               |
 | `accessibility`         | warn       | veraPDF names rules of PDF/UA-1 that are broken; most of the time an HTML part of the template is the cause             |
 | `samples-stale`         | warn       | run `samples --compare`                                                                                                 |

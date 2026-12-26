@@ -67,7 +67,7 @@ PDF documents need no browser. For them `setup --documents` checks `uv`, the Pyt
 - Before changing a file the user may have edited, read it and show the change.
 - Never overwrite an earlier output. `new` creates a folder that does not exist yet.
 - Graphics in texts are the exception, because one file stays in use for as long as the text does. Before changing them, `adopt` finds out what the user edited, and those edits stay.
-- A PDF is made anew from its text and replaces the earlier one, but only if this tool made it and nobody has written comments into it.
+- A PDF is made anew from its text, but it replaces an earlier one only when the user has said so. A yes to replacing covers PDFs of this tool. One from another tool, or one with comments by readers, needs a yes of its own.
 - In a text of the user, insert only. Never change their sentences.
 
 ## Learnings and feedback

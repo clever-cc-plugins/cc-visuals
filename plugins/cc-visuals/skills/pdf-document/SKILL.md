@@ -33,7 +33,7 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 | `document … --final`                                 | the same, then writes the PDF if nothing blocks                                              |
 | `samples --kit <kit> --project <root> --compare`     | has the look of the kit shifted?                                                             |
 
-Options with `--final`: `--out <file.pdf>` for another place, with one text only. `--replace` replaces a protected PDF, `--numbered` writes beside it under a name with a number.
+Options with `--final`: `--out <file.pdf>` for another place, with one text only. An existing PDF is never replaced by itself: `--replace` replaces one that this tool made, `--replace-protected` also one from another tool or with comments by readers, `--numbered` writes beside it under a name with a number.
 
 ## Step 1: Context
 
@@ -51,7 +51,9 @@ Read the whole text, from the first to the last line. If it is not a Markdown fi
 **When a PDF of this text already exists,** the text has usually changed since. Find out what changed: from the request, from `git diff` or `git log -p` if the project uses Git, otherwise by reading the old PDF.
 
 - **Follow every change to its other places.** A date, a figure or a name that was corrected in the text may stand in the settings, a block, a caption, an alternative text or a graphic as well. Settings and blocks that were drawn from the text you bring up to date. A graphic with an old value is changed by `../text-graphics/SKILL.md`. Where the text itself still has the old value in one place and the new one in another, name the place and leave it.
-- **A correction or a new version?** While a document has not been handed out, the new PDF replaces the old one. A version that others already have stays: when the user speaks of a new version, or the text now carries another version number than the PDF (often the first version has none), write the new PDF beside it with the version in its name (`--out <text>-v1.1.pdf`) and leave the old one untouched. If the text or its settings show a version or a date, they have to fit; propose the new ones, and with `--auto` name them at delivery. If it is unclear whether the document is already out, ask; with `--auto`, write beside it.
+- **Replace the old PDF or keep it?** That is the user's decision, because an old PDF may already be with others. The request can settle it ("version 1.1, the first one is out", "correct the date and replace it"), and so can the preference "Earlier PDFs" for this template. Otherwise ask before you build, and recommend with a reason: keep published versions side by side for documents that are handed out over a long time, such as a whitepaper; replace where only the last one counts, such as an invitation or a draft. After the answer, offer once to note it as the preference for this template. While you go on working on the same PDF in this conversation, the answer holds; don't ask again.
+- **Keeping it** means: the old PDF stays untouched, and the new one stands beside it with its version in the name, for example `--out <text>-v1.1.pdf`. Often the first version has no number. If the text or its settings show a version or a date, they have to fit; propose the new ones, and with `--auto` name them at delivery.
+- With `--auto` and neither a word in the request nor a preference, replace nothing: use `--numbered` and say so.
 
 **Template:** the one the request or the settings name. Otherwise compare what the text is with `use` of every template. If none fits, say which come closest and what speaks against them, and ask. With `--auto`, stop: a wrong template is worse than none.
 
@@ -80,7 +82,8 @@ Run `document` without `--final`. If it warns with `samples-stale`, run `samples
 
 Run `document --final`. The PDF goes next to the text under the same name, unless the request or the preferences name another place.
 
-- **`pdf-protected`:** the PDF in this place comes from another tool or holds comments. Say which, and ask whether to replace it or to write beside it; only after a clear yes use `--replace`. With `--auto` use `--numbered` and say so.
+- **`pdf-exists`:** follow the decision of step 2: `--replace`, or `--out` with the version in the name.
+- **`pdf-protected`:** the PDF in this place comes from another tool or holds comments. Say which, and ask whether to replace it, also when the preference says "replace"; only after a clear yes use `--replace-protected`. With `--auto` use `--numbered` and say so.
 - **`outdated: true`:** the old PDF is still there and no longer fits the text. Say it clearly.
 - If the project's preferences say that PDFs stay out of Git, check with `git check-ignore` whether this one does, and name it if not.
 

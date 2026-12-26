@@ -41,6 +41,7 @@
 - Keep graphic exports:
 - Folder for PDFs:
 - Keep PDFs in Git:
+- Earlier PDFs:
 - Stop before building:
 
 ## Open points
