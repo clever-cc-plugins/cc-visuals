@@ -166,6 +166,10 @@ export function stripNewFields(json) {
   }
 }
 
+// What follows an image and is its caption, and what is none. Graphics and documents have to agree on it. Each holds "40 boats".
+export const captions = ["\n\n_40 boats. Counted in spring._", "\n*40 boats.*", "\n\n**Fig. 2: Boats.** All 40 boats of the yard."];
+export const noCaptions = ["\n\nWe counted 40 boats.", "\n\n_All_ 40 boats.", "\n\n**Note:** 40 boats.", "\n\nText.\n\n_40 boats, much later._"];
+
 const placementFor = { harbor: "web", orchard: "page" };
 export const graphicFixtures = ["steps", "bars", "formula"];
 export const graphicFixture = (kitName, file) => readFileSync(new URL(`fixtures/graphics/${file}.svg`, import.meta.url), "utf8").replace("PLACEMENT", placementFor[kitName]);
@@ -212,6 +216,20 @@ export const graphicRules = (browser, kitName, source, input = {}) =>
   });
 
 const run = promisify(execFile);
+
+// Runs Python with the packages of the document part. `code` reads `job` and sets `answer`.
+export async function documentPython(code, job) {
+  const folder = join(pluginRoot, "skills/_shared/scripts/document");
+  const python = (await run("uv", ["python", "find", "--offline", "--script", join(folder, "document.py")])).stdout.trim();
+  const child = spawn(python, ["-c", `import json, sys\nfrom pathlib import Path\nsys.path.insert(0, ${JSON.stringify(folder)})\njob = json.load(sys.stdin)\n${code}\nprint(json.dumps(answer))`], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", PYTHONUTF8: "1" } });
+  let [stdout, stderr] = ["", ""];
+  child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
+  child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
+  child.stdin.end(JSON.stringify(job));
+  const exit = await new Promise((resolve) => child.on("close", resolve));
+  if (exit !== 0) throw new Error(stderr);
+  return JSON.parse(stdout);
+}
 export const pdfInfo = async (file) => (await run("pdfinfo", [file])).stdout;
 export const pdfAttachments = async (file) => (await run("pdfdetach", ["-list", file])).stdout;
 export const pdfText = async (file) => (await run("pdftotext", ["-layout", file, "-"])).stdout;
