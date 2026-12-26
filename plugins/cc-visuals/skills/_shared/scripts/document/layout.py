@@ -81,6 +81,14 @@ class Tree:
         return element
 
 
+def moved(matrix, left, top, right, bottom):
+    """The area after a CSS transform, as the smallest upright one around it."""
+    if not matrix:
+        return left, top, right, bottom
+    xs, ys = zip(*(matrix.transform_point(x, y) for x in (left, right) for y in (top, bottom)), strict=True)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def read_pages(document, tree):
     pages = []
     lines = 0
@@ -91,6 +99,11 @@ def read_pages(document, tree):
         element = getattr(box, "element", None)
         if isinstance(box, boxes.PageBox):
             element = None
+        if getattr(box, "transformation_matrix", None):
+            own, outer = box.transformation_matrix, state["matrix"]
+            # The width of a column and the end of a place mean nothing for text that was turned.
+            state = {**state, "matrix": own @ outer if outer else own, "column": None, "limits": []}
+        matrix = state["matrix"]
         if box.style["opacity"] < 1:
             state = {**state, "faded": True}
         if isinstance(box, boxes.TextBox):
@@ -98,16 +111,18 @@ def read_pages(document, tree):
                 size = box.style["font_size"]
                 base = box.position_y + box.baseline
                 color = box.style["color"].to("srgb")
+                left, end = box.position_x, box.position_x + box.width
+                x, top, right, bottom = moved(matrix, left, base - 0.72 * size, end, base + 0.21 * size)
                 page.texts.append(
                     Text(
                         page=len(pages),
                         text=box.text,
-                        x=box.position_x,
-                        top=base - 0.72 * size,
-                        right=box.position_x + box.width,
-                        bottom=base + 0.21 * size,
-                        base=base,
-                        size=size,
+                        x=x,
+                        top=top,
+                        right=right,
+                        bottom=bottom,
+                        base=moved(matrix, left, base - 0.72 * size, end, base)[3],
+                        size=size * abs(matrix.determinant) ** 0.5 if matrix else size,
                         weight=box.style["font_weight"],
                         color=(*color.coordinates, color.alpha),
                         element=element if state["part"] == "page" else None,
@@ -124,7 +139,7 @@ def read_pages(document, tree):
         if isinstance(box, boxes.ReplacedBox):
             if element is not None and element.tag == "img" and element.get("src"):
                 left, top = box.content_box_x(), box.content_box_y()
-                page.pictures.append(Picture(len(pages), assets.file_of(element.get("src")), element, left, top, left + box.width, top + box.height, box.style["object_fit"]))
+                page.pictures.append(Picture(len(pages), assets.file_of(element.get("src")), element, *moved(matrix, left, top, left + box.width, top + box.height), box.style["object_fit"]))
             return
         if isinstance(box, boxes.MarginBox):
             state = {**state, "part": "margin", "clips": [], "limits": []}
@@ -133,11 +148,11 @@ def read_pages(document, tree):
             state = {**state, "line": lines}
         elif isinstance(box, (boxes.BlockContainerBox, boxes.TableCellBox)) and not isinstance(box, boxes.PageBox):
             left, top = box.content_box_x(), box.content_box_y()
-            state = {**state, "column": (left, left + box.width)}
+            state = {**state, "column": None if matrix else (left, left + box.width)}
             clips = box.style["overflow"] != "visible"
             if clips:
-                state["clips"] = [*state["clips"], (box.padding_box_x(), box.padding_box_y(), box.padding_box_x() + box.padding_width(), box.padding_box_y() + box.padding_height())]
-            if not clips and box.style["height"] != "auto" and element is not None and "::" not in (box.element_tag or ""):
+                state["clips"] = [*state["clips"], moved(matrix, box.padding_box_x(), box.padding_box_y(), box.padding_box_x() + box.padding_width(), box.padding_box_y() + box.padding_height())]
+            if not clips and not matrix and box.style["height"] != "auto" and element is not None and "::" not in (box.element_tag or ""):
                 state["limits"] = [*state["limits"], (element, top + box.height)]
         for child in getattr(box, "children", []):
             visit(child, page, state)
@@ -147,7 +162,7 @@ def read_pages(document, tree):
         page = Page(box.margin_width(), box.margin_height(), box.content_box_y(), box.content_box_y() + box.height)
         pages.append(page)
         for child in box.children:
-            visit(child, page, {"part": "page", "column": None, "line": 0, "clips": [], "limits": [], "faded": False})
+            visit(child, page, {"part": "page", "column": None, "line": 0, "clips": [], "limits": [], "faded": False, "matrix": None})
     return pages
 
 

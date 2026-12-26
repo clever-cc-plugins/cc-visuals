@@ -162,14 +162,24 @@ def overlaps(pages):
     for number, page in enumerate(pages, start=1):
         areas = []
         for line in lines_of(page):
-            areas.append((min(t.x for t in line), min(t.top for t in line if t.size >= max(s.size for s in line) * 0.9), max(t.right for t in line), max(t.bottom for t in line), line[0]))
+            areas.append((min(t.x for t in line), min(t.top for t in line if t.size >= max(s.size for s in line) * 0.9), max(t.right for t in line), max(t.bottom for t in line), line))
         areas.sort(key=lambda a: a[1])
-        for i, (x, top, right, bottom, text) in enumerate(areas):
+        for i, (x, top, right, bottom, line) in enumerate(areas):
             for other in areas[i + 1 :]:
                 if other[1] >= bottom - 2 * SLACK:
                     break
-                if other[0] < right - 2 * SLACK and x < other[2] - 2 * SLACK and other[4].container is not text.container:
-                    yield block("text-overlap", short(other[4].text), f"This text stands on “{short(text.text, 40)}”.", page=number)
+                text, over = line[0], other[4][0]
+                if over.container is text.container:
+                    hit = any(collide(one, two) for one in line for two in other[4])
+                else:
+                    hit = other[0] < right - 2 * SLACK and x < other[2] - 2 * SLACK
+                if hit:
+                    yield block("text-overlap", short(over.text), f"This text stands on “{short(text.text, 40)}”.", page=number)
+
+
+def collide(one, two):
+    """Lines of one text may stand close, as in a large title. They collide when small letters reach the line above."""
+    return one.x < two.right - 2 * SLACK and two.x < one.right - 2 * SLACK and abs(one.base - two.base) < 0.7 * min(one.size, two.size)
 
 
 def faded(pages):
@@ -277,15 +287,13 @@ def contrast(pages, document):
             crop = ground.crop(area)
             *color, alpha = text.color
             worst = None
+            on = lambda back: ratio([alpha * c + (1 - alpha) * b for c, b in zip(color, back, strict=True)], back)
             for count, pixel in crop.getcolors(crop.width * crop.height):
                 if count < crop.width * crop.height * GROUND_SHARE:
                     continue
-                back = [c / 255 for c in pixel]
-                front = [alpha * c + (1 - alpha) * b for c, b in zip(color, back, strict=True)]
-                worst = min(worst or 99, ratio(front, back))
+                worst = min(worst or 99, on([c / 255 for c in pixel]))
             if worst is None:  # A picture with so many colors that none has a share of its own.
-                back = [c / 255 for c in crop.resize((1, 1)).getpixel((0, 0))]
-                worst = ratio(color, back)
+                worst = on([c / 255 for c in crop.resize((1, 1)).getpixel((0, 0))])
             large = text.size >= 24 or (text.size >= 18.66 and text.weight >= 700)
             needed = CONTRAST_LARGE if large else CONTRAST
             if worst < needed - 0.05:

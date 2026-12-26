@@ -162,7 +162,10 @@ class Dresser:
         kind = setting["kind"]
         invalid = lambda detail: self.report("setting-invalid", f"{name}: {value}", detail, line=line)
         if kind == "list":
-            return [inline_markdown(self.source, str(item), line) for item in (value if isinstance(value, list) else [value])]
+            entries = value if isinstance(value, list) else [value]
+            if not all(isinstance(entry, str) for entry in entries):
+                return invalid("Every entry of this list is one text.")
+            return [inline_markdown(self.source, entry, line) for entry in entries]
         if not isinstance(value, str) and value is not self.documents["pictures"]["fallback"]:
             return invalid("This setting takes one text.")
         if kind == "text":
@@ -188,7 +191,7 @@ class Dresser:
     def icon(self, name, alt, line):
         folder = self.kit["iconsDir"]
         file = Path(folder) / f"{name}.svg" if folder and re.fullmatch(r"[\w-]+", name) else None
-        if not file or not file.is_file():
+        if not file or not file.is_file() or not file.resolve().is_relative_to(Path(self.kit["root"]).resolve()):
             self.report("icon-missing", name, "The kit has no such icon. The command icons finds one by a word.", line=line)
             return None
         svg = without_namespaces(ElementTree.parse(file).getroot())

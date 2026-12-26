@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,7 +55,7 @@ export function changeKit(kit, { json: mutate = () => {}, files = {} }) {
   const json = JSON.parse(readFileSync(file, "utf8"));
   mutate(json);
   writeFileSync(file, JSON.stringify(json));
-  for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(readFileSync(join(kit, path), "utf8")));
+  for (const [path, change] of Object.entries(files)) writeFileSync(join(kit, path), change(existsSync(join(kit, path)) ? readFileSync(join(kit, path), "utf8") : ""));
 }
 
 export function brokenKit(name, json, files) {

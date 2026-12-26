@@ -142,6 +142,7 @@ answer = {label: show(text) for label, text in job["sources"].items()}`,
   read("a note with its colons outside the bold words", note("**Alternative text**: A gate for wet hulls.", "**Caption**: A dry hull."), (r) => assert.match(figure(r), /<figcaption>A dry hull\.</));
   read("a note without a caption", note("**Alternative text:** A gate for wet hulls."), (r) => assert.equal(figure(r), '<figure><img src="graphics/export/gate.png" alt="A gate for wet hulls."></figure>'));
   read("a note that does not fit its graphic is refused", note("**Alternative text:** Something else.", "**Caption:** x"), (r) => assert.deepEqual(codes(r), [["note-unclear", "block", 1, "graphics/export/gate.png"]]));
+  read("a note with more below it is refused, because nothing may vanish", `${note("**Alternative text:** A gate for wet hulls.")}\n>\n> Keep this.`, (r) => assert.deepEqual(codes(r), [["note-unclear", "block", 1, "graphics/export/gate.png"]]));
   read("a quotation that names no file stays one", "> Says `me`.", (r) => assert.match(r.html, /<blockquote[^>]*><p[^>]*>Says <code>me<\/code>\.<\/p><\/blockquote>/));
 
   read("list items hold no paragraphs", "- a\n\n  b\n\n- c\n  - d\n\n1. x", (r) =>

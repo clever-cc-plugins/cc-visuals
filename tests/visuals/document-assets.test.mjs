@@ -54,7 +54,7 @@ describe("documents: pictures, graphics and links", () => {
     assert.deepEqual(r.findings, []);
     assert.equal(r.html.match(/graphics\/slip-page\.svg/g).length, 2);
   });
-  read("a graphic that was drawn for these pages itself stays", "![Yard](graphics/yard.svg)", (r) => assert.equal(image(r), "graphics/yard.svg"));
+  read("a version for these pages wins also over a graphic that was drawn for them itself", "![Yard](graphics/yard.svg)", (r) => assert.equal(image(r), "graphics/yard-page.svg"));
   read("a file that only has the name of such a version is not taken", "![Wall](graphics/wall.svg)", (r) => assert.equal(image(r), "graphics/wall.svg"));
   read("a picture without a record stays", "![Gate](graphics/export/loose.png)", (r) => assert.equal(image(r), "graphics/export/loose.png"));
   read("a graphic with Arabic labels stays a picture", "![Gate](graphics/export/sahn.png)", (r) => assert.equal(image(r), "graphics/export/sahn.png"));
@@ -85,6 +85,16 @@ answer = [str(assets.file_of(u)) for u in ("file:///a%20b/c%23.png", "file://ser
   read("a link in a setting is checked too", "Text.", (r) => assert.deepEqual(codes(r).map((c) => c[0]), ["link-local"]), "\n  season: '[a](b.md)'");
 
   read("a picture whose name marks it gets its note", "![Tree](pictures/tree-generated.jpg)\n\n_Fig._", (r) => assert.match(r.html, /<figure[^>]*><img [^>]*><span class="picture-note">Picture made with AI<\/span><figcaption>Fig\.</));
+});
+
+test("an icon that leads outside the project is not read", async () => {
+  const { project, kit } = copyProject("harbor");
+  const { icons } = JSON.parse(readFileSync(join(kit, "kit.json"), "utf8"));
+  writeFileSync(join(project, "../secret.svg"), drawing("Secret"));
+  symlinkSync(join(project, "../secret.svg"), join(kit, icons.dir, "linked.svg"));
+  const { one } = await dressed(null, { one: "---\ntitle: T\nlang: en\ndocument:\n  template: leaflet\n  icon: linked\n---\n\nText." }, { project, kit });
+  assert.deepEqual(one.findings.map((f) => [f.code, f.text]), [["icon-missing", "linked"]]);
+  assert.doesNotMatch(one.html, /Secret/);
 });
 
 test("on the cover: the name marks a picture, the text can say otherwise, and an unknown origin is named", async () => {

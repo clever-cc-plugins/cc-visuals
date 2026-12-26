@@ -429,6 +429,9 @@ class Builder:
         if place is None:
             self.report("note-unclear", address, "The note does not hold the alternative text that the graphic itself has, so its lines cannot be told apart. Put the graphic in with ![alternative text](file) and its caption in italics below.", line=line)
             return True
+        if len(node.children) > 1:
+            self.report("note-unclear", address, "Only the first paragraph of a note belongs to the graphic, and what follows would vanish. Take it out of the quotation.", line=line)
+            return True
         figure = SubElement(parent, "figure", {"data-line": str(line)})
         SubElement(figure, "img", {"src": address, "alt": texts[place], "data-line": str(line)})
         if place + 1 < len(values) and texts[place + 1]:

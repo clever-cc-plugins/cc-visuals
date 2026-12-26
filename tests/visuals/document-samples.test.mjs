@@ -39,7 +39,11 @@ describe("samples of documents", { concurrency: 2 }, () => {
     const stale = await command("document", file);
     assert.deepEqual([stale.code, stale.found], [0, [["samples-stale", "warn", undefined]]]);
 
-    appendFileSync(css, "h2 { padding-top: 9px; }");
+    const calm = readFileSync(css, "utf8");
+    appendFileSync(css, "h2 { color: var(--role-surface); }");
+    assert.deepEqual([...new Set((await command("samples", "--compare")).found.map(String))], ["contrast-low,block,long"]);
+
+    writeFileSync(css, `${calm}h2 { padding-top: 9px; }`);
     const { code, json, found } = await command("samples", "--compare");
     assert.equal(code, 1);
     assert.deepEqual([...new Set(found.map(String))], ["sample-shifted,block,long"]);

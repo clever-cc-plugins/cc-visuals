@@ -161,7 +161,7 @@ export async function compareSamples(browser, kit) {
     }
     if (documents.has(sample)) {
       const { layout, findings: found } = documents.get(sample);
-      findings.push(...(layout ? compareLayout(before, layout) : found).map((f) => ({ ...f, sample })));
+      findings.push(...(layout ? [...found.filter((f) => f.severity === "block"), ...compareLayout(before, layout)] : found).map((f) => ({ ...f, sample })));
       continue;
     }
     const shifts = await withSample(browser, kit, sample, async (session) => [...session.findings, ...compareLayout(before, await session.page.evaluate(measureLayout))]);

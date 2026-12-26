@@ -53,13 +53,14 @@ function readPart(at, path, settings, tools, { needs, slots: own = [] }) {
   const { fail, file, logos, used, marked } = tools;
   const target = file(at, path, [".html"]);
   if (!target) return null;
-  const html = readFileSync(target, "utf8").replace(/<!--.*?-->/gs, "");
+  const html = readFileSync(target, "utf8").split(/<!--.*?-->/s).join("");
   const problem = (message) => (fail(at, message), null);
   if (html.includes("<!--")) return problem("a comment has no end, or stands inside another one");
 
   const forbidden = html.match(/<(script|style|link|meta|iframe|object|embed|base|form|svg)\b/i);
   if (forbidden) return problem(`<${forbidden[1]}> is not allowed here`);
-  if (htmlColor(html)) return problem(`use a role instead of the color ${htmlColor(html)}`);
+  const color = htmlColor(html.replaceAll("'", "")); // Attributes stand in double quotes, so these belong to a value.
+  if (color) return problem(`use a role instead of the color ${color}`);
   const slots = matches(html, /\sdata-slot="([^"]*)"/g);
   const known = [...GIVEN, ...own, ...Object.keys(settings)];
   for (const slot of new Set(slots)) {
@@ -74,12 +75,12 @@ function readPart(at, path, settings, tools, { needs, slots: own = [] }) {
     if (/=|\s\S*[A-Z]/.test(names)) return problem(`write attributes in lower case and with double quotes, such as class="a": ${tag}`);
     const attribute = (key) => tag.match(new RegExp(`\\s${key}="([^"]*)"`))?.[1];
     const kind = settings[attribute("data-slot")]?.kind;
-    const [has, note, logo, color, stroke, src] = ["data-has", "data-note", "data-logo", "data-color", "data-stroke", "src"].map(attribute);
+    const [has, note, logo, role, stroke, src] = ["data-has", "data-note", "data-logo", "data-color", "data-stroke", "src"].map(attribute);
     if (["picture", "logo"].includes(kind) && name !== "img") return problem(`the slot for a ${kind} must be an img`);
     if (kind === "list" && !["ul", "ol"].includes(name)) return problem("the slot for a list must be ul or ol");
-    if (kind === "icon" && !color) return problem('the slot for an icon needs data-color="<role>"');
+    if (kind === "icon" && !role) return problem('the slot for an icon needs data-color="<role>"');
     if (stroke !== undefined && !/^\d+(\.\d+)?$/.test(stroke)) return problem(`data-stroke="${stroke}" must be a number, in the units of the icon`);
-    if (color) used.roles.add(color);
+    if (role) used.roles.add(role);
     if (has !== undefined && !known.includes(has)) return problem(`data-has="${has}" is no setting`);
     if (note !== undefined && settings[note]?.kind !== "picture") return problem(`data-note="${note}" is no picture`);
     if (logo !== undefined && !Object.hasOwn(logos, logo)) return problem(`logo "${logo}" is not in logos`);
@@ -95,7 +96,8 @@ function readPart(at, path, settings, tools, { needs, slots: own = [] }) {
   return { file: target, html };
 }
 
-function readStylesheet(at, path, { fail, file, used }) {
+// `defined` collects the variables that the stylesheets of one template define.
+function readStylesheet(at, path, { fail, file, used }, defined) {
   const target = file(at, path, [".css"]);
   if (!target) return null;
   const css = readFileSync(target, "utf8").replace(/\/\*.*?\*\//gs, "");
@@ -110,8 +112,8 @@ function readStylesheet(at, path, { fail, file, used }) {
         if (!file(at, url, PICTURES, target)) return null;
       }
     }
-  matches(css, /(--[\w-]+)\s*:/g).forEach((name) => used.defined.add(name));
-  for (const name of matches(css, /var\(\s*(--[\w-]+)/g)) used.variables.push([at, name]);
+  matches(css, /(--[\w-]+)\s*:/g).forEach((name) => defined.add(name));
+  for (const name of matches(css, /var\(\s*(--[\w-]+)/g)) used.variables.push([at, name, defined]);
   return target;
 }
 
@@ -139,6 +141,7 @@ function readTemplate(name, json, tools) {
   const groups = Array.isArray(oneOf) ? oneOf : [oneOf];
   groups.forEach((group, i) => {
     if (!Array.isArray(group) || group.length < 2 || !group.every((s) => Object.hasOwn(settings, s))) fail(`${at}.oneOf[${i}]`, "a list of two or more settings of this template is required");
+    else if (group.filter((s) => settings[s].default !== null).length > 1) fail(`${at}.oneOf[${i}]`, "only one of these settings can have a default");
   });
 
   const blocks = {};
@@ -177,7 +180,8 @@ function readTemplate(name, json, tools) {
     }
   }
 
-  const css = Array.isArray(json.css) ? json.css.map((path, i) => readStylesheet(`${at}.css[${i}]`, path, tools)) : [];
+  const defined = new Set();
+  const css = Array.isArray(json.css) ? json.css.map((path, i) => readStylesheet(`${at}.css[${i}]`, path, tools, defined)) : [];
   if (!css.length) fail(`${at}.css`, "at least one stylesheet is required");
   const opening = readPart(`${at}.opening`, json.opening, settings, tools, { needs: "title", slots: ["content"] });
   const automatic = readAutomatic(`${at}.automatic`, json.automatic ?? {}, blocks, fail);
@@ -238,7 +242,7 @@ export function readDocuments(json, tools) {
   if (json === undefined) return { documents: null, roles: [] };
   const { fail, graphics, variables, families } = tools;
   if (!isObject(json)) return fail("documents", "must be an object"), { documents: null, roles: [] };
-  const used = { roles: new Set(), words: new Set(), labels: new Set(), defined: new Set(), variables: [] };
+  const used = { roles: new Set(), words: new Set(), labels: new Set(), variables: [] };
   const own = { ...tools, used, marked: json.pictures?.marked, placements: graphics?.placements ?? {}, hasPlacements: !graphics || Boolean(graphics.placements) };
 
   const pictures = json.pictures === undefined ? { folders: [], catalogue: null, fallback: null, marked: null } : readPictures(json.pictures, own);
@@ -247,12 +251,12 @@ export function readDocuments(json, tools) {
   if (!isObject(json.templates) || !Object.keys(json.templates).length) fail("documents.templates", "at least one entry is required");
   else for (const [name, template] of Object.entries(json.templates)) templates[name] = readTemplate(name, template, own);
 
-  const known = new Set([...used.defined, ...(variables ?? []), ...families.map(fontVariable)]);
+  const known = new Set([...(variables ?? []), ...families.map(fontVariable)]);
   // Without readable tokens or fonts, every variable would be unknown. One error is enough.
   const unreadable = (name) => (name.startsWith("--font-") ? !families.length : !variables);
-  for (const [at, name] of used.variables)
+  for (const [at, name, defined] of used.variables)
     if (name.startsWith("--role-")) used.roles.add(name.slice("--role-".length));
-    else if (!known.has(name) && !unreadable(name)) fail(at, `${name} is no role, no token and no font of the kit`);
+    else if (!known.has(name) && !defined.has(name) && !unreadable(name)) fail(at, `${name} is no role, no token and no font of the kit`);
   const sizes = Object.fromEntries(["minType", "edge"].map((field) => [field, length(json[field]) ?? fail(`documents.${field}`, 'a length such as "7.5pt" or "5mm" is required')]));
   return { documents: { templates, pictures, ...sizes, language: readLanguages(json.language, own) }, roles: [...used.roles] };
 }

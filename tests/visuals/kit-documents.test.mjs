@@ -61,6 +61,8 @@ test("a quotation mark that is never closed does not stop the check of a stylesh
   const start = performance.now();
   assert.equal(deepCssColor(`p { color: red; src: ${"url()".repeat(26)}"`), "red");
   assert.ok(performance.now() - start < 1000);
+  assert.equal(deepCssColor(`p { color: red; src: ${"a".repeat(50_000)}"`), "red");
+  assert.ok(performance.now() - start < 2000);
 });
 
 const add = (file, text) => ({ [`documents/${file}`]: (s) => s + text });
@@ -86,6 +88,7 @@ const cases = {
     ["defaults that lead back to each other", (k) => ((leaflet(k).settings.subtitle.default = "{short}"), (leaflet(k).settings.short.default = "{subtitle}")), `${T}.settings.subtitle.default`, undefined, 2],
     ["default of a block that names a setting of the template", (k) => (leaflet(k).blocks.box.settings.label2 = { kind: "text", default: "{subtitle}" }), `${B}.box.settings.label2.default`],
     ["one of an unknown setting", (k) => (leaflet(k).oneOf = [["icon", "photo"]]), `${T}.oneOf[0]`],
+    ["one of two settings that both have a default", (k) => leaflet(k).oneOf.push(["kicker", "short"]), `${T}.oneOf[1]`],
     ["one of a single setting", (k) => (leaflet(k).oneOf = [["icon"]]), `${T}.oneOf[0]`],
     ["name of a block that is an instruction", (k) => (leaflet(k).blocks.skip = leaflet(k).blocks.hint), `${B}.skip`],
     ["block that takes something unknown", (k) => (leaflet(k).blocks.hint.takes = "word"), `${B}.hint.takes`],
@@ -124,6 +127,11 @@ const cases = {
     ["attribute with a space before its value", () => {}, `${T}.opening`, add("opening.html", '<p data-slot = "nope"></p>')],
     ["attribute in capitals", () => {}, `${T}.opening`, add("opening.html", '<p DATA-SLOT="nope"></p>')],
     ["color in an HTML part", () => {}, `${B}.box.html`, add("box.html", '<p style="color: #ff0000"></p>')],
+    ["color behind a word in single quotes", () => {}, `${B}.box.html`, add("box.html", `<p style="font-family: 'X'; color: #ff0000"></p>`)],
+    ["variable that only another template defines", (k) => {
+      k.documents.templates.other = { ...structuredClone(leaflet(k)), css: ["frames/other.css"] };
+      for (const language of Object.values(k.documents.language)) language.labels.other = "Other";
+    }, `${T}.css[1]`, { ...add("leaflet.css", "p { margin: var(--gap) }"), "frames/other.css": () => "p { --gap: 1mm }" }],
     ["image without a file", () => {}, `${T}.opening`, add("opening.html", '<img src="nope.png" alt="a">')],
     ["image without an alternative text", () => {}, `${T}.opening`, add("opening.html", '<img src="../../brand/logo-light.svg">')],
     ["color beside the boxes of a page", () => {}, `${T}.css[1]`, add("leaflet.css", "@page { background: #123456; @top-right { content: none } }")],

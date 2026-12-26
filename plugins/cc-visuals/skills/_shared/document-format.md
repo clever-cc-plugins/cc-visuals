@@ -341,6 +341,7 @@ Colors are always `var(--role-<name>)`, fonts `var(--font-<family in lower case 
 - `opacity` on an element with text takes the text away from screen readers, so it is refused. Mix the color in the tokens instead. Pictures may have it.
 - Use `inset-inline-start`, `margin-inline` and `text-align: start`, and the page turns around by itself for languages written from right to left.
 - A block with `"place": "margin"` floats beside the text and moves down when another one is there. The text needs a margin or a padding on that side, and the block a width and a negative `margin-inline-end`.
+- A first letter that floats does not push the first line aside. Make it larger without `float`, or leave it out.
 - Elements with a fixed height do not grow. Give a title room for a long one; the tool reports what does not fit.
 - `break-inside: avoid` on a whole table moves a long one to a new page and leaves the old page half empty. Put it on `tr`.
 - Paragraphs in list entries are `div`, and an entry with several parts has a `dd` around its content. Write `li div`, not `li > p`.
@@ -349,57 +350,58 @@ Colors are always `var(--role-<name>)`, fonts `var(--font-<family in lower case 
 
 Findings with the severity `block` stop the PDF. Each names a page or a line of the text.
 
-| Code                    | Severity   | Remedy                                                                                                                  |
-| ----------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `settings-invalid`      | block      | the settings at the top cannot be read: a colon without quotation marks, a setting twice, wrong indentation             |
-| `template-missing`      | block      | name a template of the kit under `document`                                                                             |
-| `world-missing`         | block      | name a color world of the kit                                                                                           |
-| `language-missing`      | block      | write `lang` at the top, or add the words of this language to the kit, after the user has agreed to them                |
-| `setting-unknown`       | block      | a typing error, or a setting of another template                                                                        |
-| `setting-missing`       | block      | the template needs this setting                                                                                         |
-| `setting-choice`        | block      | exactly one of these settings is needed                                                                                 |
-| `setting-invalid`       | block      | the value does not fit the kind of the setting                                                                          |
-| `icon-missing`          | block      | look the icon up with `icons`                                                                                           |
-| `alt-missing`           | block      | write what the picture shows and why it is there                                                                        |
-| `file-refused`          | block      | the file does not exist or lies outside the project; correct the path, never copy files into the project unasked        |
-| `picture-broken`        | block      | the file is damaged or of a kind that cannot be shown                                                                   |
-| `picture-too-high`      | block      | the picture is higher than a page: crop it or limit its height in the template                                          |
-| `picture-fallback`      | warn       | choose a picture for this place, or accept the neutral one and name the place at delivery                               |
-| `picture-origin`        | warn       | find out where the picture comes from and write `<name>-marked`                                                         |
-| `picture-coarse`        | warn       | use a larger original, or show the picture smaller                                                                      |
-| `graphic-too-small`     | block/warn | arrange the graphic anew for this placement, as `<graphic>-<placement>.svg`; a warning for graphics from elsewhere      |
-| `graphic-needs-picture` | block      | run `graphic --final --png` for this file                                                                               |
-| `instruction-unknown`   | block      | a typing error, a block of another template, or a comment that only looks like an instruction                           |
-| `instruction-misplaced` | block      | put the instruction into a paragraph of its own; for `sources`: two lists have the same numbers                         |
-| `instruction-empty`     | block      | what the instruction needs does not follow; move it                                                                     |
-| `skip-open`             | block      | the beginning or the end of a skipped passage is missing                                                                |
-| `note-unclear`          | block      | the note for a graphic does not fit its file: compare the alternative text with the one in the SVG                      |
-| `html-refused`          | block      | write it as Markdown, or leave the passage out with `skip`                                                              |
-| `heading-skipped`       | warn       | only change the level if the user agrees; the PDF has the right one anyway                                              |
-| `footnote-refused`      | block      | a footnote holds paragraphs only, and the text of a setting holds no footnote                                           |
-| `footnote-unused`       | block      | nothing in the text refers to this footnote                                                                             |
-| `link-unknown`          | warn       | the text has no such heading, so the link became plain text; correct it                                                 |
-| `reference-unknown`     | warn       | the list of sources has no such number: a typing error, or brackets that are no reference                               |
-| `link-local`            | warn       | the link became plain text; replace it by a web address if there is one                                                 |
-| `text-lost`             | block      | a stylesheet hides this text; repair the template                                                                       |
-| `text-faded`            | block      | opacity lies on this text: mix the color in the tokens instead                                                          |
-| `text-clipped`          | block      | a box cuts text off: let it grow, or shorten the setting                                                                |
-| `text-outside`          | block      | text leaves the page: repair the template                                                                               |
-| `near-edge`             | block      | text stands closer to the edge of the paper than printers allow                                                         |
-| `slot-overflow`         | block      | the text is too long for its place in the opening or block: shorten the setting, or repair the template for long titles |
-| `text-overlap`          | block      | two texts stand on each other                                                                                           |
-| `word-too-wide`         | block      | a word does not fit its column: fewer columns, a shorter word, another width                                            |
-| `type-too-small`        | block      | raise the type size in the template                                                                                     |
-| `contrast-low`          | block      | use a role that is made for this ground                                                                                 |
-| `font-missing`          | block/warn | a character no font of the kit has: replace it, or add a font to `fallbackFonts`; a warning in graphics from elsewhere  |
-| `css-ignored`           | warn       | the print engine does not know this rule of the template                                                                |
-| `page-nearly-empty`     | warn       | see "Order of repairs" in `document-layout.md`                                                                          |
-| `line-too-long`         | warn       | a matter of the template: larger type or a narrower column                                                              |
-| `heading-alone`         | warn       | a heading, an introducing sentence or a hint is separated from what belongs to it                                       |
-| `too-many-pages`        | warn       | the text may belong into another template                                                                               |
-| `file-large`            | warn       | use smaller originals of the pictures                                                                                   |
-| `pdf-exists`            | block      | an earlier PDF lies in this place; replace it or keep it, as the user decides                                           |
-| `pdf-protected`         | block      | the same, but the PDF is not from this tool or holds comments; a general "replace" does not cover it, ask               |
-| `accessibility`         | warn       | veraPDF names rules of PDF/UA-1 that are broken; most of the time an HTML part of the template is the cause             |
-| `samples-stale`         | warn       | run `samples --compare`                                                                                                 |
-| `build-failed`          | block      | a fault of the tool: keep the message, tell the user, and try without the last thing you added                          |
+| Code                    | Severity   | Remedy                                                                                                                                             |
+| ----------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `settings-invalid`      | block      | the settings at the top cannot be read: a colon without quotation marks, a setting twice, wrong indentation                                        |
+| `template-missing`      | block      | name a template of the kit under `document`                                                                                                        |
+| `world-missing`         | block      | name a color world of the kit                                                                                                                      |
+| `language-missing`      | block      | write `lang` at the top, or add the words of this language to the kit, after the user has agreed to them                                           |
+| `setting-unknown`       | block      | a typing error, or a setting of another template                                                                                                   |
+| `setting-missing`       | block      | the template needs this setting                                                                                                                    |
+| `setting-choice`        | block      | exactly one of these settings is needed                                                                                                            |
+| `setting-invalid`       | block      | the value does not fit the kind of the setting                                                                                                     |
+| `icon-missing`          | block      | look the icon up with `icons`                                                                                                                      |
+| `alt-missing`           | block      | write what the picture shows and why it is there                                                                                                   |
+| `file-refused`          | block      | the file does not exist or lies outside the project; correct the path, never copy files into the project unasked                                   |
+| `picture-broken`        | block      | the file is damaged or of a kind that cannot be shown                                                                                              |
+| `picture-too-high`      | block      | the picture is higher than a page: crop it or limit its height in the template                                                                     |
+| `picture-fallback`      | warn       | choose a picture for this place, or accept the neutral one and name the place at delivery                                                          |
+| `picture-origin`        | warn       | find out where the picture comes from and write `<name>-marked`                                                                                    |
+| `picture-coarse`        | warn       | use a larger original, or show the picture smaller                                                                                                 |
+| `graphic-too-small`     | block/warn | arrange the graphic anew for this placement, as `<graphic>-<placement>.svg`; a warning for graphics from elsewhere                                 |
+| `graphic-needs-picture` | block      | run `graphic --final --png` for this file                                                                                                          |
+| `instruction-unknown`   | block      | a typing error, a block of another template, or a comment that only looks like an instruction                                                      |
+| `instruction-misplaced` | block      | put the instruction into a paragraph of its own; for `sources`: two lists have the same numbers                                                    |
+| `instruction-empty`     | block      | what the instruction needs does not follow; move it                                                                                                |
+| `skip-open`             | block      | the beginning or the end of a skipped passage is missing                                                                                           |
+| `note-unclear`          | block      | the note for a graphic does not fit its file: compare the alternative text with the one in the SVG, and take other paragraphs out of the quotation |
+| `html-refused`          | block      | write it as Markdown, or leave the passage out with `skip`                                                                                         |
+| `heading-skipped`       | warn       | only change the level if the user agrees; the PDF has the right one anyway                                                                         |
+| `footnote-refused`      | block      | a footnote holds paragraphs only, and the text of a setting holds no footnote                                                                      |
+| `footnote-unused`       | block      | nothing in the text refers to this footnote                                                                                                        |
+| `link-unknown`          | warn       | the text has no such heading, so the link became plain text; correct it                                                                            |
+| `reference-unknown`     | warn       | the list of sources has no such number: a typing error, or brackets that are no reference                                                          |
+| `link-local`            | warn       | the link became plain text; replace it by a web address if there is one                                                                            |
+| `text-lost`             | block      | a stylesheet hides this text; repair the template                                                                                                  |
+| `text-faded`            | block      | opacity lies on this text: mix the color in the tokens instead                                                                                     |
+| `text-clipped`          | block      | a box cuts text off: let it grow, or shorten the setting                                                                                           |
+| `text-outside`          | block      | text leaves the page: repair the template                                                                                                          |
+| `near-edge`             | block      | text stands closer to the edge of the paper than printers allow                                                                                    |
+| `slot-overflow`         | block      | the text is too long for its place in the opening or block: shorten the setting, or repair the template for long titles                            |
+| `text-overlap`          | block      | two texts stand on each other                                                                                                                      |
+| `word-too-wide`         | block      | a word does not fit its column: fewer columns, a shorter word, another width                                                                       |
+| `type-too-small`        | block      | raise the type size in the template                                                                                                                |
+| `contrast-low`          | block      | use a role that is made for this ground                                                                                                            |
+| `font-missing`          | block/warn | a character no font of the kit has: replace it, or add a font to `fallbackFonts`; a warning in graphics from elsewhere                             |
+| `css-ignored`           | warn       | the print engine does not know this rule of the template                                                                                           |
+| `page-nearly-empty`     | warn       | see "Order of repairs" in `document-layout.md`                                                                                                     |
+| `line-too-long`         | warn       | a matter of the template: larger type or a narrower column                                                                                         |
+| `heading-alone`         | warn       | a heading, an introducing sentence or a hint is separated from what belongs to it                                                                  |
+| `too-many-pages`        | warn       | the text may belong into another template                                                                                                          |
+| `file-large`            | warn       | use smaller originals of the pictures                                                                                                              |
+| `pdf-exists`            | block      | an earlier PDF lies in this place; replace it or keep it, as the user decides                                                                      |
+| `pdf-not-written`       | block      | the place cannot be written to: missing rights, a file that is open, or a full disk                                                                |
+| `pdf-protected`         | block      | the same, but the PDF is not from this tool or holds comments; a general "replace" does not cover it, ask                                          |
+| `accessibility`         | warn       | veraPDF names rules of PDF/UA-1 that are broken; most of the time an HTML part of the template is the cause                                        |
+| `samples-stale`         | warn       | run `samples --compare`                                                                                                                            |
+| `build-failed`          | block      | a fault of the tool: keep the message, tell the user, and try without the last thing you added                                                     |

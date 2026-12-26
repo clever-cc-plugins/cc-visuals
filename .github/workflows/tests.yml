@@ -30,11 +30,11 @@ jobs:
       - name: Install playwright-core
         working-directory: plugins/cc-visuals
         run: npm ci --ignore-scripts
-      - name: Install the browser, poppler and a Japanese font
+      - name: Install the browser, poppler and fonts for Arabic and Japanese
         run: |
           node plugins/cc-visuals/node_modules/playwright-core/cli.js install --with-deps chromium-headless-shell
           sudo apt-get update
-          sudo apt-get install -y poppler-utils fonts-noto-cjk
+          sudo apt-get install -y poppler-utils fonts-noto-core fonts-noto-cjk
       - name: Install uv and Pango, which the comparison with WeasyPrint needs
         run: |
           sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0

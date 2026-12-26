@@ -80,7 +80,7 @@ def needs_picture(file):
 def version_for(source, placement, root):
     """The version of a graphic that was drawn for this placement: its own file, named <graphic>-<placement>.svg."""
     placements = lambda svg: (record_of(svg) or {}).get("placements", [])
-    if not placement or placement in placements(source):
+    if not placement:
         return source
     version = locate(quote(f"{source.stem}-{placement}.svg"), source.parent, root)
     return version if version and placement in placements(version) else source

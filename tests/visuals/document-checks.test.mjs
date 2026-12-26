@@ -18,7 +18,7 @@ const png = (width, height) => {
   head.writeUInt32BE(width, 0);
   head.writeUInt32BE(height, 4);
   head[8] = 8;
-  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.alloc((width + 1) * height, 128))), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.concat(Array(height).fill(Buffer.concat([Buffer.from([0]), Buffer.alloc(width, 128)]))))), chunk("IEND", Buffer.alloc(0))]);
 };
 const drawing = (size, font = "Bitter", more = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300"><desc>A</desc><text x="50" y="150" font-size="${size}" font-family="${font}">Label</text>${more}</svg>`;
 const manifest = '{"graphics":{"own":{"exports":[]},"small":{"exports":[]}}}';
@@ -39,6 +39,10 @@ const rows = {
     ["text close to the edge", "near-edge", "block", /Close/, "## Close\n\na", "a", "h2 { margin-inline-start: -22mm }"],
     ["a title that leaves its place", "slot-overflow", "block", /words|title/, "a", "a", "", { fires: (s) => s.replace("title: T", `title: ${words.repeat(4)}`), also: ["text-overlap", "contrast-low"] }],
     ["text over other text", "text-overlap", "block", /./, "## A\n\nText one.", "Text one.", "h2 { margin-block-end: -9mm }"],
+    ["lines of a paragraph that stand on each other", "text-overlap", "block", /dries/, `## x\n\n${words.repeat(3)}`, words.repeat(3), "h2 + p { line-height: 0.4 }"],
+    ["a first letter that floats, which the engine sets below the first line", "text-overlap", "block", /hull/, `## x\n\n${words.repeat(3)}`, words.repeat(3), "h2 + p::first-letter { float: left; font-size: 2em; line-height: 1 }"],
+    ["text that a transform moves off the page", "text-outside", "block", /Moved/, "## x\n\nMoved.", "Text.", "h2 + p { transform: translateX(-300mm) }"],
+    ["text that a transform makes too small", "type-too-small", "block", /Shrunk/, "## x\n\nShrunk.", "Text.", "h2 + p { transform: scale(0.5) }"],
     ["a word wider than its column", "word-too-wide", "block", /Wwwww/, "| a | b |\n|---|---|\n| Wwwwwwwwwwwwwwwwwwwwwwwwwwww | x |", "| a | b |\n|---|---|\n| W | x |", "table { table-layout: fixed; width: 40mm }", { also: ["text-overlap"] }],
     ["a character the fonts do not have", "font-missing", "block", /漢/, "Text 漢 more.", "Text more."],
     ["type that is too small", "type-too-small", "block", /tiny/, "## tiny", "tiny", "h2 { font-size: 6pt }"],
@@ -143,8 +147,8 @@ describe("documents: checks", { concurrency: 2 }, () => {
     assert.deepEqual(hides.one.findings.filter((f) => f.code === "text-lost").map((f) => f.text), ["Budding", "Grafting"]);
   });
 
-  test("a drop cap is part of its text, and code is not divided", async () => {
-    const css = 'p::first-letter { font-size: 1.6em } h2 + p::first-letter { float: left; font-size: 2em; line-height: 1 }';
+  test("a large first letter is part of its text, and code is not divided", async () => {
+    const css = 'p::first-letter { font-size: 1.6em }';
     const { one } = await madeDocuments("harbor", { one: text("harbor", `Plain text.\n\n## A\n\n${words.repeat(3)}\n\n${"The variable `environment` counts. ".repeat(12)}\n\n\`\`\`\n${"environment=production ".repeat(12)}\n\`\`\``) }, { files: { "kit/documents/leaflet.css": readFileSync(join(kitDir("harbor"), "documents/leaflet.css"), "utf8") + css } });
     assert.deepEqual(one.findings.map(shown), []);
     assert.doesNotMatch(await pdfText(one.pdf), /environ?-|en-$|envi-|produc?-/m);
@@ -162,6 +166,24 @@ describe("documents: checks", { concurrency: 2 }, () => {
     const { one } = await madeDocuments("harbor", { one: text("harbor", "![A](huge.png)") }, { files: { "huge.png": png(3000, 1500) } });
     const resolutions = (await pdfImages(one.pdf)).split("\n").slice(2).filter(Boolean).map((line) => Number(line.trim().split(/\s+/)[12]));
     assert.ok(resolutions.length && resolutions.every((ppi) => ppi > 150 && ppi <= 201), String(resolutions));
+  });
+
+  test("transparent text is measured on a ground of many colors too", async () => {
+    const code = `import checks
+from types import SimpleNamespace as N
+from PIL import Image
+image = Image.new("RGB", (64, 16))
+image.putdata([(i % 64,) * 3 for i in range(1024)])
+page = N(get_objects=lambda **_: [], render=lambda scale: N(to_pil=lambda: image))
+text = lambda alpha: N(x=0, top=0, right=63, base=16, color=(1, 1, 1, alpha), size=12, weight=400, text="Pale")
+answer = [[f["code"] for f in checks.contrast([N(texts=[text(alpha)])], [page])] for alpha in (1, 0.1)]`;
+    assert.deepEqual(await documentPython(code, null), [[], ["contrast-low"]]);
+  });
+
+  test("a number in the contents may stand in a box of its own", async () => {
+    const css = '[data-part="contents"] .number { display: inline-block; width: 12mm }';
+    const { one } = await madeDocuments("harbor", { one: text("harbor", "<!-- doc: contents -->\n\n## 1. One\n\na\n\n## 2. Two\n\nb") }, { files: { "kit/documents/leaflet.css": readFileSync(join(kitDir("harbor"), "documents/leaflet.css"), "utf8") + css } });
+    assert.deepEqual(one.findings.map(shown), []);
   });
 
   test("a large file is named", async () => {

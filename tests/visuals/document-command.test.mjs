@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { changeKit, copyProject, documentPython, pdfInfo, pngSize, runCli, tempDir } from "./helpers.mjs";
@@ -86,6 +86,26 @@ describe("document", { concurrency: 3 }, () => {
     assert.deepEqual(documents.map((d) => basename(d.pdf)), ["a-3.pdf", "a-2.pdf", "b-2.pdf"]);
     assert.match(await pdfInfo(path("a-3.pdf")), /Title:\s+First/);
     assert.ok(lstatSync(path("b.pdf")).isSymbolicLink());
+  });
+
+  test("a PDF that appears during the build is not replaced", async () => {
+    const { path, run } = project({ "a.md": text() });
+    const data = tempDir();
+    const building = run(["a.md"], "--final", "--data", data);
+    while (!existsSync(join(data, "documents")) || !readdirSync(join(data, "documents")).length) await new Promise((done) => setTimeout(done, 20));
+    writeFileSync(path("a.pdf"), "just written");
+    const { code, documents } = await building;
+    assert.deepEqual([code, documents[0].pdf, codes(documents[0])], [1, null, [["pdf-protected", "block"]]]);
+    assert.equal(readFileSync(path("a.pdf"), "utf8"), "just written");
+  });
+
+  test("a PDF that cannot be written does not stop the others", async () => {
+    const { path, run } = project({ "locked/a.md": text(), "b.md": text() });
+    chmodSync(path("locked"), 0o555);
+    const { code, documents } = await run(["locked/a.md", "b.md"], "--final");
+    chmodSync(path("locked"), 0o755);
+    assert.equal(code, 1);
+    assert.deepEqual(documents.map((d) => [d.pdf, codes(d)]), [[null, [["pdf-not-written", "block"]]], [path("b.pdf"), []]]);
   });
 
   test("a PDF from another tool or with comments is protected", async () => {

@@ -162,6 +162,7 @@ cases("orchard", [
   ["an instruction looks past a note in the margin", '<!-- doc: chapter -->\n\n<!-- doc: aside text="n" -->\n\n## A', none],
   ["required setting of a block", "<!-- doc: aside -->\n\nText.", (r) => assert.deepEqual(codes(r), [["setting-missing", "block", "text"]])],
   ["part of a picture that is no part", "Text.", (r) => assert.deepEqual(codes(r), [["setting-invalid", "block", "picture-part: url(x)"]]), (s) => `${s}\n  picture-part: url(x)`],
+  ["an entry of a list that is no text", "Text.", (r) => assert.deepEqual(codes(r).map((c) => c.slice(0, 2)), [["setting-invalid", "block"]]), (s) => `${s}\n  topics: [One, {label: Two}]`],
   ["a list", "Text.", (r) => assert.match(r.html, /<ul class="topics" data-slot="topics"><li>One<\/li><li>Two &amp; <strong>three<\/strong><\/li><\/ul>/), (s) => `${s}\n  topics: [One, Two & **three**]`],
 ]);
 

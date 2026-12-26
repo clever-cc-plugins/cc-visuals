@@ -118,9 +118,9 @@ function placeFor(target, numbered, taken) {
 }
 
 // Why an existing PDF is not replaced unasked. The earlier version may already be with others, so only the user decides about it.
-function inTheWay({ ours, comments }) {
+function inTheWay({ ours, comments, appeared }) {
   if (ours && !comments) return { code: "pdf-exists", severity: "block", detail: "There already is a PDF in this place. Replace it with --replace, or write beside it with --numbered or --out." };
-  const reason = ours ? `It holds ${comments} comment${comments === 1 ? "" : "s"} by readers.` : "It comes from another tool.";
+  const reason = ours ? `It holds ${comments} comment${comments === 1 ? "" : "s"} by readers.` : appeared ? "It appeared while this one was built." : "It comes from another tool.";
   return { code: "pdf-protected", severity: "block", detail: `There already is a PDF in this place. ${reason} Replace it with --replace-protected, or write beside it with --numbered or --out.` };
 }
 
@@ -174,12 +174,16 @@ export async function makeDocuments(kit, files, targets, { final, replace, "repl
     if (!final) return result;
     const place = places.get(file);
     if (!findings.some((f) => f.severity === "block")) {
-      const obstacle = built.existing[place] && inTheWay(built.existing[place]);
+      const appeared = !existing.includes(place) && statOf(place)?.isFile(); // While this was building.
+      const obstacle = appeared ? inTheWay({ appeared }) : built.existing[place] && inTheWay(built.existing[place]);
       if (!obstacle || replaceAny || (replace && obstacle.code === "pdf-exists")) {
-        writeInside(dirname(place), basename(place), readFileSync(pdf));
-        return { ...result, pdf: place };
-      }
-      findings.push({ page: 0, text: basename(place), ...obstacle });
+        try {
+          writeInside(dirname(place), basename(place), readFileSync(pdf));
+          return { ...result, pdf: place };
+        } catch (error) {
+          findings.push({ page: 0, text: basename(place), code: "pdf-not-written", severity: "block", detail: `The PDF could not be written: ${error.message}` });
+        }
+      } else findings.push({ page: 0, text: basename(place), ...obstacle });
     }
     return { ...result, outdated: Boolean(statOf(targets.get(file))) };
   });
