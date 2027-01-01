@@ -6,6 +6,7 @@ import { isInside, isObject, pathTools } from "./lib/assets.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
+import { checkImport } from "./lib/check-import.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
@@ -46,6 +47,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   import-tokens <tokens.json of a Claude design system> --out <file>
   values <file.json, .yaml, .css or .md> [--under <path>]
   import-values <mapping.json> --out <file.json> [--system <design-system.json>] [--project <dir>] [--try] [--replace]
+  check-import <import.md> --system <design-system.json> [--project <dir>]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -54,7 +56,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
   document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --replace-protected | --numbered] [--data <dir>]
-  pages <file.pdf> [--data <dir>]
+  pages <file.pdf> [--text] [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
   colors <image>... [--data <dir>]
@@ -306,6 +308,26 @@ const commands = {
       return { code: isStopped ? 1 : 0, output: { ...(!isStopped && !values.try && { file: values.out }), ...output, ...accountOf(result) } };
     },
   },
+  "check-import": {
+    positionals: 1,
+    options: { system: { type: "string" }, project: kitOptions.project },
+    async run({ values, positionals: [path] }) {
+      if (!values.system) throw new UsageError("check-import needs --system <design-system.json>");
+      const file = pathTools(process.cwd(), realpathSync(values.project), (_, message) => {
+        throw new UsageError(message);
+      }).file("", path, [".md", ".markdown"]);
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      let text;
+      try {
+        text = readForeign(file, "the file is larger than 5 MB, and no more is read; split the import by source");
+      } catch (error) {
+        return { code: 1, output: { errors: [{ field: path, message: error.message }] } };
+      }
+      const result = checkImport(text, system);
+      return { code: result.findings.length ? 1 : 0, output: result };
+    },
+  },
   validate: {
     options: { ...kitOptions, system: { type: "string" } },
     async run({ values }) {
@@ -464,12 +486,13 @@ const commands = {
   },
   pages: {
     positionals: 1,
-    options: {},
+    options: { text: { type: "boolean" } },
     async run({ values, positionals: [file] }) {
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist`);
-      const pages = await drawPages(resolve(file), values.data);
-      if (!pages) throw new UsageError(`${file} cannot be read as a PDF`);
-      return { code: 0, output: { pages } };
+      const { problem, ...output } = await drawPages(resolve(file), values);
+      if (problem) throw new UsageError(`${file} cannot be read as a PDF: ${problem}`);
+      const errors = output.pages.flatMap((page, i) => (page ? [] : [{ field: `page ${i + 1}`, message: "this page is broken and cannot be read; look at it in another program, or ask for a better copy" }]));
+      return errors.length ? { code: 1, output: { ...output, errors } } : { code: 0, output };
     },
   },
   samples: {

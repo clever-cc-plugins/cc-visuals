@@ -15,9 +15,9 @@ export const MOST_BYTES = 5 * 1024 * 1024;
 export const TOO_LARGE = "the file is larger than 5 MB, and no more is read; take out what holds no values of the design";
 
 // The text of a file from elsewhere. Throws an error that says why it cannot be read.
-export function readForeign(file) {
+export function readForeign(file, tooLarge = TOO_LARGE) {
   const { data, isTooLarge } = readRegular(file, MOST_BYTES);
-  if (isTooLarge) throw new Error(TOO_LARGE);
+  if (isTooLarge) throw new Error(tooLarge);
   if (!data) throw new Error("this is no file");
   if (!isUtf8(data)) throw new Error("the file is not in UTF-8; save it in this encoding");
   return data.toString("utf8");

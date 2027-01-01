@@ -64,6 +64,7 @@ from template import build_html
 from weasyprint.urls import URLFetcher
 
 DPI = 110  # Of the page images.
+LONGEST_SIDE = 6000  # Of a page image in pixels. A huge page would need more memory than there is.
 PICTURE_DPI = 200  # Pictures with more pixels are reduced to this.
 VARIANT = "pdf/ua-1"
 
@@ -145,14 +146,40 @@ def build_or_explain(document, kit, images):
         return {"id": document["id"], "pdf": None, "pages": [], "findings": [block("build-failed", "", detail)], "info": info}
 
 
+def draw_page(page, folder, number):
+    file = folder / f"page-{number:02}.png"
+    page.render(scale=min(DPI / 72, LONGEST_SIDE / max(page.get_size()))).to_pil().save(file)
+    return str(file)
+
+
 def draw(pdf, folder):
-    files = []
     with pypdfium2.PdfDocument(pdf) as document:
-        for number, page in enumerate(document, start=1):
-            file = folder / f"page-{number:02}.png"
-            page.render(scale=DPI / 72).to_pil().save(file)
-            files.append(str(file))
-    return files
+        return [draw_page(page, folder, number) for number, page in enumerate(document, start=1)]
+
+
+def page_text(page):
+    """PDFium joins two lines at a hyphen and puts U+0002 there."""
+    return page.get_textpage().get_text_bounded().replace("\r\n", "\n").replace("\x02", "-\n").strip()
+
+
+def show(job):
+    """The picture and the text of each page, or None for a broken page."""
+    try:
+        document = pypdfium2.PdfDocument(job["show"])
+    except pypdfium2.PdfiumError as error:
+        is_locked = error.err_code == raw.FPDF_ERR_PASSWORD
+        return {"problem": "it is protected with a password. Save a copy without one" if is_locked else str(error)}
+    pages, texts = [], []
+    with document:
+        for index in range(len(document)):
+            try:
+                page = document[index]
+                found = draw_page(page, Path(job["imagesDir"]), index + 1), page_text(page) if job.get("text") else ""
+            except pypdfium2.PdfiumError:
+                found = None, None
+            pages.append(found[0])
+            texts.append(found[1])
+    return {"pages": pages, **({"texts": texts} if job.get("text") else {})}
 
 
 def inspect(file):
@@ -179,10 +206,7 @@ def main():
         return {"weasyprint": weasyprint.__version__}
     job = json.load(sys.stdin)
     if "show" in job:
-        try:
-            return {"pages": draw(job["show"], Path(job["imagesDir"]))}
-        except pypdfium2.PdfiumError:
-            return {"pages": None}
+        return show(job)
     return {
         "weasyprint": weasyprint.__version__,
         "documents": [build_or_explain(document, job["kit"], Path(job["imagesDir"])) for document in job["documents"]],

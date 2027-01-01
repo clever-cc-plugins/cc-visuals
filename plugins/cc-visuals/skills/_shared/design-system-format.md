@@ -11,6 +11,7 @@ A design system is a folder in the user's project. It says what a person or a co
 | `system.tokens.json`        | The values as DTCG 2025.10 tokens                       |
 | `import.json`               | The mapping of an import, if values come from a file    |
 | `*.generated.json`          | The record of an import, beside the file that it made   |
+| `import.md`                 | Where each statement of a brand manual went             |
 | `fonts/`, `logo/`, `icons/` | Only what has no better place in the project            |
 | `overview/`                 | The approved overview sheet: its source and its picture |
 | `website/`                  | What a coding agent needs to build the website          |
@@ -303,6 +304,46 @@ The record lies beside the result: `given.tokens.json` has `given.tokens.generat
 | `import-users-unknown` | names are gone, but no system or kit was found that takes values from the file                              | name the index with `--system`, or ask the user who uses the file                                                                                                                                                                                    |
 
 `--system` names the index, and is needed only if it is not called `design-system.json`: systems with this name and kits with a `kit.json` are found in the whole project. A role counts as used as well if the system or a part of a kit cannot do without it. Texts, graphics and websites that use a name themselves are not searched.
+
+### The table of a manual
+
+`import.md` lies in the folder of the system. It says for each statement of a manual, or of another document with rules, where it went. Names and sections are examples:
+
+```markdown
+# Taken over from the brand manual
+
+| Source | Document                           | Pages |
+| ------ | ---------------------------------- | ----- |
+| book   | Brand manual, 3rd edition, 2026-03 | 12    |
+| chart  | Color chart, 2025-11               | 2     |
+| notes  | Rules of the web team              | none  |
+
+Pages without a statement: book 1, 12; chart 1
+
+| #   | Statement                            | Source             | Place                                 |
+| --- | ------------------------------------ | ------------------ | ------------------------------------- |
+| 1   | The main color is slate blue         | book 3; chart 2    | `token: color.slate`                  |
+| 2   | Never turn the logo                  | book 5–6 (drawing) | `rules: Logo`                         |
+| 3   | The chart counts before the manual   | book 2             | `index: precedence`                   |
+| 4   | Order signs from the purchasing team | book 11            | not taken over: an address for orders |
+| 5   | Page 4 has another code for the blue | book 4             | question                              |
+| 6   | Letters use the letter template      | book 7–10          | elsewhere: the template for letters   |
+| 7   | Links are underlined                 | notes, section 2   | `rules: Website`                      |
+```
+
+- **Sources:** a name in one word without brackets, and the number of pages in the PDF. Pages are counted from the first page of the file, whatever number is printed on them. A document without pages has `none`, and one row at least must name it. The line below the sources names the pages without a statement; it says `none`, or is left out, if there are no such pages.
+- **Source of a statement:** the name and the pages, such as `book 3, 5–7; chart 2`, with a `;` before another source. What stands in brackets is a remark. A page is either the source of a row or named as one without a statement, never both.
+- **Place:** one for each row, so a statement that needs two places is two rows. `token:` needs the whole path of one token, `rules:` the heading of a section in any of the rules documents, `index:` a field that holds a value or a group with something in it, such as `precedence`, `logos.main` or `fonts[0]`, `not taken over:` the reason, and `elsewhere:` what fulfils the statement. `question` stays as long as the user has to decide; words can follow after a colon.
+- No cell may be empty. More columns are possible, such as the original wording of a translated rule. A `|` inside a text needs a backslash before it. The table may have several parts if each has its own head.
+- **Form:** each row begins and ends with `|`, at the left edge, with an empty line below the last one. Beside the tables there is only plain text, without code blocks, HTML or comments of several lines, because these could hide a row. The check refuses them, other tables, and any line with a `|` outside of a table.
+
+`check-import <import.md> --system <design-system.json> --project <project root>` checks all this. The exit code is 1 if there is a finding. Otherwise it is 0, also with questions: `places` counts the rows for each kind of place, `question` among them. Whether a row says the same as the page is for a second reading to find out.
+
+| Code             | Meaning                                                                                                                                                       | What to do                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `page-missing`   | a page of a source occurs in no row, a row names a page that does not exist, a page has a row and is named as one without a statement, or no source is listed | read the page again and add its statements, or name it in the line of pages without a statement |
+| `place-unknown`  | the token, the section or the field does not exist, or the place has none of the forms above                                                                  | correct the name, or write what is missing into the system first                                |
+| `row-incomplete` | a cell is empty or missing, a source cannot be read, a table has other columns than the two above, or a line could be a lost row or hide one                  | do what `detail` says                                                                           |
 
 ## Roles
 
