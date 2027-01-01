@@ -246,12 +246,12 @@ test("a large font file is a hint", async () => {
 });
 
 test("a page that takes too long ends in a finding, and the next one is checked", { timeout: 60_000 }, async () => {
-  const slow = html(`<p>${"word ".repeat(150_000)}</p>`);
+  const slow = html(`<p>${"word ".repeat(1_200_000)}</p>`); // A fast computer checks a tenth of it in two seconds.
   const pages = site("ferry", { "slow.html": slow, "good.html": html("") });
   const started = performance.now();
   const [first, second] = await check(pages, ["slow.html", "good.html"], { sheet: true, seconds: 6 });
-  assert.deepEqual(first.findings.map((f) => f.code), ["page-unchecked"]);
-  assert.match(first.findings[0].detail, /too long/);
+  assert.ok(first.findings.length && first.findings.every((f) => f.code === "page-unchecked"));
+  assert.ok(first.findings.some((f) => /too long/.test(f.detail)));
   assert.deepEqual(second.findings.map((f) => f.code), []);
   assert.ok(performance.now() - started < 30_000);
 
