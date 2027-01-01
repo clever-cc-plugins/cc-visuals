@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "rules": [
+    "design-system.md"
+  ],
+  "tokens": [
+    {
+      "file": "system.tokens.json"
+    }
+  ],
+  "fonts": [
+    {
+      "family": "Bitter",
+      "file": "fonts/bitter-latin-400-normal.woff2",
+      "weight": "400",
+      "style": "normal",
+      "license": "OFL-1.1"
+    },
+    {
+      "family": "Bitter",
+      "file": "fonts/bitter-latin-700-normal.woff2",
+      "weight": "700",
+      "style": "normal",
+      "license": "OFL-1.1"
+    }
+  ],
+  "worlds": {
+    "main": {
+      "modes": [
+        "light"
+      ]
+    }
+  },
+  "defaultWorld": "main"
+}

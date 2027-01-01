@@ -34,7 +34,7 @@ function uv(args, input) {
   });
 }
 
-const python = (args, input) => uv(["run", "--quiet", "--offline", "--locked", "--script", SCRIPT, ...args], input);
+export const python = (args, input) => uv(["run", "--quiet", "--offline", "--locked", "--script", SCRIPT, ...args], input);
 
 const parse = (text) => {
   try {
@@ -84,7 +84,7 @@ export function kitForDocuments({ root, fonts, fallbackFonts, logos, iconsDir, w
     logos,
     iconsDir: iconsDir ?? null,
     worlds: Object.fromEntries(Object.entries(worlds).map(([name, world]) => [name, world.document])),
-    worldLogos,
+    worldLogos: Object.fromEntries(Object.entries(worldLogos).map(([name, parts]) => [name, parts.document])),
     defaultWorld,
     documents,
     placements: graphics?.placements ?? {},
@@ -150,13 +150,16 @@ function imagesFolder(data) {
   return folder;
 }
 
-// Draws the pages of any PDF. Resolves to null if the file cannot be read.
-export async function drawPages(file, data) {
-  const imagesDir = join(imagesFolder(data), idOf(file));
-  rmSync(imagesDir, { recursive: true, force: true });
-  mkdirSync(imagesDir);
-  return (await runJob({ show: file, imagesDir })).pages;
+// An empty folder for the images of one file or folder, in place of those from the last time.
+export function freshImagesFolder(path, data) {
+  const folder = join(imagesFolder(data), idOf(path));
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder);
+  return folder;
 }
+
+// Draws the pages of any PDF. Resolves to null if the file cannot be read.
+export const drawPages = async (file, data) => (await runJob({ show: file, imagesDir: freshImagesFolder(file, data) })).pages;
 
 // Builds texts into pages to look at and, with `final`, into PDFs beside them. `targets` maps a text to its PDF.
 export async function makeDocuments(kit, files, targets, { final, replace, "replace-protected": replaceAny, numbered, data }) {

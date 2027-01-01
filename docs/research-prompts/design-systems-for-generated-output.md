@@ -3,7 +3,7 @@
 **For:** the onboarding skill and the design kit each project keeps.
 **Why research helps:** most design systems describe user interfaces. The plugin needs the part that makes posts, documents and videos recognizable, in a form an AI can apply reliably, and a way to get there for users with a full brand manual as well as for users with nothing but a logo.
 
-Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-results-design-systems-for-generated-output-by-<tool>.md`.
+Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-result-design-systems-for-generated-output-by-<tool>.md`.
 
 ---
 

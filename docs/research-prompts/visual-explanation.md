@@ -3,7 +3,7 @@
 **For:** every skill that draws a graphic, whatever the format.
 **Why research helps:** the plugin has to decide on its own whether a message deserves a graphic, which form fits it, and how much one graphic can hold. These rules must rest on evidence rather than habit, or everything ends up as boxes and arrows.
 
-Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-results-visual-explanation-by-<tool>.md`.
+Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-result-visual-explanation-by-<tool>.md`.
 
 ---
 

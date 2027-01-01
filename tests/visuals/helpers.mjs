@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { existsSync, appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,11 +14,11 @@ import { loadPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/p
 import { openPiece } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/session.mjs";
 
 export const pluginRoot = fileURLToPath(new URL("../../plugins/cc-visuals/", import.meta.url));
-const cli = join(pluginRoot, "skills/_shared/scripts/visuals.mjs");
+const pluginCli = join(pluginRoot, "skills/_shared/scripts/visuals.mjs");
 
 export const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), "cc-visuals-")));
 
-export function runCli(args, { env = {}, cwd } = {}) {
+export function runCli(args, { env = {}, cwd, cli = pluginCli } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [cli, ...args], { env: { ...process.env, ...env }, cwd });
     let stdout = "";
@@ -49,6 +49,12 @@ export function copyProject(name, folder = "project") {
   return { project, kit: join(project, "kit") };
 }
 
+// Every file below a folder with the time of its last change, to show that nothing was written.
+export const filesIn = (dir) => readdirSync(dir, { recursive: true }).sort().map((name) => [name, statSync(join(dir, name)).mtimeMs]);
+
+// What Git leaves in approved.json when two approvals meet.
+export const conflict = '<<<<<<< HEAD\n{ "layouts": {} }\n=======\n{ "layouts": { "a": [] } }\n>>>>>>> other\n';
+
 // Changes a copied kit in place: `json` gets kit.json, `files` maps paths to functions on their content.
 export function changeKit(kit, { json: mutate = () => {}, files = {} }) {
   const file = join(kit, "kit.json");
@@ -65,9 +71,16 @@ export function brokenKit(name, json, files) {
 }
 
 // Puts wrong values in all places of kit.json that `select` accepts, one after the other. Loading must name each one.
-export async function tryWrongValues(name, select) {
+export function tryWrongValues(name, select) {
   const { project, kit: path } = copyProject(name);
-  const file = join(path, "kit.json");
+  return tryWrongValuesIn(join(path, "kit.json"), select, async () => {
+    const { kit, errors } = await loadKit(path, project);
+    return { loaded: kit, errors };
+  });
+}
+
+// The same for any JSON file. `load` resolves to { loaded, errors }.
+export async function tryWrongValuesIn(file, select, load) {
   const original = readFileSync(file, "utf8");
   const places = (value, at = []) => [at, ...(value !== null && typeof value === "object" ? Object.keys(value).flatMap((key) => places(value[key], [...at, key])) : [])];
   for (const at of places(JSON.parse(original)).filter(select))
@@ -78,12 +91,81 @@ export async function tryWrongValues(name, select) {
       if (at.length) parent[at.at(-1)] = wrong;
       else root.json = wrong;
       writeFileSync(file, JSON.stringify(root.json));
-      const label = `${at.join(".") || "kit.json"} = ${JSON.stringify(wrong)}`;
-      const { kit, errors } = await loadKit(path, project).catch((error) => assert.fail(`${label}: ${error.stack}`));
-      assert.equal(kit === null, errors.length > 0, label);
+      const label = `${at.join(".") || "the whole file"} = ${JSON.stringify(wrong)}`;
+      const { loaded, errors } = await load().catch((error) => assert.fail(`${label}: ${error.stack}`));
+      assert.equal(loaded === null, errors.length > 0, label);
       assert.ok(errors.every((e) => e.field && e.message), label);
       if (isGroup && ["nope", 5].includes(wrong)) assert.ok(errors.length, `${label} is accepted`);
     }
+}
+
+export const systemNames = ["ferry", "quarry"];
+export const systemProject = (name) => fileURLToPath(new URL(`fixtures/systems/${name}`, import.meta.url));
+export const systemFile = (name, project = systemProject(name)) => join(project, "design-system/design-system.json");
+
+// A copy of a fixture system that a test may change. `files` maps paths in the project to functions on their JSON.
+export function copySystem(name, files = {}, folder = "project") {
+  const project = join(tempDir(), folder);
+  cpSync(systemProject(name), project, { recursive: true });
+  for (const [path, change] of Object.entries(files)) {
+    const json = JSON.parse(readFileSync(join(project, path), "utf8"));
+    change(json);
+    writeFileSync(join(project, path), JSON.stringify(json));
+  }
+  return { project, file: systemFile(name, project) };
+}
+
+// Exports the theme of a system into the folder of a website, as the skill does before it draws pages.
+export async function exportTheme(file, project, out, ...options) {
+  const { code, json, stderr } = await runCli(["theme", "--system", file, "--project", project, "--out", out, ...options]);
+  assert.equal(code, 0, stderr || JSON.stringify(json));
+}
+
+// Takes the dark mode from the default world of a copy of quarry, so that only the other world has one.
+export const onlyWaterIsDark = {
+  "design-system/design-system.json": (json) => Object.assign(json.worlds.stone, { modes: ["light"], logos: {} }),
+  "design-system/own.tokens.json": (json) => delete json.role.stone.dark,
+};
+
+// A copy of a kit fixture that looks the same, but takes everything it can from a design system. The bold parts
+// use the dark mode, all others the light one, with single roles of their own where they differ.
+// `kit`, `system`, `tokens` change the JSON files, `own` is the content of a token file of the kit.
+export function twinOf(name, { kit: changeKitJson = () => {}, system: changeSystem = () => {}, tokens: changeTokens = () => {}, own } = {}) {
+  const { project, kit } = copyProject(name);
+  const read = (file) => JSON.parse(readFileSync(join(kit, file), "utf8"));
+  const [json, tokens] = [read("kit.json"), read("kit.tokens.json")];
+  rmSync(join(kit, "kit.tokens.json"));
+  const system = { schema: 1, version: "3.2.0", rules: ["design-system.md"], tokens: [{ file: "system.tokens.json" }], worlds: {}, defaultWorld: json.defaultWorld };
+  for (const field of ["fonts", "fallbackFonts", "logos", "icons"]) {
+    if (json[field]) system[field] = json[field];
+    delete json[field];
+  }
+  tokens.role = { $type: "color" };
+  for (const [world, { use, logos = {}, ...parts }] of Object.entries(json.worlds)) {
+    const modes = { dark: { field: parts.bold.surface, ...parts.bold }, light: parts.graphic };
+    system.worlds[world] = { use, modes: Object.keys(modes), logos: { dark: logos, light: logos } };
+    tokens.role[world] = Object.fromEntries(Object.entries(modes).map(([mode, roles]) => [mode, Object.fromEntries(Object.entries(roles).map(([role, $value]) => [role, { $value }]))]));
+    json.worlds[world] = Object.fromEntries(
+      Object.entries(parts).map(([part, roles]) => {
+        const mode = part === "bold" ? "dark" : "light";
+        return [part, { mode, ...Object.fromEntries(Object.entries(roles).filter(([role, value]) => modes[mode][role] !== value)) }];
+      }),
+    );
+  }
+  delete json.tokens;
+  json.system = "../design-system/design-system.json";
+  if (own) json.tokens = "own.tokens.json";
+  changeKitJson(json);
+  changeSystem(system);
+  changeTokens(tokens);
+  const folder = join(project, "design-system");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "design-system.md"), "# Rules\n");
+  writeFileSync(join(folder, "design-system.json"), JSON.stringify(system));
+  writeFileSync(join(folder, "system.tokens.json"), JSON.stringify(tokens));
+  writeFileSync(join(kit, "kit.json"), JSON.stringify(json));
+  if (own) writeFileSync(join(kit, "own.tokens.json"), JSON.stringify(own));
+  return { project, kit, file: join(folder, "design-system.json") };
 }
 
 const boldFrame = { harbor: "poster", orchard: "card" };

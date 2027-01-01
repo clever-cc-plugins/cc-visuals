@@ -37,12 +37,13 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 | `render <post folder> --kit <kit> --project <root>`         | checks everything and writes `preview/`                           |
 | `render <post folder> --kit <kit> --project <root> --final` | the same, then exports the finished files if nothing blocks       |
 | `samples --kit <kit> --project <root> --compare`            | has the look of the kit shifted?                                  |
+| `samples --kit <kit> --project <root> --approve`            | records the look of the samples after the user's yes              |
 
 ## Step 1: Context
 
 1. Recall learnings, then find the kit, the voice, author and audience files as the contract describes.
 2. **No kit, or a kit without frames:** say that posts need a design kit with frames and offer `/cc-visuals:visuals-onboarding`. With `--auto`, stop with this message. Never make up a look.
-3. Run `setup`, then `validate`. Read `kit.md`: its rules apply to every drawing, its preferences decide output folder, account, language, color world and whether to stop before drawing.
+3. Run `setup`, then `validate`. If it warns with `look-changed`, follow "When the look has changed" in the contract before you go on. Read `kit.md`, and the rules of the design system if the kit refers to one. These rules apply to every drawing, the preferences decide output folder, account, language, color world and whether to stop before drawing.
 4. Read what the user gave you: the text in the request, or the file it names. Follow a link only to check facts it is meant to support.
 5. If you do not run on an Opus model, say in one line that Opus usually draws better, and go on without waiting.
 

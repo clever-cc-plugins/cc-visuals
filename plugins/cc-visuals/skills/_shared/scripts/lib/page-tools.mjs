@@ -152,5 +152,52 @@ export function installPageTools() {
     return [...active, ...format.filter((what) => /^the element (\w+:)?style$/.test(what))];
   };
 
-  globalThis.ccVisuals = { lint, lintPart, splitWords, letters, graphic, readRuns, scaleOf, familyOf, managedTexts, helped, release };
+  // A picture called "body" takes the place of that property of the document, whatever is written over it. This reads
+  // every property from the prototype instead, which only a script could change, and pages run none.
+  const own = Document.prototype;
+  const safeDocument = new Proxy(
+    {},
+    {
+      get: (_, key) => {
+        const value = Reflect.get(own, key, document);
+        return typeof value === "function" ? value.bind(document) : value;
+      },
+      set: (_, key, value) => Reflect.set(own, key, value, document),
+    },
+  );
+
+  // axe-core reads the document and forms as usual, so names that take the place of their properties go: a name no check
+  // reads, and with it a picture is no longer found by its id either. An id stays in a page, where labels and styles
+  // need it: the answer has those that would mislead the checks.
+  const freeNames = (parsed, { ids = false } = {}) => {
+    const { closest, getAttribute, hasAttribute, removeAttribute } = Element.prototype;
+    const nameOf = Object.getOwnPropertyDescriptor(Element.prototype, "localName").get;
+    const taken = [];
+    for (const el of Document.prototype.querySelectorAll.call(parsed, "[name], [id]")) {
+      const [name, id] = ["name", "id"].map((key) => getAttribute.call(el, key));
+      if (!/^(input|button|select|textarea|fieldset|output|img|object|embed|iframe|form)$/.test(nameOf.call(el))) continue;
+      const isPicture = nameOf.call(el) === "img";
+      if (name in HTMLFormElement.prototype || name in own || (isPicture && id in own)) removeAttribute.call(el, "name");
+      const isOfForm = id in HTMLFormElement.prototype && (closest.call(el, "form") || hasAttribute.call(el, "form"));
+      if (isOfForm && ids) removeAttribute.call(el, "id");
+      else if (isOfForm && (/[A-Z]/.test(id) || /^(attributes|blur|closest|contains|focus|matches)$/.test(id))) taken.push(id); // The others mislead nobody, for example "title".
+      else if (id in own && nameOf.call(el) === "object") taken.push(id);
+    }
+    return taken;
+  };
+
+  // How a finding names an element, so that somebody who only reads the finding can look for it: button.main "Buy now".
+  const describe = (el) => {
+    const id = el.getAttribute("id");
+    const [first] = (el.getAttribute("class") ?? "").trim().split(/\s+/, 1);
+    let words = "";
+    const texts = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT); // Stops early, because an element can hold the whole page.
+    for (let i = 0; i < 50 && words.length < 60 && texts.nextNode(); i++) words += ` ${texts.currentNode.data.slice(0, 200)}`;
+    words = words.replace(/\s+/g, " ").trim();
+    const name = `${el.localName}${id ? `#${id}` : first ? `.${first}` : ""}`.slice(0, 60);
+    const named = words || el.getAttribute("alt") || el.getAttribute("aria-label") || el.getAttribute("name") || el.getAttribute("href") || (el.getAttribute("src") ?? "").split(/[?#]/, 1)[0].split("/").at(-1) || "";
+    return named ? `${name} "${named.length > 40 ? `${named.slice(0, 40).trim()}…` : named}"` : name;
+  };
+
+  globalThis.ccVisuals = { document: safeDocument, describe, freeNames, lint, lintPart, splitWords, letters, graphic, readRuns, scaleOf, familyOf, managedTexts, helped, release };
 }

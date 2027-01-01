@@ -36,7 +36,12 @@ A public plugin in the clever-cc-plugins marketplace that turns a topic, an idea
 
 1. Foundation, onboarding, self-contained posts: single image and document post, each with post text. Released as v0.1.0.
 2. Vector graphics for running text, together with bringing an existing design system into the kit completely. Documents and print build on both. Built as `text-graphics` and as a part of `visuals-onboarding`, accepted by the owner on 2026-12-25.
-   - 2b. Creating a new design system with the user, with positioning (cc-concept), brand voice (cc-content) and personal branding strategy (cc-career) as inputs when they exist. It holds up no other stage and can come later.
+   - 2b. Creating a new design system with the user, with positioning (cc-concept), brand voice (cc-content) and personal branding strategy (cc-career) as inputs when they exist. It holds up no other stage. Split into three releases on 2026-12-27:
+     - Release 1: the format, creating and changing a system, website pages with a handover, and a kit that refers to the system. Built as `design-system`, `research-prompt` and a part of `visuals-onboarding`.
+     - Release 2: taking over a corporate design manual rule by rule, and importing other formats. Until then `visuals-onboarding` takes written rules into a kit.
+     - Release 3: auditing an existing system, as a skill of its own, `design-system-audit`.
+     - Release 2 comes next, before stage 4 (owner, 2027-01-01). Release 3 follows release 2; whether it comes before or after stage 4 is not decided yet.
+     - The acceptance of release 1 with the plugin family's own design system is postponed until the plugin is finished (owner, 2027-01-01).
 3. Designed PDF documents, with templates that live in the kit of the project. Built as `pdf-document` and as a part of `visuals-onboarding`, accepted by the owner on 2026-12-26.
 4. Print-ready PDFs with color management
 5. Images with a photo or a generated motif: share images, headers, banners, decorative images. After this stage a project with its own visual setup can switch.

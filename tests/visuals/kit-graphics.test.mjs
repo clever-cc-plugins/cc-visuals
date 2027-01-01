@@ -37,7 +37,8 @@ test("the header knows its height, a kit with captions has none", async () => {
 test("worlds say when they apply and which logo they use", async () => {
   const { kit } = await load("harbor");
   assert.match(kit.worldUse.dusk, /\w/);
-  assert.deepEqual(kit.worldLogos, { day: {}, dusk: { light: "dark" } });
+  const inEveryPart = (logos) => ({ bold: logos, quiet: logos, graphic: logos, document: logos });
+  assert.deepEqual(kit.worldLogos, { day: inEveryPart({}), dusk: inEveryPart({ light: "dark" }) });
   assert.deepEqual(kit.iconTags.anchor, ["ship", "port"]);
 });
 

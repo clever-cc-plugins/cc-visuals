@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { changeKit, copyProject, runCli, tempDir } from "./helpers.mjs";
+import { changeKit, conflict, copyProject, filesIn, runCli, tempDir } from "./helpers.mjs";
 
 const heads = { harbor: "template: leaflet\n  icon: anchor", orchard: "template: almanac\n  picture: ../../../brand/pictures/rows.jpg\n  picture-alt: Rows\n  picture-marked: no" };
 const source = (name, body) => `---\ntitle: A sample\nlang: en\ndocument:\n  ${heads[name]}\n---\n\n${body}\n`;
@@ -48,6 +48,51 @@ describe("samples of documents", { concurrency: 2 }, () => {
     assert.equal(code, 1);
     assert.deepEqual([...new Set(found.map(String))], ["sample-shifted,block,long"]);
     assert.match(json.findings[0].text, /First/);
+  });
+
+  test("a changed color is shown on every page, before and after, in the folder of the tool", async () => {
+    const { kit, file, command } = sampled("harbor");
+    assert.equal((await command("samples", "--approve")).code, 0);
+    changeKit(kit, { files: { "kit.tokens.json": (text) => text.replace("#7fe0b8", "#a0e8c8") } });
+    writeFileSync(file, source("harbor", `${body}\n\n<!-- doc: page-break -->\n\n## Third\n\nA new page.`));
+    const data = tempDir();
+    const before = filesIn(dirname(kit));
+    const { code, json, found } = await command("samples", "--compare", "--data", data);
+    assert.equal(code, 1);
+    assert.ok(found.some(([name, , sample]) => name === "look-changed" && !sample));
+    assert.deepEqual(json.pictures.map((p) => [p.sample, p.approved]), [["long", join(kit, "samples/long/approved-01.png")], ["long", null]]);
+    for (const { now } of json.pictures) assert.ok(now.startsWith(data) && existsSync(now), now);
+    assert.ok(!readFileSync(json.pictures[0].approved).equals(readFileSync(json.pictures[0].now)));
+    assert.deepEqual(filesIn(dirname(kit)), before);
+
+    const images = () => readdirSync(data, { recursive: true }).filter((name) => name.endsWith(".png"));
+    assert.equal(images().length, 2);
+    writeFileSync(file, source("harbor", body));
+    const { pictures } = (await command("samples", "--compare", "--data", data)).json;
+    assert.deepEqual(images().map((name) => join(data, name)), pictures.map((p) => p.now));
+    assert.equal(pictures.length, 1);
+  });
+
+  test("a damaged approval is a warning of validate and a readable message elsewhere, until the next approval", async () => {
+    const { kit, file, command, approvedFile } = sampled("harbor");
+    changeKit(kit, { json: (k) => delete k.frames });
+    for (const damaged of [conflict, "", "null", "[]", "{}"]) {
+      writeFileSync(approvedFile, damaged);
+      const { code, json, stderr } = await command("validate");
+      assert.equal(code, 0, stderr);
+      assert.deepEqual(json.warnings.map((w) => [w.code, w.field]), [["approval-damaged", "samples/approved.json"]], damaged);
+      assert.match(json.warnings[0].detail, /Repair.*samples --approve/);
+    }
+    const before = filesIn(dirname(kit));
+    for (const args of [["samples", "--compare"], ["document", file, "--final"]]) {
+      const { code, stderr } = await command(...args);
+      assert.equal(code, 2);
+      assert.match(stderr, /approved\.json cannot be read/);
+      assert.doesNotMatch(stderr, /^\s+at /m);
+    }
+    assert.deepEqual(filesIn(dirname(kit)), before);
+    assert.equal((await command("samples", "--approve")).code, 0);
+    assert.deepEqual((await command("samples", "--compare")).json.findings, []);
   });
 
   test("images of pages that a sample no longer has are removed, and nothing else", async () => {

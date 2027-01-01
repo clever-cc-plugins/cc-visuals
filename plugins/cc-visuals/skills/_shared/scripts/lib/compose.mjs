@@ -79,7 +79,7 @@ export function compose(kit, piece) {
     const html = frame.html
       .replace(/<[a-z][a-z0-9]*\b[^>]*\bdata-slot="(\w+)"[^>]*>/g, (tag, slot) => tag + slots[slot])
       .replace(/<img\b([^>]*)\bdata-logo="([^"]*)"/g, (_, before, wanted) => {
-        const replaced = kit.worldLogos[piece.world];
+        const replaced = kit.worldLogos[piece.world][frame.role];
         const name = Object.hasOwn(replaced, wanted) ? replaced[wanted] : wanted;
         const logo = kit.logos[name];
         return `<img${before}data-logo="${name}" src="/logo/${name}${extname(logo.file)}" alt="${escapeHtml(logo.alt)}"`;

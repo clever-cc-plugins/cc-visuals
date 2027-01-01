@@ -4,8 +4,8 @@ import { HEIGHT, WIDTH, compose } from "./compose.mjs";
 import { MIN_TYPE } from "./kit.mjs";
 import { installPageTools } from "./page-tools.mjs";
 
-const ORIGIN = "http://kit.invalid";
-const TYPES = {
+export const ORIGIN = "http://kit.invalid";
+export const TYPES = {
   ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
   ".ttf": "font/ttf", ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2",
 };
@@ -54,7 +54,10 @@ export async function openIsolated(browser, { html, files, viewport, onBlocked }
 export const blockedResource = (url, page, detail) => ({ code: "blocked-resource", severity: "block", page, text: url.href.replace(ORIGIN, ""), detail });
 
 export async function failedFonts(page) {
-  const failed = await page.evaluate(() => document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === "error").map((f) => `${f.family} ${f.weight}`)));
+  const failed = await page.evaluate(() => {
+    const fonts = Object.getOwnPropertyDescriptor(Document.prototype, "fonts").get.call(document); // A picture with the name "fonts" would replace the property.
+    return fonts.ready.then(() => [...fonts].filter((f) => f.status === "error").map((f) => `${f.family} ${f.weight}`));
+  });
   return failed.map((text) => ({ code: "font-failed", severity: "block", page: 1, text, detail: "The font file could not be read." }));
 }
 

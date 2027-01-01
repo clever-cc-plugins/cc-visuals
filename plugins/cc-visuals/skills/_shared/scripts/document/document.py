@@ -9,6 +9,7 @@
 # ]
 # ///
 """Turns Markdown into designed PDFs. Reads a job as JSON from stdin and writes the result as JSON to stdout.
+With `--web-font <file>` it turns a font into woff2 instead.
 
 The Node part starts it and decides which files are kept. Exit code 3: something is missing on this system.
 """
@@ -22,6 +23,27 @@ import traceback
 def stop(missing, detail):
     print(json.dumps({"missing": missing, "detail": str(detail)}))
     sys.exit(3)
+
+
+def web_font(file):
+    import base64
+    import io
+
+    from fontTools.ttLib import TTFont
+
+    try:
+        font = TTFont(file, recalcTimestamp=False)  # With a new date, every run would give another file.
+        font.flavor = "woff2"
+        data = io.BytesIO()
+        font.save(data)
+    except Exception as error:  # A damaged font can fail anywhere.
+        return {"damaged": f"{type(error).__name__}: {error}"}
+    return {"woff2": base64.b64encode(data.getvalue()).decode()}
+
+
+if "--web-font" in sys.argv:  # Before WeasyPrint is loaded, because this works without Pango.
+    print(json.dumps(web_font(sys.argv[-1])))
+    sys.exit()
 
 
 try:

@@ -1,23 +1,34 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, extname, join, resolve } from "node:path";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { SetupError, installBrowser, installLibrary, launch, setupReport } from "./lib/browser.mjs";
+import { isInside } from "./lib/assets.mjs";
+import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
+import { RECORD, conflictFinding, editedFinding, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
 import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
+import { lookOf } from "./lib/look.mjs";
+import { measureColors } from "./lib/measure-colors.mjs";
+import { approvePages, comparePages, picturesOf, readApproval, realPlace, sameNames } from "./lib/page-approval.mjs";
+import { pageFiles } from "./lib/page-files.mjs";
+import { checkPages } from "./lib/pages.mjs";
+import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { approveSamples, checkDocumentSamples, checkSamplesStale, compareSamples, needsBrowser } from "./lib/samples.mjs";
+import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
+import { loadSystem } from "./lib/system.mjs";
+import { mayGenerate, themeFiles, themeProblems } from "./lib/theme.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
 class UsageError extends Error {}
@@ -26,8 +37,10 @@ const usage = `Usage: visuals.mjs <command> [options]
 
   setup [--install-library] [--install-browser] [--self-test] [--data <dir>]
   setup --documents [--install-documents]
+  setup --pages [--install-library] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
   validate --kit <dir> [--project <dir>] [--data <dir>]
+  validate --system <design-system.json> [--project <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
@@ -37,11 +50,34 @@ const usage = `Usage: visuals.mjs <command> [options]
   pages <file.pdf> [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
+  colors <image>... [--data <dir>]
+  theme --system <design-system.json> --out <dir> [--project <dir>] [--replace <file in out>]...
+  page <file.html>... --system <design-system.json> [--project <dir>] [--package <dir>] [--sheet] [--approve --screens <dir> [--replace <picture>]... | --compare --screens <dir>] [--data <dir>]
+  font "<family>" --out <dir> | font "<family>" --look
 `;
 
 const kitOptions = { kit: { type: "string" }, project: { type: "string", default: "." } };
 
 const readOptional = (file) => (existsSync(file) ? readFileSync(file, "utf8") : "");
+
+// Stops before a download if nothing could be written to `out`: its nearest part that exists must be a folder open for writing.
+function writableFolder(out) {
+  const isThere = (path) => {
+    try {
+      return lstatSync(path);
+    } catch {
+      return false; // Also below a file.
+    }
+  };
+  let folder = out;
+  while (!isThere(folder)) folder = dirname(folder);
+  try {
+    if (!statSync(folder).isDirectory()) throw new Error("not a folder");
+    accessSync(folder, constants.W_OK | constants.X_OK);
+  } catch {
+    throw new UsageError(`${folder} is not a folder that can be written to, so ${out} cannot be used`);
+  }
+}
 
 const commands = {
   setup: {
@@ -51,6 +87,7 @@ const commands = {
       "self-test": { type: "boolean" },
       documents: { type: "boolean" },
       "install-documents": { type: "boolean" },
+      pages: { type: "boolean" },
     },
     async run({ values }) {
       if (values.documents) {
@@ -63,6 +100,10 @@ const commands = {
         await installLibrary(values.data);
       }
       if (values["install-browser"]) await installBrowser(values.data);
+      if (values.pages) {
+        const pages = pagesSetup(values.data);
+        return { code: pages.nextSteps.length ? 2 : 0, output: { pages } };
+      }
       const report = await setupReport({ dataDir: values.data, selfTest: values["self-test"] });
       return { code: report.browser && report.node.ok ? 0 : 2, output: report };
     },
@@ -82,9 +123,15 @@ const commands = {
     },
   },
   validate: {
-    options: kitOptions,
+    options: { ...kitOptions, system: { type: "string" } },
     async run({ values }) {
-      if (!values.kit) throw new UsageError("validate needs --kit <dir>");
+      if (Boolean(values.kit) === Boolean(values.system)) throw new UsageError("validate needs either --kit <dir> or --system <design-system.json>");
+      if (values.system) {
+        const { system, errors } = await loadSystem(values.system, values.project);
+        if (!system) return { code: 1, output: { errors } };
+        const { warnings, version, worlds, roles } = system;
+        return { code: 0, output: { errors, warnings, version, worlds, roles } };
+      }
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
       const { browser } = Object.keys(kit.frames).length ? await launch({ dataDir: values.data }) : {};
@@ -92,7 +139,7 @@ const commands = {
         const sizes = browser ? await centreSizes(browser, kit) : {};
         const frames = Object.fromEntries(Object.entries(kit.frames).map(([id, { role, titleSteps }]) => [id, { role, titleSteps, centre: sizes[id] }]));
         const worlds = Object.keys(kit.worlds).map((name) => ({ name, use: kit.worldUse[name], ...(kit.graphics && { colors: Object.keys(graphicColors(kit, name)) }) }));
-        return { code: 0, output: { errors, warnings: [...kit.warnings, ...(await checkDocumentSamples(kit))], version: kit.version, worlds, frames, graphics: describeGraphics(kit), documents: describeDocuments(kit) } };
+        return { code: 0, output: { errors, warnings: [...kit.warnings, ...checkLook(kit), ...(await checkDocumentSamples(kit))], version: kit.version, worlds, frames, graphics: describeGraphics(kit), documents: describeDocuments(kit) } };
       } finally {
         await browser?.close();
       }
@@ -116,6 +163,7 @@ const commands = {
       if (values.final) withdrawExport(dir);
       const { kit, errors: kitErrors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors: kitErrors } };
+      readApproved(kit); // Stops here if it cannot be read, before anything is written. With --final the earlier export is gone already, and the next run makes it again.
       const { piece, errors } = await loadPiece(dir, kit);
       if (!piece) return { code: 1, output: { errors } };
       const refused = piece.pages.flatMap((page, i) => lintCentre(page.centreHtml, i + 1));
@@ -164,6 +212,7 @@ const commands = {
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
       if (!kit.graphics) return { code: 1, output: { errors: [{ field: "graphics", message: "this kit has no part for graphics yet" }] } };
+      readApproved(kit); // The same for the approval of the kit.
       const { browser, info } = await launch({ dataDir: values.data });
       try {
         const graphics = [];
@@ -224,6 +273,7 @@ const commands = {
       const { kit, errors } = await loadKit(values.kit, values.project);
       if (!kit) return { code: 1, output: { errors } };
       if (!kit.documents) return { code: 1, output: { errors: [{ field: "documents", message: "this kit has no part for documents yet" }] } };
+      readApproved(kit); // Stops here if it cannot be read, before anything is written.
       const { documents, engine } = await makeDocuments(kit, files, targets, values);
       return { code: documents.some((d) => d.findings.some((f) => f.severity === "block")) ? 1 : 0, output: { documents, findings: checkSamplesStale(kit, engine) } };
     },
@@ -247,7 +297,7 @@ const commands = {
       if (!kit) return { code: 1, output: { errors } };
       const { browser, info } = needsBrowser(kit) ? await launch({ dataDir: values.data }) : {};
       try {
-        const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit);
+        const output = values.approve ? await approveSamples(browser, info, kit) : await compareSamples(browser, kit, values.data);
         if (!output) throw new UsageError("The samples were never approved. Look at them and run samples --approve first.");
         return { code: output.findings.some((f) => f.severity === "block") ? 1 : 0, output };
       } finally {
@@ -269,6 +319,126 @@ const commands = {
         await browser.close();
       }
       return { code: 0, output: { file: values.out } };
+    },
+  },
+  colors: {
+    positionals: Infinity,
+    options: {},
+    async run({ values, positionals: files }) {
+      if (!files.length) throw new UsageError("colors needs images");
+      const { browser } = await launch({ dataDir: values.data });
+      try {
+        const images = [];
+        const errors = [];
+        for (const file of files) {
+          try {
+            images.push({ file, colors: await measureColors(browser, file) });
+          } catch (error) {
+            errors.push({ field: file, message: error.message });
+          }
+        }
+        return { code: errors.length ? 1 : 0, output: { images, errors } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  theme: {
+    options: { system: { type: "string" }, project: kitOptions.project, out: { type: "string" }, replace: { type: "string", multiple: true, default: [] } },
+    async run({ values }) {
+      if (!values.system || !values.out) throw new UsageError("theme needs --system <design-system.json> and --out <dir>");
+      const out = resolve(values.out);
+      if (existsSync(out) && !statSync(out).isDirectory()) throw new UsageError(`${out} is not a folder`);
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      const replace = values.replace.map((name) => relative(out, resolve(out, name)).split(sep).join("/"));
+      const refuse = (name) => {
+        throw new UsageError(`${name} is not among the generated files`);
+      };
+      for (const name of replace) if (name !== RECORD && !mayGenerate(system, name)) refuse(name);
+      const problems = themeProblems(system);
+      if (problems.errors.length) return { code: 1, output: problems };
+      if (problems.findings.some((f) => f.severity === "block")) return { code: 1, output: { findings: problems.findings, written: [], edited: [], changes: [], leftover: [], leftoverChanged: [], conflicts: [] } };
+      const made = await themeFiles(system);
+      const findings = [...problems.findings, ...made.findings];
+      if (made.errors.length) return { code: 1, output: { errors: made.errors, findings } };
+      for (const name of replace) if (name !== RECORD && !made.files.has(name)) refuse(name);
+      const result = writeGenerated(out, made.files, { values: lookOf(system), replace });
+      findings.push(...result.conflicts.map(conflictFinding), ...result.edited.map((name) => editedFinding(out, name, made.files.get(name))), ...leftoverFindings(result));
+      return { code: result.conflicts.length || result.edited.length ? 1 : 0, output: { findings, ...result } };
+    },
+  },
+  page: {
+    positionals: Infinity,
+    options: { system: { type: "string" }, project: kitOptions.project, package: { type: "string" }, sheet: { type: "boolean" }, approve: { type: "boolean" }, compare: { type: "boolean" }, screens: { type: "string" }, replace: { type: "string", multiple: true, default: [] } },
+    async run({ values, positionals }) {
+      if (!values.system || !positionals.length) throw new UsageError("page needs HTML files and --system <design-system.json>");
+      const { approve, compare, sheet } = values;
+      if (approve && compare) throw new UsageError("page takes either --approve or --compare");
+      if ((approve || compare) && !values.screens) throw new UsageError("--approve and --compare need --screens <dir>, the folder of the approved pictures");
+      if (values.screens && !approve && !compare) throw new UsageError("--screens needs --approve or --compare");
+      if (values.replace.length && !approve) throw new UsageError("--replace needs --approve");
+      const files = [...new Set(positionals.map((file) => resolve(file)))];
+      for (const file of files) if (!/\.html?$/i.test(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} is not an HTML file`);
+      const packageDir = values.package && resolve(values.package);
+      if (packageDir && !statSync(packageDir, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${packageDir} is not a folder`);
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      if (packageDir && !isInside(system.root, realpathSync(packageDir))) throw new UsageError(`${packageDir} is outside the project ${system.root}`);
+      const screens = values.screens && realPlace(resolve(values.screens));
+      if (screens && !isInside(system.root, screens)) throw new UsageError(`${values.screens} is outside the project ${system.root}`);
+      if (screens && !(statSync(screens, { throwIfNoEntry: false })?.isDirectory() ?? true)) throw new UsageError(`${screens} is not a folder`);
+      if (screens && relative(system.root, screens).split(sep).includes("preview")) throw new UsageError("Git ignores the folder preview/, and every check clears it. Use another folder for --screens");
+      const inside = screens && files.find((file) => isInside(screens, realpathSync(dirname(file))));
+      if (inside) throw new UsageError(`${screens} holds the page ${inside}. Use a folder for --screens that has only the approved pictures`);
+      const replace = values.replace.map((name) => relative(screens, resolve(screens, name)));
+      const pictures = replace.length ? picturesOf(system, files, sheet) : [];
+      for (const name of replace) if (!pictures.includes(name)) throw new UsageError(`${name} is not among the pictures of these pages`);
+      const { entries, findings: damage } = screens ? readApproval(screens) : { findings: [] };
+      if (damage.length) return { code: 1, output: { pages: [], findings: damage } };
+      if (compare && !entries) throw new UsageError("No page was ever approved there. Look at the pages and run page --approve first.");
+      const unusable = files.flatMap((file) => {
+        try {
+          pageFiles({ file, packageDir: packageDir ?? system.root });
+          return [];
+        } catch (error) {
+          return [{ field: file, message: error.message }];
+        }
+      });
+      if (unusable.length) return { code: 1, output: { errors: unusable } };
+      const problems = themeProblems(system);
+      if (problems.errors.length) return { code: 1, output: problems };
+      const same = screens && sameNames(screens, files, approve && entries ? entries : {});
+      if (same) throw new UsageError(`The pictures of ${same.join(" and ")} would have the same names. Give one of the pages another name, or use another folder for --screens`);
+      if (!compare) readAxe(values.data); // Stops here if it is not set up.
+      const { browser, info } = await launch({ dataDir: values.data });
+      try {
+        const options = { packageDir, sheet, screens, entries: entries ?? {}, replace, dataDir: values.data };
+        const output = approve ? await approvePages(browser, info, system, files, options) : compare ? await comparePages(browser, info, system, files, options) : { pages: await checkPages(browser, system, files, options) };
+        const findings = [...(output.findings ?? []), ...output.pages.flatMap((page) => page.findings)];
+        return { code: findings.some((f) => f.severity === "block") ? 1 : 0, output: { ...output, browser: info } };
+      } finally {
+        await browser.close();
+      }
+    },
+  },
+  font: {
+    positionals: Infinity,
+    options: { out: { type: "string" }, look: { type: "boolean" } },
+    async run({ values, positionals }) {
+      const [family] = positionals;
+      if (positionals.length !== 1) throw new UsageError(`font needs one family name, and a name with spaces needs quotes: font "${positionals.join(" ") || "<family>"}"`);
+      if (!values.look && !values.out) throw new UsageError("font needs --out <dir> or --look");
+      const out = values.out && resolve(values.out);
+      if (!values.look) writableFolder(out);
+      try {
+        return { code: 0, output: { findings: [], ...(values.look ? await lookFont(family) : await fetchFont(family, out)) } };
+      } catch (error) {
+        if (!(error instanceof FontError)) throw error;
+        if (error.code === "font-name") throw new UsageError(error.message);
+        const { code, text, message: detail } = error;
+        return { code: code === "network-missing" ? 2 : 1, output: { findings: [{ code, severity: "block", page: 0, text, detail }] } };
+      }
     },
   },
 };
@@ -295,3 +465,6 @@ try {
   console.error(error instanceof UsageError ? `${error.message}\n\n${usage}` : error instanceof SetupError || error instanceof FolderError ? error.message : error.stack);
   process.exitCode = 2;
 }
+// A browser that closed the connection by itself may still run, and would keep this process alive. Both outputs are
+// written completely first.
+process.stdout.write("", () => process.stderr.write("", () => process.exit()));

@@ -73,28 +73,11 @@ function readPalettes(json, { fail, color }) {
   return palettes;
 }
 
-function readTags(path, { fail, file }) {
-  const target = file("icons.tags", path, [".json"]);
-  if (!target) return null;
-  try {
-    const tags = JSON.parse(readFileSync(target, "utf8"));
-    if (isObject(tags) && Object.values(tags).every((words) => Array.isArray(words) && words.every(isText))) return tags;
-    fail("icons.tags", "must give a list of words for each icon name");
-  } catch (error) {
-    fail("icons.tags", error.message);
-  }
-  return null;
-}
-
 // `tools` come from loadKit: fail, file, color(field, reference), svgColor(source), fontFamilies.
 export function readGraphics(json, tools) {
   const graphics = json.graphics === undefined ? null : readSettings(json.graphics, tools);
   const palettes = readPalettes(json.palettes ?? {}, tools);
-  const fallbackFonts = json.fallbackFonts ?? [];
-  if (!Array.isArray(fallbackFonts)) tools.fail("fallbackFonts", "a list of families from fonts is required");
-  else fallbackFonts.forEach((family, i) => tools.fontFamilies.includes(family) || tools.fail(`fallbackFonts[${i}]`, "must name a family from fonts"));
-  const iconTags = json.icons?.tags === undefined ? null : readTags(json.icons.tags, tools);
-  return { graphics, palettes, fallbackFonts, iconTags };
+  return { graphics, palettes };
 }
 
 // Every color a graphic may name in this world. A role of the world wins over a palette entry of the same name.
@@ -117,17 +100,23 @@ const PAIRS = [
   ["text", "field", TEXT, "field"],
 ];
 
-// Weak spots in the colors. They are the owner's decision, so they never make a kit invalid.
-export function colorWarnings({ worlds, palettes }) {
+// Weak spots in the colors. They are the owner's decision, so they never make a kit invalid. `modes` says for
+// "<world>.<part>" which mode of a design system the part shows and which roles are its `own`. A pair that comes
+// from the system alone is named there, once for all parts that show it.
+export function colorWarnings({ worlds, palettes, modes = {} }) {
   const warnings = [];
   const pair = (field, front, back, needed, names) => {
     const ratio = contrast(over(front, back), back);
-    if (ratio < needed) warnings.push({ field, detail: `${names} has a contrast of ${ratio.toFixed(1)}:1, ${needed}:1 is needed to read it well.` });
+    if (ratio < needed && !warnings.some((w) => w.field === field)) warnings.push({ field, detail: `${names} has a contrast of ${ratio.toFixed(1)}:1, ${needed}:1 is needed to read it well.` });
   };
   for (const [world, uses] of Object.entries(worlds))
     for (const [use, roles] of Object.entries(uses))
-      for (const [front, back, needed, role] of PAIRS)
-        if (roles[back]) pair(`worlds.${world}.${use}.${role}`, roles[front], over(roles[back], roles.surface), needed, `${front} on ${back}`);
+      for (const [front, back, needed, role] of PAIRS) {
+        const shown = modes[`${world}.${use}`];
+        const fromSystem = shown && !["surface", front, back].some((name) => shown.own.includes(name));
+        const at = fromSystem ? `role.${world}.${shown.mode}` : `worlds.${world}.${use}`;
+        if (roles[back]) pair(`${at}.${role}`, roles[front], over(roles[back], roles.surface), needed, `${front} on ${back}`);
+      }
   for (const [name, { area, text }] of Object.entries(palettes.status ?? {})) pair(`palettes.status.${name}.text`, text, area, TEXT, "text on area");
   for (const kind of ["categories", "steps"])
     (palettes[kind] ?? []).slice(1).forEach((color, i) => {

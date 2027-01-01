@@ -1,6 +1,6 @@
 # Design kit format
 
-_Last updated: 2026-12-26_
+_Last updated: 2027-01-01_
 
 A design kit is a folder in the user's project. It holds everything that makes output look like that project. The plugin holds no look of its own: when a kit lacks a value, `validate` names the field, and nothing is filled in silently.
 
@@ -73,6 +73,38 @@ All values above are examples. Everything here is required for posts, except `lo
 - `worlds`: named color sets. Each one assigns roles to tokens, separately for bold and quiet frames. Required roles are `surface`, `text`, `muted`, `accent`, `on-accent` and `line`; add more when a frame needs them. A value is always a reference to a color token, never a color. A world can also have `use`, one sentence about when it applies, and `logos`, which says which logo a name means in this world: `{ "main": "main-light" }`.
 - `frames`: `role` is `bold` (single image, cover, statement, closing) or `quiet` (detail page). `titleSteps` are title sizes from large to small; the tool takes the first that fits.
 
+## A kit with a design system
+
+When the project has a design system (`design-system-format.md`), the kit refers to it and takes the shared values from there. Nothing is copied, so a change in the system reaches the kit at once. This is an excerpt with the fields that differ; `schema`, `version`, `minDistance` and the parts for frames, graphics and documents stand in the kit as without a system.
+
+```json
+{
+  "system": "../design-system/design-system.json",
+  "worlds": {
+    "main": {
+      "bold": { "mode": "dark" },
+      "quiet": { "mode": "light", "surface": "{color.mist}" },
+      "graphic": { "mode": "light" },
+      "document": { "mode": "light", "band": "{role.main.dark.surface}" }
+    }
+  },
+  "defaultWorld": "main"
+}
+```
+
+- `system`: the path to the index of the system, inside the project. Errors of the system appear with the prefix `system: `, and the kit is only checked further when there are none.
+- `fonts`, `fallbackFonts`, `logos` and `icons` come from the system. Naming them in the kit as well is an error, and so is `logos` in a world.
+- `worlds`: every world of the kit has to exist in the system; the kit need not use all of them. Each part names a `mode` that this world has there, and gets all its roles and the logos for that mode. Beside `mode`, single roles can be added or replaced for this part, as references to tokens of the system. `use` comes from the system unless the kit has a sentence of its own.
+- `palettes` stay in the kit and refer to tokens of the system, such as `{chart.1}` or `{status.error.light.area}`. A palette holds for all worlds, so take states in the mode of the graphics.
+- `graphics.font` stays in the kit too and names a family from the `fonts` of the system.
+- `kit.md` names the rules of the system and holds only what is special to this kit.
+- `defaultWorld` stays a choice of the kit and is required, as without a system.
+- `tokens` may be left out. A file of the kit's own holds only measures that its frames alone need. They may refer to tokens of the system. A color, a shadow or a name that the system already has is an error there, also when it is marked as a deviation. What the file holds in a form nobody reads is listed in a warning.
+- Weak contrast stays a warning. A pair that comes from the system alone is named once, as `role.<world>.<mode>.<role>`; a pair with a role that the kit replaced is named where it stands in the kit.
+- Finished posts and graphics record `systemVersion` beside `kitVersion`.
+
+Everything else in this document is the same with and without a system.
+
 ## The part for graphics
 
 ```json
@@ -123,7 +155,7 @@ All values above are examples. Everything here is required for posts, except `lo
 - `palettes`: colors for things of equal rank (`categories`), for more and less (`steps`, in order) and for states (`status`, each with area, line and text). All of it is optional. Drawings use them as `category-1`, `step-1`, `status-warning-area`.
 - `fallbackFonts`: families from `fonts` that step in, in this order, for characters the main font lacks, such as arrows, formulas or another script.
 
-`validate` also returns `warnings`: role pairs with too little contrast in a world, and neighbouring palette colors that are hard to tell apart, also with a color vision deficiency. A brand color is the owner's decision, so a warning never makes a kit invalid. Every drawing is checked for its own contrast anyway.
+`validate` also returns `warnings`: role pairs with too little contrast in a world, and neighbouring palette colors that are hard to tell apart, also with a color vision deficiency. `look-changed` says that values differ from those the samples were approved with, where a token that is only new does not count; `samples --compare` names them and shows the pictures. `variable-missing` names a file and a variable that it uses although nobody supplies it: a frame, a part of a document or the header of graphics asks in `var()` for a role or token that the kit lacks, at least in the worlds named, and that the file does not define. Nothing else reports it, and what the variable should paint or place is simply not there. Correct the name, add the role to the part of the world, or give `var()` a fallback. A brand color is the owner's decision, so a warning never makes a kit invalid. Every drawing is checked for its own contrast anyway.
 
 ## The part for documents
 
@@ -212,7 +244,7 @@ The canvas is 1080 × 1350 px. The HTML contains each slot exactly once, plus sh
 
 ## kit.md
 
-Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Documents** (what each template and block is for), **Icon style**, **Do and don't**, **Preferences**. Take over existing wording from the project's own documents.
+Sections: **Character** (what the look should feel like), **Form rules** (corners, lines, shapes, density), **Documents** (what each template and block is for), **Icon style**, **Do and don't**, **Preferences**. With a design system, Character, Icon style and everything else that its rules say is left out. Take over existing wording from the project's own documents.
 
 | Preference             | For             | Default                                        |
 | ---------------------- | --------------- | ---------------------------------------------- |

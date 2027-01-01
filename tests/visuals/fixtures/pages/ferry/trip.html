@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan a day at the river</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="trip.css">
+</head>
+<body class="page">
+<header><a class="skip" href="#plan">Skip to the plan</a><a href="index.html">Slow crossings</a>
+<nav aria-label="Main"><button class="action" popovertarget="ways">All pages</button></nav></header>
+<div id="ways" popover><nav aria-label="All pages"><p><a href="index.html">Notes</a></p><p><a href="map.html">Map of all ferries</a></p></nav></div>
+<main id="plan">
+<h1>Plan a day at the river</h1>
+<p>Three crossings lie close enough for one day on a bicycle. Begin at the lowest one, because the wind comes from the sea after noon.</p>
+<p><a class="action" href="route.html">Show me the route</a> <button class="action" command="show-modal" commandfor="note">At high water</button></p>
+<div class="news"><label><input type="checkbox"> Hold the news still</label><div><ul><li>The low one runs until dusk.</li><li>The middle one waits for a new cable.</li><li>The high one has a new bell.</li><li>Bicycles travel free on the first day of the month.</li><li>Dogs pay with a wag of the tail.</li></ul></div></div>
+<h2>The three crossings</h2>
+<div class="cards"><ul>
+<li class="card"><img src="images/landing.svg" alt="" width="600" height="240"><h3><a href="notes/low.html">The low one</a></h3><p>Wide and slow. The skipper waits for bicycles.</p><p class="tag">Nine minutes</p></li>
+<li class="card"><h3><a href="notes/middle.html">The middle one</a></h3><p>Only on days with an even date.</p><p class="tag">Six minutes</p></li>
+<li class="card"><h3><a href="notes/high.html">The high one</a></h3><p>Ring the bell twice.</p><p class="tag">Four minutes</p></li>
+</ul></div>
+<h2>When will you come?</h2>
+<form action="send.html"><div class="fields">
+<p><label for="day">Day</label><input type="date" id="day" name="day"></p>
+<p><label for="hour">Time</label><input type="time" id="hour" name="hour"></p>
+<p><label for="who">Who comes along?</label><select id="who" name="who"><option>Only me</option><option>Two of us</option></select></p>
+</div><p><label for="seats">Seats that are taken</label> <progress id="seats" value="7" max="12">Seven of twelve</progress></p><p><button class="action">Ask the skipper</button></p></form>
+<dialog id="note" aria-label="High water"><p>At high water no ferry runs.</p><form method="dialog"><button class="action">Close</button></form></dialog>
+</main>
+<footer><p>Drawn by hand. <a href="imprint.html">Imprint</a></p></footer>
+</body>
+</html>

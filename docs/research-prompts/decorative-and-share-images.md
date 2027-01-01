@@ -3,7 +3,7 @@
 **For:** the skill that creates attention-grabbing images: decorative images for social posts, share images (og:image) and article header images.
 **Why research helps:** these images do not explain anything; they have to stop the scroll, set expectations and stay legible in very different crops. Rules for motifs, headlines on images and AI-generated pictures differ from those for explanatory graphics.
 
-Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-results-decorative-and-share-images-by-<tool>.md`.
+Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-result-decorative-and-share-images-by-<tool>.md`.
 
 ---
 
