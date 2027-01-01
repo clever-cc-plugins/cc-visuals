@@ -1,6 +1,6 @@
 # cc-visuals: design systems, release 3 of 3: auditing
 
-Date: 2027-01-02. Status: draft, waiting for the owner. Inputs: the designs of releases 1 and 2, the acceptance list (`2026-12-27-design-systems-acceptance.md`), the present skills and tool, and a look at two private projects (read only, described as project A and project B as in the acceptance list).
+Date: 2027-01-02. Status: approved by the owner on 2027-01-02. Inputs: the designs of releases 1 and 2, the acceptance list (`2026-12-27-design-systems-acceptance.md`), the present skills and tool, and a look at two private projects (read only, described as project A and project B as in the acceptance list).
 
 Markers: **(owner)** = decided by the owner; **(call)** = decided by the designer, open to the owner's veto; **(builder)** = left to whoever builds it.
 
