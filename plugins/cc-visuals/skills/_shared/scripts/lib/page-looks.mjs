@@ -144,7 +144,7 @@ export function installPageLooks() {
   // Whether a box shows a picture instead of its text, which it pushes out of sight with an indent.
   const isIcon = (el) => {
     const { textIndent, overflowX, whiteSpace } = getComputedStyle(el);
-    if (overflowX === "visible" || !/nowrap|pre$/.test(whiteSpace)) return false;
+    if (overflowX === "visible" || !/nowrap|^pre$/.test(whiteSpace)) return false;
     if ((textIndent.endsWith("%") ? (parseFloat(textIndent) / 100) * el.clientWidth : parseFloat(textIndent)) < el.clientWidth || !el.clientWidth) return false;
     return ["", "::before", "::after"].some((pseudo) => {
       const { backgroundImage, maskImage, content } = getComputedStyle(el, pseudo);
