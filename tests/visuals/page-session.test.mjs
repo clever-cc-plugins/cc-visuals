@@ -180,7 +180,7 @@ describe("page session: active content", () => {
     "a block of data": ['<script type="application/ld+json">{}</script>', /ld\+json/],
     "an inline handler": [`<img src="" alt="" onerror="${act}">`, /^onerror="document\.title.* on <img>$/],
     "an iframe": [`<iframe srcdoc="<script>parent.${act}</script>"></iframe>`, /^<iframe/],
-    "an iframe from the network": ['<iframe src="https://example.com/"></iframe>', /example\.com/],
+    "an iframe from the network": ['<iframe src="https://example.com/"></iframe>', /^<iframe src="https:\/\/example\.com\/"/],
     "an object": ['<object data="a.svg"></object>', /^<object/],
     "an embed": ['<embed src="https://example.com/">', /^<embed/],
     "a refresh": ['<meta http-equiv="Refresh" content="0;url=next.html">', /^<meta http-equiv="Refresh"/],

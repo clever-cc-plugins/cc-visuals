@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -16,6 +17,8 @@ for (const [label, change, field] of [
   ["unknown world", (p) => (p.world = "constructor"), "world"],
   ["missing alt text", (p) => (p.pages[0].alt = " "), "pages[0].alt"],
   ["missing centre file", (p) => (p.pages[0].centre = "pages/09.html"), "pages[0].centre"],
+  ["centre that is a folder", (p) => (p.pages[0].centre = "pages"), "pages[0].centre"],
+  ["centre that is a pipe", (p, dir) => (assert.equal(spawnSync("mkfifo", [join(dir, "pages/pipe.html")]).status, 0), (p.pages[0].centre = "pages/pipe.html")), "pages[0].centre"],
   ["centre outside the piece", (p) => (p.pages[0].centre = "../../kit/frames/poster.html"), "pages[0].centre"],
   ["series part out of range", (p) => (p.series = { name: "S", part: 3, of: 2 }), "series"],
 ])
@@ -23,7 +26,7 @@ for (const [label, change, field] of [
     const { dir, kitPath, project } = makePiece("harbor");
     const file = join(dir, "piece.json");
     const json = JSON.parse(readFileSync(file, "utf8"));
-    change(json);
+    change(json, dir);
     writeFileSync(file, JSON.stringify(json));
     const { kit } = await loadKit(kitPath, project);
     const { piece, errors } = await loadPiece(dir, kit);
