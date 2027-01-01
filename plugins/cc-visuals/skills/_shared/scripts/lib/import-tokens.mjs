@@ -5,7 +5,7 @@ import { parseColor, toHex } from "./color.mjs";
 const KNOWN = new Set(["name", "version", "color", "type", "spacing", "radius"]);
 // Names come from a file, so containers must not inherit anything.
 const container = () => Object.create(null);
-const safe = (name) => name.replace(/[.{}$]/g, "-"); // Not allowed in DTCG names.
+export const safe = (name) => name.replace(/[.{}$]/g, "-"); // Not allowed in DTCG names.
 
 function color(value) {
   const alias = value.match(/^\{(.+)\}$/)?.[1];

@@ -13,7 +13,7 @@ const WORD_END = /[\w\x80-\uffff-]$/;
 const WORD_START = /^[\w\x80-\uffff(-]/;
 const MEDIA = /@(?:media|container)\b/iy;
 const VARIABLE = /^((?:\$|@(?!page[ :]))[\w-]+) ?:/i; // Of Less or Sass. `@page :first` is CSS.
-const HOLDS_RULES = /^@(?:media|supports|layer|container|scope|starting-style)(?![\w-])/i; // Outside of a style rule they hold no declarations.
+const HOLDS_RULES = /^@(?:media|supports|layer|container|scope|starting-style|-moz-document|variants?)(?![\w-])/i; // Outside of a style rule they hold no declarations.
 const WITHOUT_BLOCK = /^@(?:import|charset|namespace|apply|config|source|reference|tailwind|use|forward)(?![\w-])|^@plugin (?:"[^"]*"|'[^']*') ./i;
 
 // Answers with the custom properties as `found`, each { path, value, isImportant, line }, in the order of the file, and with

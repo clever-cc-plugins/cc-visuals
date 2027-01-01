@@ -2,9 +2,17 @@
 
 import { toHex } from "./color.mjs";
 
-const WEIGHTS = {
+export const WEIGHTS = {
   thin: 100, hairline: 100, "extra-light": 200, "ultra-light": 200, light: 300, normal: 400, regular: 400, book: 400, medium: 500,
   "semi-bold": 600, "demi-bold": 600, bold: 700, "extra-bold": 800, "ultra-bold": 800, black: 900, heavy: 900,
+};
+
+// The groups of a design system and the types that their tokens can have. Letter spacing is a length, or as a number a
+// multiple of the type size.
+export const GROUP_TYPES = {
+  color: ["color"], role: ["color"], chart: ["color"], status: ["color"], print: ["color"],
+  font: ["fontFamily"], size: ["dimension"], weight: ["fontWeight"], leading: ["number"], tracking: ["number", "dimension"], measure: ["number"],
+  space: ["dimension"], radius: ["dimension"], shadow: ["shadow"], duration: ["duration"], easing: ["cubicBezier"],
 };
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"]);
 

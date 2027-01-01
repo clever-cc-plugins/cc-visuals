@@ -367,7 +367,7 @@ test("CSS: ordinary rules are read in both brace styles", () => {
   assert.equal(readValues("@media print{ a:hover\n  .b { --a: 1 } }", "css").values.length, 1, "no declaration can stand here");
   assert.deepEqual(passed("@page-width: 4px; a{--b:1}", "css"), [["@page-width", "4px"]]);
   refuses("css", ["@utility x", "@theme", "@page"].map((rule) => [`${rule} { color:red\n &:hover { --a: 1 } }`, /^line 1: .*semicolon/]));
-  for (const rule of ["@media print", "@supports (a: b)", "@layer x", "@container (width > 1px)", "@scope (.a)", "@starting-style"]) assert.equal(readValues(`${rule} { a:hover\n .b { --a: 1 } }`, "css").values.length, 1, rule);
+  for (const rule of ["@media print", "@supports (a: b)", "@layer x", "@container (width > 1px)", "@scope (.a)", "@starting-style", "@-moz-document url-prefix()", "@variant dark", "@variants hover, focus"]) assert.equal(readValues(`${rule} { a:hover\n .b { --a: 1 } }`, "css").values.length, 1, rule);
   refuses("css", [[".x{ @media print{ color:red\n .b{ --a: 1 } } }", /^line 1: .*semicolon/], [".x{ color:red /* a */\n .b\n{ --a: 1 } }", /^line 1: .*semicolon/]]);
 });
 

@@ -19,14 +19,14 @@ export const isKnownType = (type) => Object.hasOwn(KIND_OF_TYPE, type);
 const LONGEST = 5000; // A longer text is none of these, and would only take time.
 const REFERENCE = /\{[^{}]+\}|var\(\s*--[^(),\s]*\s*\)/g;
 const OPERATOR = /[*/+]|\0-|-\0|\s-\s/; // With \0 for each reference, whose name may hold such signs.
-const MEASURE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?([a-z]+|%)?$/i;
+export const MEASURE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?([a-z]+|%)?$/i;
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const LENGTH = /^(?:%|px|r?em|r?ex|r?ch|r?cap|r?ic|r?lh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc)$/i;
 const TIME = /^m?s$/i;
 const COLOR_FUNCTION = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk)$/;
 const COLOR_WORD = /^(?:transparent|currentcolor|black|silver|gray|white|maroon|red|purple|fuchsia|green|lime|olive|yellow|navy|blue|teal|aqua)$/i; // The basic names. The others are rare, and some are ordinary words.
 const EASING = /^(?:linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end)$/i;
-const GENERIC = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded)$/i;
+export const GENERIC = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded)$/i;
 
 const isColor = ({ type, value }) => (type === "hash" && HEX.test(value)) || (type === "function" && COLOR_FUNCTION.test(value)) || (type === "word" && COLOR_WORD.test(value));
 
@@ -74,7 +74,7 @@ const isShare = (value) => isReference(value) || (value >= 0 && value <= 1);
 const fieldsOf = (value) => (value instanceof Map ? Object.fromEntries(value) : value);
 
 // The shapes of objects and lists, by kind. They take Maps as well, and look at the first levels only.
-const isMeasure = (value) => !isSimple(value) && !Array.isArray(value) && (({ value: number, unit, ...more }) => isNumber(number) && typeof unit === "string" && !Object.keys(more).length)(fieldsOf(value));
+export const isMeasure = (value) => !isSimple(value) && !Array.isArray(value) && (({ value: number, unit, ...more }) => isNumber(number) && typeof unit === "string" && !Object.keys(more).length)(fieldsOf(value));
 const isColorObject = (value) => {
   if (isSimple(value) || Array.isArray(value)) return false;
   const color = fieldsOf(value);

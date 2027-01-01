@@ -9,6 +9,7 @@ A design system is a folder in the user's project. It says what a person or a co
 | `design-system.md`          | The rules in words; registered as context               |
 | `design-system.json`        | The index: where everything lies, fonts, logos, worlds  |
 | `system.tokens.json`        | The values as DTCG 2025.10 tokens                       |
+| `import.json`               | The mapping of an import, if values come from a file    |
 | `fonts/`, `logo/`, `icons/` | Only what has no better place in the project            |
 | `overview/`                 | The approved overview sheet: its source and its picture |
 | `website/`                  | What a coding agent needs to build the website          |
@@ -195,7 +196,7 @@ All values are examples. Required are `schema`, `version`, `rules`, `tokens`, `f
 | `size.web.<level>.phone`, `size.web.<level>.desktop` | `dimension`   | Type sizes on the smallest and the largest screen; the theme makes the fluid value from both                                                                |
 | `weight.<use>`                                       | `fontWeight`  | Weights                                                                                                                                                     |
 | `leading.<use>`                                      | `number`      | Line heights as a multiple of the type size                                                                                                                 |
-| `tracking.<use>`                                     | `dimension`   | Letter spacing                                                                                                                                              |
+| `tracking.<use>`                                     | `number`      | Letter spacing as a multiple of the type size: -0.02 is `-0.02em`. A fixed length, with the type `dimension`, is possible as well                           |
 | `measure.<use>`                                      | `number`      | Longest line of text, in characters (the CSS unit `ch`)                                                                                                     |
 | `space.<name>`                                       | `dimension`   | Spacing                                                                                                                                                     |
 | `radius.<name>`                                      | `dimension`   | Corners                                                                                                                                                     |
@@ -219,18 +220,21 @@ All values are examples. Required are `schema`, `version`, `rules`, `tokens`, `f
 
 The theme gives each token one CSS variable. Everything that CSS does not allow in a name becomes a hyphen, also the dots: `color.slate.300` is `--palette-slate-300`.
 
-| Token path                                                                                                                              | Variable                                                            |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `role.<world>.<mode>.<role>`                                                                                                            | `--color-<role>`, following world and mode                          |
-| `status.<state>.<mode>.<part>`                                                                                                          | `--status-<state>-<part>`, following the mode                       |
-| `color.<name>`                                                                                                                          | `--palette-<name>`                                                  |
-| `chart.<name>`                                                                                                                          | `--chart-<name>`                                                    |
-| `font.<use>`                                                                                                                            | `--font-<use>`: the family, the `fallbackFonts`, the generic family |
-| `size.web.<level>.phone` and `size.web.<level>.desktop`                                                                                 | `--size-<level>`: one fluid value from both                         |
-| `measure.<use>`                                                                                                                         | `--measure-<use>`, in `ch`                                          |
-| `weight.<use>`, `leading.<use>`, `tracking.<use>`, `space.<name>`, `radius.<name>`, `shadow.<name>`, `duration.<name>`, `easing.<name>` | the same path: `--weight-<use>`, `--space-<name>` and so on         |
+| Token path                                                                                                            | Variable                                                            |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `role.<world>.<mode>.<role>`                                                                                          | `--color-<role>`, following world and mode                          |
+| `status.<state>.<mode>.<part>`                                                                                        | `--status-<state>-<part>`, following the mode                       |
+| `color.<name>`                                                                                                        | `--palette-<name>`                                                  |
+| `chart.<name>`                                                                                                        | `--chart-<name>`                                                    |
+| `font.<use>`                                                                                                          | `--font-<use>`: the family, the `fallbackFonts`, the generic family |
+| `size.web.<level>.phone` and `size.web.<level>.desktop`                                                               | `--size-<level>`: one fluid value from both                         |
+| `measure.<use>`                                                                                                       | `--measure-<use>`, in `ch`                                          |
+| `tracking.<use>`                                                                                                      | `--tracking-<use>`, a number in `em`                                |
+| `weight.<use>`, `leading.<use>`, `space.<name>`, `radius.<name>`, `shadow.<name>`, `duration.<name>`, `easing.<name>` | the same path: `--weight-<use>`, `--space-<name>` and so on         |
 
 `print.<name>` and names marked `$deprecated` have no variable. Any other token is named when the theme is made. Two tokens that would get the same variable are an error, and so is a missing role for websites. A family in `font.<use>` must be in `fonts` or be a generic family of CSS.
+
+In a kit, a letter spacing as a number has no unit: `letter-spacing: calc(var(--tracking-title) * 1em)`.
 
 ### What stands in `$extensions`
 
@@ -247,6 +251,40 @@ If the color itself stands in a copy that must stay untouched, its print values 
 ### Several token files
 
 The files are read together, in the order of `tokens`. A copy of an original stays untouched, and what the project adds lies in a file beside it. The same token in two files is an error, unless the one in the later file has `deviates` with a reason; then the later one applies. A token in one file cannot be a group in another. What a group says, such as its `$type`, holds for its own file only.
+
+### Importing values
+
+`import-values <mapping.json> --out <file.json> --project <project root>` makes a token file from any JSON, YAML or CSS file. `values <file>` shows what such a file holds. The mapping says what belongs where, and holds no values itself. It lies in the folder of the system, so that the import can be repeated. All names here are examples:
+
+```json
+{
+  "source": "chart",
+  "files": { "main": "../brand/tokens.json" },
+  "take": [
+    { "from": "main:palette.*.*", "to": "color.$1.$2" },
+    { "from": "main:steps.*", "to": "space.$1", "unit": "px" },
+    {
+      "from": "main:modes.night.text",
+      "to": "role.main.dark.text",
+      "refer": true
+    }
+  ],
+  "leave": [{ "from": "main:syntax.**", "why": "Colors of a code editor" }]
+}
+```
+
+- `source`: a name from `sources` of the index. The tool does not check it.
+- `files`: a name for each file, and its path from the folder of the mapping. All files lie in the project. With one file, `main:` can be left out.
+- `from`: the names that `values` shows. `*` stands for one step, or for a part of one as in `--color-*`. `{a,b}` is one of several names, and `**` at the end is everything below. Put a backslash before such a sign, or a dot, that belongs to a name.
+- `to`: a path of the table above. `$1` to `$9` are what `*`, `{a,b}` and `**` stood for, in their order. The signs `.`, `{`, `}` and `$` in a name become a hyphen.
+- A pattern that fits a list of simple values takes it as one value, such as a list of fonts. `.*` behind it takes the entries.
+- One value can have several places. `leave` counts only what no line of `take` uses, and needs a reason. A line of `leave` without `*`, `**` or `{a,b}` goes before every line of `take` that has one, so it can take a single value out of a wide line.
+- A reference in a file may leave out the first step of a name, as Tokens Studio does with the name of a set. This counts only if nothing has the full name. Then the set of the value that refers goes first, and after it the other sets, if only one value fits. The output lists such references under `resolved`, with the name each was resolved to: the first 20 and how many there are. Those whose name other sets have as well come first. Check these: a set for another mode may override that name, and would then show another value. If one reference leads to the next, and the file or set where this began has a later name itself with another value, the value stays open.
+- `var(--color-ink)` is looked up where it stands, and then where a value applies to the whole page: `:root`, `:host`, `html` or `@theme` without a condition, in all files. If it is set in other places only, such as a dark mode, or with different values, it stays open. If one variable leads to the next, the place where this began counts for each of them: a dark mode that sets one of them itself gets its own value, or the value stays open. All notations of dark, light or raised contrast are one mode here, whether a class, an attribute or a media query. A value written out for a missing variable, as in `var(--color-ink, black)`, counts only if no file has an `@import` of a file that `files` does not name.
+- `unit` is for numbers without one, if the file or its documentation says what they mean.
+- `refer` is for roles and other colors that must refer to the palette. With `true`, the tool looks for the one color under `color` with this value. If several have it, name the one that is meant: `"refer": "color.ink"`. That color must be taken and have the same value. Two notations of one color are the same value, but a color beyond sRGB is not the same as the sRGB color that comes close to it.
+
+Values are converted only where the meaning stays the same. References stay references if their target is taken, and become the final value otherwise. The output counts the values that are `taken`, `left` and `open`, each entry of a list for itself, and names `problems` of the mapping. As long as a value is open or there is a problem, nothing is written and the exit code is 1. `--try` never writes. `passedOver` names what stands in the files but is no value. What cannot be converted is left out with a reason, and then stands in the rules in words or in the project's own token file.
 
 ## Roles
 

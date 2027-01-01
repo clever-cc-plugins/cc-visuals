@@ -127,5 +127,5 @@ const passedLine = ({ name, value, why }, show) => `${name} = ${show(value)}: ${
 export const passedInFull = (entries) => entries.map((entry) => passedLine(entry, JSON.stringify));
 export function sumPassedOver(entries) {
   const lines = entries.slice(0, MOST_PASSED_OVER).map((entry) => passedLine(entry, short));
-  return entries.length > MOST_PASSED_OVER ? [...lines, `${MOST_PASSED_OVER} of ${entries.length} are shown; --under <path> shows all that stand below a path`] : lines;
+  return entries.length > MOST_PASSED_OVER ? [...lines, `${MOST_PASSED_OVER} of ${entries.length} are shown; the command values shows all that stand below a path with --under <path>`] : lines;
 }

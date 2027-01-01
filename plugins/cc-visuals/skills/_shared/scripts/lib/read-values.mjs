@@ -16,6 +16,8 @@ const LONGEST_NAME = 2000; // Each value below a long name repeats it.
 
 const TYPES = { ".json": "json", ".jsonc": "json", ".yaml": "yaml", ".yml": "yaml", ".md": "md", ".markdown": "md", ".css": "css" };
 
+export const EXTENSIONS = Object.keys(TYPES);
+
 export function typeOfFile(path) {
   const type = TYPES[extname(path).toLowerCase()];
   if (!type) throw new Error(`${path} cannot be read for values; export them as .json, .yaml or .css, or as the head of a .md file`);
@@ -158,6 +160,11 @@ function fromCss(text) {
   return { values, passedOver };
 }
 
+const cleaned = (text) => text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
+
+// A JSON file as ordinary objects, read as carefully as the others: with the line of an error, and no name twice.
+export const readJsonTree = (text) => plain(readJson(cleaned(text)).root);
+
 function headOf(lines) {
   const end = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)\s*$/.test(line));
   if (lines[0].trimEnd() !== "---" || end < 0) throw new ReadError(1, "only the head of a Markdown file is read, and this one has none; it stands at the top between two lines with ---");
@@ -170,7 +177,7 @@ function headOf(lines) {
 // its value is a reference or a calculation, kindOf(value) says without a type.
 export function readValues(text, type) {
   if (Buffer.byteLength(text) > MOST_BYTES) throw new Error(TOO_LARGE);
-  const clean = text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
+  const clean = cleaned(text);
   if (type === "css") return fromCss(clean);
   return flatten(type === "json" ? readJson(clean) : type === "md" ? readYaml(headOf(clean.split("\n")), 2) : readYaml(clean.split("\n")));
 }

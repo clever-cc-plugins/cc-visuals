@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 import { isUtf8 } from "node:buffer";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { isInside, readRegular } from "./lib/assets.mjs";
+import { isInside, isObject, pathTools, readRegular } from "./lib/assets.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
-import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeInside, writeManifest } from "./lib/export.mjs";
 import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
 import { RECORD, conflictFinding, editedFinding, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
 import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { importValues } from "./lib/import-values.mjs";
 import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -25,13 +26,14 @@ import { pageFiles } from "./lib/page-files.mjs";
 import { checkPages } from "./lib/pages.mjs";
 import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { MOST_BYTES, TOO_LARGE, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
+import { EXTENSIONS, MOST_BYTES, TOO_LARGE, kindOf, readJsonTree, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
 import { countKinds, inFull, passedInFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
 import { mayGenerate, themeFiles, themeProblems } from "./lib/theme.mjs";
+import { tokenNames } from "./lib/tokens.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
 class UsageError extends Error {}
@@ -43,6 +45,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   setup --pages [--install-library] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
   values <file.json, .yaml, .css or .md> [--under <path>]
+  import-values <mapping.json> --out <file.json> [--project <dir>] [--try]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -83,6 +86,72 @@ function writableFolder(out) {
   }
 }
 
+// The text of a file from elsewhere. Throws an error that says why it cannot be read.
+function readForeign(file) {
+  const { data, isTooLarge } = readRegular(file, MOST_BYTES);
+  if (isTooLarge) throw new Error(TOO_LARGE);
+  if (!data) throw new Error("this is no file");
+  if (!isUtf8(data)) throw new Error("the file is not in UTF-8; save it in this encoding");
+  return data.toString("utf8");
+}
+
+const noValuesIn = (type) => `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
+
+const readMapping = (file) => {
+  const mapping = readJsonTree(readForeign(file));
+  if (!isObject(mapping)) throw new Error("must be an object");
+  return mapping;
+};
+
+// The values in the files that a mapping names, as a Map, or the errors.
+function readSources(mapping, file, project) {
+  const errors = [];
+  const fail = (field, message) => void errors.push({ field, message });
+  const files = isObject(mapping.files) ? Object.entries(mapping.files) : [];
+  if (!files.length) fail("files", 'at least one file is required, such as { "main": "tokens.json" }');
+  const tools = pathTools(dirname(resolve(file)), realpathSync(project), fail);
+  const read = new Map();
+  for (const [name, path] of files) {
+    const field = `files.${name}`;
+    if (!/^[\w-]+$/.test(name)) fail(field, "a name of a file here uses letters, digits, hyphens and underscores");
+    const target = tools.file(field, path, EXTENSIONS);
+    if (!target) continue;
+    try {
+      const found = readValues(readForeign(target), typeOfFile(target));
+      if (!found.values.length) throw new Error(noValuesIn(typeOfFile(target)));
+      read.set(name, found);
+    } catch (error) {
+      fail(field, `${path}: ${error.message}`);
+    }
+  }
+  return { read, errors };
+}
+
+const MOST_SHOWN = 50;
+const MOST_RESOLVED = 20;
+
+// The account of an import, short enough to be read: places of the same structure share a line, values with the same
+// reason stand together, and of many reasons or problems the rest is only counted.
+function accountOf({ tokens, count, taken, left, open, problems, resolved, passedOver }) {
+  const typeOf = (path) => path.reduce((at, name) => at?.[name], tokens)?.$type ?? "token";
+  const places = taken.map(({ from, to }) => ({ path: to.split("."), name: to, kind: typeOf(to.split(".")), value: from }));
+  const reasons = [...Map.groupBy(open, ({ reason }) => reason)];
+  const hidden = reasons.slice(MOST_SHOWN);
+  const restOfOpen = hidden.length ? [{ reason: `${hidden.length.toLocaleString("en")} more reasons; settle these first`, count: hidden.reduce((sum, [, entries]) => sum + entries.length, 0), values: [] }] : [];
+  const restOfProblems = problems.length > MOST_SHOWN ? [{ field: "mapping", message: `${(problems.length - MOST_SHOWN).toLocaleString("en")} more problems; settle these first` }] : [];
+  const doubtfulFirst = resolved.toSorted((one, two) => two.isDoubtful - one.isDoubtful);
+  const restOfResolved = resolved.length > MOST_RESOLVED ? [`these are ${MOST_RESOLVED} of ${resolved.length.toLocaleString("en")}`] : [];
+  return {
+    count,
+    taken: sumUp(places),
+    left,
+    open: [...reasons.slice(0, MOST_SHOWN).map(([reason, entries]) => ({ reason, count: entries.length, values: sumUp(entries.map(({ from, value }) => ({ path: stepsOf(from), name: from, kind: kindOf(value), value }))) })), ...restOfOpen],
+    problems: [...problems.slice(0, MOST_SHOWN), ...restOfProblems],
+    ...(resolved.length && { resolved: [...doubtfulFirst.slice(0, MOST_RESOLVED).map(({ from, reference, to, isDoubtful }) => `${from}: ${reference} is ${to}${isDoubtful ? ", but other sets have this name too" : ""}`), ...restOfResolved] }),
+    ...(passedOver.length && { passedOver: sumPassedOver(passedOver.map(({ from, ...entry }) => ({ name: from, ...entry }))) }),
+  };
+}
+
 const commands = {
   setup: {
     options: {
@@ -118,6 +187,7 @@ const commands = {
     async run({ values, positionals: [input] }) {
       if (!values.out) throw new UsageError("import-tokens needs --out <file>");
       const { tokens, ignored } = importClaudeTokens(JSON.parse(readFileSync(input, "utf8")));
+      if (!tokenNames(tokens).length) return { code: 1, output: { errors: [{ field: input, message: "nothing in this file could be converted, so nothing was written. It is no token file of a Claude design system; import-values reads any JSON, YAML or CSS file" }], ignored } };
       try {
         writeFileSync(values.out, `${JSON.stringify(tokens, null, 2)}\n`, { flag: "wx" });
       } catch (error) {
@@ -139,15 +209,12 @@ const commands = {
       }
       let found;
       try {
-        const { data, isTooLarge } = readRegular(file, MOST_BYTES);
-        if (isTooLarge) throw new Error(TOO_LARGE);
-        if (!isUtf8(data)) throw new Error("the file is not in UTF-8; save it in this encoding");
-        found = readValues(data.toString("utf8"), type);
+        found = readValues(readForeign(file), type);
       } catch (error) {
         return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
       }
       if (!found.values.length) {
-        const message = `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
+        const message = noValuesIn(type);
         return { code: 1, output: { errors: [{ field: file, message }], ...(found.passedOver.length && { passedOver: sumPassedOver(found.passedOver) }) } };
       }
       const steps = under === undefined ? [] : stepsOf(under);
@@ -157,6 +224,32 @@ const commands = {
       if (!values.length && !passed.length) throw new UsageError(`Nothing in ${file} stands under ${under}. Run values without --under to see the groups`);
       const passedOver = under === undefined ? sumPassedOver(passed) : passedInFull(passed);
       return { code: 0, output: { file, count: values.length, kinds: countKinds(values), values: under === undefined ? sumUp(values) : inFull(values), ...(passedOver.length && { passedOver }) } };
+    },
+  },
+  "import-values": {
+    positionals: 1,
+    options: { out: { type: "string" }, project: kitOptions.project, try: { type: "boolean" } },
+    async run({ values, positionals: [file] }) {
+      if (!values.out || extname(values.out).toLowerCase() !== ".json") throw new UsageError("import-values needs --out <file.json>");
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist or is no file`);
+      const root = realpathSync(values.project);
+      const folder = realPlace(dirname(resolve(values.out)));
+      const out = join(folder, basename(values.out));
+      if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
+      if (!values.try && lstatSync(out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
+      let mapping;
+      try {
+        mapping = readMapping(file);
+      } catch (error) {
+        return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
+      }
+      const { read, errors } = readSources(mapping, file, root);
+      if (errors.length) return { code: 1, output: { errors } };
+      const result = importValues(mapping, read);
+      const isComplete = !result.open.length && !result.problems.length;
+      const isWritten = isComplete && !values.try;
+      if (isWritten) writeInside(root, relative(root, out), `${JSON.stringify(result.tokens, null, 2)}\n`);
+      return { code: isComplete ? 0 : 1, output: { ...(isWritten && { file: values.out }), ...accountOf(result) } };
     },
   },
   validate: {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { importClaudeTokens } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/import-tokens.mjs";
@@ -132,6 +132,20 @@ test("import-tokens writes a file and never overwrites one", async () => {
   const second = await runCli(["import-tokens", input, "--out", out]);
   assert.equal(second.code, 2);
   assert.match(second.stderr, /exists/);
+});
+
+test("import-tokens without a result is an error and writes nothing", async () => {
+  const dir = tempDir();
+  const [input, out] = [join(dir, "tokens.json"), join(dir, "kit.tokens.json")];
+  const nothing = [{}, { palette: { ink: 1 } }, { color: { themes: [{ id: "light" }], tokens: [{ name: "ink", value: "calc(1)" }] } }, { spacing: { s: "4px" } }];
+  for (const json of nothing) {
+    writeFileSync(input, JSON.stringify(json));
+    const { code, json: output } = await runCli(["import-tokens", input, "--out", out]);
+    assert.equal(code, 1, JSON.stringify(json));
+    assert.match(output.errors[0].message, /nothing.*import-values/);
+    assert.ok(Array.isArray(output.ignored));
+    assert.equal(existsSync(out), false);
+  }
 });
 
 test("names from a token file cannot reach built-in object properties", () => {
