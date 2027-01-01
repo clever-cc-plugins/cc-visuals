@@ -1,8 +1,10 @@
 # Taking over written rules
 
-For a design system without an index, a brand guide or a manual that is finished and written down. Every statement gets a place, so that nothing is left out unnoticed.
+For a design system without an index, a brand guide or a manual, when the user wants only a kit from it. Every statement gets a place, so that nothing is left out unnoticed. If `design-system` has taken the document over already, this is not needed: the kit follows `from-system.md`.
 
-1. Read the rule documents from the first to the last line and split them into single statements. One sentence can hold two.
+This table belongs to the kit and has places of its own. The command `check-import` is for the table of a design system and refuses this one.
+
+1. Read the rule documents from the first to the last line and split them into single statements. One sentence can hold two. For a PDF run `setup --documents`, then `pages <file.pdf> --text`, and open the picture of every page as well as its text: values in drawings, crossed-out examples and what a photo shows are missing in the text. If pages are broken, the exit code is 1 and `errors` names them; the others are there.
 2. Choose the kit folder as step 4 of the SKILL.md describes. Write `import.md` into it, with one row per statement in the order of the sources:
 
    ```markdown

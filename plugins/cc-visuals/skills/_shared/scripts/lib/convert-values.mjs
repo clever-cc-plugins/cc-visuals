@@ -1,6 +1,6 @@
 // Converts single values of foreign files into the types of a design system, only where the meaning stays exactly the same.
 
-import { parseColor, toHex } from "./color.mjs";
+import { canBe, decimalsOf, parseColor, toHex } from "./color.mjs";
 import { GENERIC, MEASURE, isMeasure, kindOf } from "./value-kind.mjs";
 import { GROUP_TYPES, WEIGHTS, readTokens } from "./tokens.mjs";
 
@@ -79,21 +79,11 @@ function fontWeight(value, context) {
 }
 
 const COLOR_FIELDS = ["colorSpace", "components", "alpha", "hex"];
-// Whether the code of a color is another color than its components, which may be rounded: the code has to lie between the
-// colors that the components can have been, give or take 1, because some tools cut the code off instead of rounding it.
-function isContradiction({ colorSpace, components, hex }) {
-  if (!["srgb", "hsl"].includes(colorSpace) || !/^#[0-9a-f]{6}$/i.test(hex) || !Array.isArray(components) || components.length !== 3 || components.some((part) => part !== "none" && typeof part !== "number")) return false;
-  const decimals = Math.max(colorSpace === "srgb" ? 2 : 0, ...components.map((part) => (String(part).split(".")[1] ?? "").length));
-  const half = 0.5 / 10 ** decimals;
-  const around = (part) => (part === "none" ? [part] : [part - half, part, part + half]);
-  const [first, second, third] = components.map(around);
-  const codes = first.flatMap((one) => second.flatMap((two) => third.map((three) => toHex(colorSpace, [one, two, three]))));
-  return [1, 3, 5].some((i) => {
-    const channel = (code) => parseInt(code.slice(i, i + 2), 16);
-    const possible = codes.map(channel);
-    return channel(hex) < Math.min(...possible) - 1 || channel(hex) > Math.max(...possible) + 1;
-  });
-}
+// Whether the code of a color is another color than its components. A file leaves out zeros at the end, so the component
+// with the most decimals says how exact all of them are.
+const isContradiction = ({ colorSpace, components, hex }) =>
+  ["srgb", "hsl"].includes(colorSpace) && /^#[0-9a-f]{6}$/i.test(hex) && Array.isArray(components) && components.length === 3 && components.every((part) => part === "none" || typeof part === "number") && !canBe(colorSpace, components, hex, Math.max(...components.map(decimalsOf)));
+
 function color(value) {
   if (typeof value === "string") {
     const parsed = parseColor(value.trim().replace(/\s+/g, " ")) ?? no(value, "is no color that can be read exactly; hex codes, rgb(), hsl(), oklab() and oklch() can");

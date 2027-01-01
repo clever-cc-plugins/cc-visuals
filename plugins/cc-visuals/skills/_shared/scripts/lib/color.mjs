@@ -40,6 +40,25 @@ export function toHex(colorSpace, components) {
 export const isInSrgb = (colorSpace, components) =>
   Object.hasOwn(SPACES, colorSpace) && SPACES[colorSpace](components.map((c) => (c === "none" ? 0 : c))).every((n) => n > -0.001 && n < 1.001);
 
+export const decimalsOf = (part) => (String(part).split(".")[1] ?? "").length;
+// Whether a code of six digits can be the color of components that may be rounded: it has to lie between the colors that
+// the components can have been, give or take 1, because some tools cut the code off instead of rounding it. Each component
+// is as exact as its own decimals, or as `decimals` if they are more.
+export function canBe(colorSpace, components, hex, decimals = 0) {
+  const around = (part, i) => {
+    const isLarge = colorSpace === "hsl" || (colorSpace === "oklch" && i === 2); // Degrees and percent; all others go from 0 to 1.
+    const half = 0.5 / 10 ** Math.max(isLarge ? 0 : 2, decimals, decimalsOf(part));
+    return part === "none" ? [part] : [part - half, part, part + half];
+  };
+  const [first, second, third] = components.map(around);
+  const codes = first.flatMap((one) => second.flatMap((two) => third.map((three) => toHex(colorSpace, [one, two, three]))));
+  return [1, 3, 5].every((i) => {
+    const channel = (code) => parseInt(code.slice(i, i + 2), 16);
+    const possible = codes.map(channel);
+    return channel(hex) >= Math.min(...possible) - 1 && channel(hex) <= Math.max(...possible) + 1;
+  });
+}
+
 const round = (n) => Number(n.toFixed(4));
 const DEGREES = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 const NUMBER = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i;

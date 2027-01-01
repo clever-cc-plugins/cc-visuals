@@ -1,9 +1,9 @@
 ---
 name: visuals-onboarding
 description: >
-  Use this skill to set up or change the design kit, which gives posts, graphics in texts and PDF documents the look of this project. It takes the look from the project's design system, from a finished corporate design with written rules, or from existing colors, fonts and logos, and adds missing parts to a kit.
-  Invoke when the user says "set up visuals", "create a design kit", "derive the kit from our design system", "use our brand design for posts", "take over our corporate design", "prepare the kit for graphics in articles", "make a template for our reports", "add a frame", "change the design kit" or, where there is a kit but no design system, "change our brand color", in any language, and when another skill of this plugin misses a kit or a part of it.
-  Do NOT use it to create or change a design system, a new corporate design, a personal look or a website design (design-system), or to make a post (social-post), a graphic for a text (text-graphics) or a PDF from a text (pdf-document).
+  Use this skill to set up or change the design kit, which gives posts, graphics in texts and PDF documents the look of this project. It takes the look from the project's design system or from existing rules, colors, fonts and logos, and adds missing parts to a kit.
+  Invoke when the user says "set up visuals", "create a design kit", "derive the kit from our design system", "use our brand design for posts", "prepare the kit for graphics in articles", "make a template for our reports", "add a frame", "change the design kit" or, where there is a kit but no design system, "change our brand color", in any language, and when another skill of this plugin misses a kit or a part of it.
+  Do NOT use it to create or change a design system, a new corporate design, a personal look or a website design, or to take over a brand manual or design tokens completely (design-system), or to make a post (social-post), a graphic for a text (text-graphics) or a PDF from a text (pdf-document).
 argument-hint: "[optional: files or folders with design material, or the design-system.json of a design system]"
 allowed-tools: Read, Write, Edit, Bash, Skill
 ---
@@ -31,7 +31,7 @@ A look is the user's decision, so `--auto` does not exist here. If it is given, 
 **If the skill `design-system` called this one,** remember from where:
 
 - from its step 7, with the path of the system: when the kit is made or switched over, go back to its step 8. Leave out the feedback here, because it asks once for everything.
-- because of a manual, or of a change in a project with only a kit: there is no design system to go back to. The run ends here, with step 9 as usual.
+- because the user wants only a kit from a manual, or a change in a project with only a kit: there is no design system to go back to, so don't offer one again. The run ends here, with step 9 as usual.
 
 **Questions:** one at a time, each with a recommended answer and the reason in half a sentence. Ask only what the material does not answer.
 
@@ -51,7 +51,7 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 | `graphic <file.svg> … --kit <kit> --project <root>`  | sets and checks graphics and writes `preview/` next to them           |
 | `setup --documents`                                  | is everything there to make PDFs?                                     |
 | `document <text.md> … --kit <kit> --project <root>`  | builds a text with a template, checks it and makes page images        |
-| `pages <file.pdf>`                                   | makes page images of an existing PDF                                  |
+| `pages <file.pdf> [--text]`                          | makes page images of an existing PDF, with the text of each page      |
 | `side-by-side <image> <image> … --out <file>`        | puts previews next to each other, numbered                            |
 | `samples --kit <kit> --project <root> --approve`     | stores the approved look of the samples                               |
 | `samples --kit <kit> --project <root> --compare`     | shows what has changed since                                          |
@@ -68,7 +68,7 @@ Then settle what the kit is for, because this decides which steps follow: **post
 
 - **a kit:** a registered `kit.md`, or a `kit.json` in the project
 - **a finished design system:** the path of a `design-system.json` in the arguments; otherwise a registered file whose Summary says "design system" with a `design-system.json` in its folder; otherwise a `design-system.json` elsewhere, outside `drafts/`, dependencies and build output
-- **an unfinished design system:** a `drafts/basis.md`, usually in `design-system/`, with or without a `design-system.json` beside `drafts/`. If the skill `design-system` passed the path, the system counts as finished.
+- **an unfinished design system:** a `drafts/basis.md`, usually in `design-system/`, with or without a `design-system.json` beside `drafts/`, but without a `drafts/change.md`: that is a change to a finished system. If the skill `design-system` passed the path, the system counts as finished.
 
 **Then take the first that fits:**
 
@@ -79,7 +79,7 @@ Then settle what the kit is for, because this decides which steps follow: **post
 
 Look at, in this order: what the user named, registered context files, token files (`*.tokens.json`, `tokens.json`), CSS and theme files with custom properties, style guides and brand documents, fonts (`woff2`, `ttf`, `otf`), logos, icons, and finished work such as documents, slides, web pages and images. Leave out dependencies, build output and caches. If the user names a Claude design system that this session can read, use its files the same way.
 
-**When the project has written rules** (a design system without an index, a brand guide, a corporate design manual, more than about ten statements), take them over one by one by `references/written-rules.md`, because leaving something out is the likeliest mistake.
+**When the project has written rules** (a design system without an index, a brand guide, a corporate design manual, more than about ten statements), offer once to take them over completely with `/cc-visuals:design-system`, and recommend it if the look is also for websites or other people: the kit is then derived from the result. After a yes call that skill and stop here. If the user wants only the kit, take the rules over one by one by `references/written-rules.md`, because leaving something out is the likeliest mistake.
 
 **Open the graphics and look at them.** A style guide says what was intended, finished work shows what is really used.
 

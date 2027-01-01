@@ -15,11 +15,11 @@ The folder is `design-system/website/`. It can be copied into another repository
 
 ## 1. Prepare
 
-1. Add what a website needs and the system does not have yet: the roles `link`, `link-visited` and `focus`, type sizes for phone and desktop, line heights, spacing, the longest line of text. Mark them as derived.
+1. Add what a website needs and the system does not have yet: the roles `link`, `link-visited` and `focus`, type sizes for phone and desktop, line heights, spacing, the longest line of text. Mark them as derived. In a finished system make this change by sections 2 to 4 of `changing.md`.
 2. **Fonts:** a licence for documents often does not cover websites. Ask before an installed or supplied font enters the theme. If it must not, the user chooses what visitors see instead.
 3. Export with `theme`. It writes nothing as long as a pair of colors is too weak or a size resists the browser's zoom. Repair the cause in the system and show the user if a color changes.
 
-If the overview sheet was approved before, new roles and fonts count as a change of the look: raise `version`, show the sheet again and approve it again.
+If the overview sheet was approved before, raise `version`, show the sheet and approve it again.
 
 ## 2. Settle the content
 

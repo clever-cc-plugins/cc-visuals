@@ -160,6 +160,68 @@ describe("the pages of an import", () => {
   });
 });
 
+describe("the color codes of an import", () => {
+  const AMBER = "token: color.amber"; // #e39a2d
+  const codes = (statement, place = AMBER) => check(row(place, "book 1", statement)).findings.map(({ code, detail }) => [code, detail.match(/gives (.+?), but/)?.[1]]);
+
+  test("a code that is not the color of the token is a finding with row, page, both values and token", () => {
+    const { findings } = check(row(AMBER, "book 1 (fan)", "Amber has #1F5A66"));
+    assert.deepEqual(short({ findings }), ["color-differs: row 1 (line 11)"]);
+    assert.equal(findings[0].severity, "block");
+    for (const part of ["book 1 (fan)", "#1F5A66", "color.amber", "#e39a2d", "not taken over:"]) assert.ok(findings[0].detail.includes(part), part);
+  });
+
+  test("the same color is no finding, in whatever notation", () => {
+    for (const same of ["#E39A2D", "`#e39a2dff`", "HEX E39A2D", "hex: e39a2d", "HEX-Code E39A2D, RGB 227 / 154 / 45", "rgb(227, 154, 45)", "RGB(227 154 45 / 100%)", "rgb(89.02% 60.39% 17.65%)"]) assert.deepEqual(codes(`Amber: ${same}.`), [], same);
+    assert.deepEqual(codes("White is #FFF", "token: color.white"), []);
+  });
+
+  test("each code of a statement is compared, and only what is a code", () => {
+    assert.deepEqual(codes("Amber: HEX E39A2E, #e39a2d, rgb(227, 154, 44), hsl(0 0% 0%) and #0008"), [["color-differs", "HEX E39A2E, rgb(227, 154, 44), hsl(0 0% 0%), #0008"]]);
+    for (const none of ["CMYK 8 / 44 / 90 / 0, Pantone Sample 100 C", "The facade, E39A2E and 123456", "see page#abc or &#8203;", "a #e39a2dx", "HEX 1F5A667", "rgb(1, 2)", "RGB 31 / 90 / 1020", "RGB 0.12, 0.35, 0.40", "HEX E39A2D, facade"]) assert.deepEqual(codes(none), [], none);
+  });
+
+  test("the usual spellings of a manual are read", () => {
+    for (const other of ["RGB (32, 93, 107)", "RGB 32 / 93 / 107", "HEX#205D6B", "Hex-Wert 205D6B", "HEX (205D6B)", "HEX – 205D6B", "HEX: #205D6B"]) assert.deepEqual(codes(`Amber ${other}`), [["color-differs", other.replace(/\)$/, (end) => (other.startsWith("RGB") ? end : ""))]], other);
+    for (const second of ["205D6B", "FFAACC"]) assert.deepEqual(codes(`HEX E39A2D / ${second}`), [["color-differs", second]]);
+    for (const same of ["RGB (227, 154, 45)", "RGB 227/154/45", "RGB 227.154.45.", "HEX (E39A2D)", "HEX E39A2D / #e39a2d"]) assert.deepEqual(codes(same), [], same);
+    assert.deepEqual(codes("Amber #E39A2 or #E39A2D0"), [["color-differs", "#E39A2, #E39A2D0"]]); // A digit too few or too many.
+  });
+
+  test("a code that is printed with rounded numbers is the same color, and whole numbers and digits are exact", () => {
+    const { project, file } = copySystem("quarry", { "design-system/own.tokens.json": (json) => Object.assign(json.color.amber.$value, { components: [0.1216, 0.3529, 0.4], hex: "#1f5a66" }) });
+    return loadSystem(file, project).then(({ system: blue }) => {
+      const found = (statement) => checkImport(table(row(AMBER, "book 1", statement)), blue).findings.length;
+      for (const same of ["hsl(190, 53%, 26%)", "hsl(190.1 53.4% 26.1%)", "oklch(43.5% 0.062 211)", "oklch(0.44 0.06 211)", "oklab(0.435 -0.053 -0.032)", "rgb(12% 35% 40%)", "oklch(44% 0.062 211)", "oklch(43.5% 0.06 211)", "oklab(0.44 -0.053 -0.032)", "hsl(190.1, 53%, 26%)", "rgb(12%, 35.3%, 40%)", "oklch(43.5% 16% 211)"]) assert.equal(found(same), 0, same);
+      for (const other of ["hsl(190, 53%, 29%)", "hsl(200, 53%, 26%)", "oklch(46% 0.062 211)", "oklch(43.5% 0.062 230)", "oklch(43.5% 0.09 211)", "oklab(0.435 -0.02 -0.032)", "rgb(31, 90, 103)", "RGB 31 / 91 / 102", "#1f5a67", "hsl(190 53% 26% / 50%)", "rgb(15% 35% 40%)"]) assert.equal(found(other), 1, other);
+    });
+  });
+
+  test("rows of a color in which no code was compared are counted and named", () => {
+    const { findings, uncompared } = check([row(AMBER), row(AMBER, "book 1", "Amber CMYK 8 / 44 / 90 / 0"), row(AMBER, "book 1", "HEX E39A2D"), row("question"), row("rules: Color")]);
+    assert.deepEqual([findings, uncompared], [[], { count: 2, rows: ["row 1 (line 11)", "row 1 (line 12)"] }]);
+    const many = check(Array(60).fill(row(AMBER))).uncompared;
+    assert.deepEqual([many.count, many.rows.length], [60, 50]);
+  });
+
+  test("the message names the way out for the code of another color", () => {
+    const [{ detail }] = check(row(AMBER, "book 1", "Amber #e39a2d stands on paper #F6F3EC")).findings;
+    assert.match(detail, /#F6F3EC, but.*another color.*row of its own.*rules:/);
+  });
+
+  test("references are resolved, transparency counts, and tokens that are no color are left alone", () => {
+    assert.deepEqual(codes("Granite #343C41", "token: color.granite"), []);
+    assert.equal(codes("Granite #343C42", "token: color.granite").length, 1);
+    assert.equal(codes("Amber #e39a2d80").length, 1);
+    const size = [...system.tokens].find(([, { type }]) => type === "dimension")[0];
+    assert.deepEqual(codes("Measured beside #1F5A66", `token: ${size}`), []);
+  });
+
+  test("a code that was decided against stands in a row with another place", () => {
+    for (const place of ["question", "not taken over: page 3 counts, decided on 2027-01-02", "rules: Color"]) assert.deepEqual(codes("Amber has #1F5A66", place), [], place);
+  });
+});
+
 describe("the form of the table", () => {
   test("a | inside a statement needs a backslash, or the row is named", () => {
     assert.deepEqual(check(row("token: color.amber", "book 1", "Write Name \\| Place, or `a \\| b`")).findings, []);

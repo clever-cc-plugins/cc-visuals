@@ -1,8 +1,11 @@
-// Checks the table that says where each statement of a brand manual went: whether it covers all pages, and whether the
-// places exist. Whether a row says what the page says is left to a reader.
+// Checks the table that says where each statement of a brand manual went: whether it covers all pages, whether the places
+// exist, and whether a token has the color that its statement gives. Whether a row says what the page says is left to a
+// reader.
 
 import { basename } from "node:path";
 import { isObject } from "./assets.mjs";
+import { canBe, parseColor } from "./color.mjs";
+import { cssOf } from "./convert-values.mjs";
 import { readForeign } from "./read-values.mjs";
 import { tokenNames } from "./tokens.mjs";
 
@@ -21,6 +24,30 @@ const clean = (text) => (/[\\`*]/.test(text) ? text.replace(MARKS, "$1") : text)
 // Comments, tags and signs by name show no words of their own.
 const HIDDEN = /<!--(?:(?!<!--).)*?-->|<\/?[a-z][a-z0-9-]*(?:\s[^<>]*|\/)?>|&#?[a-z0-9]{1,40};/gi;
 const isFilled = (text) => /[\p{L}\p{N}]/u.test(text.replace(HIDDEN, " "));
+
+// Codes as they stand in a text. Six digits alone could be anything, so they count only behind the word HEX, also several
+// in a row.
+const SIX = "[0-9a-f]{6}";
+const BETWEEN = String.raw`[^\p{L}\p{N}]{1,5}`;
+const CODES = new RegExp(String.raw`(?<![\p{L}\p{N}&#])(?:#[0-9a-f]{3,9}|hex(?:[ -]\p{L}{1,12})?(?:${BETWEEN})?${SIX}(?:${BETWEEN}${SIX})*|rgb[:\s]*\d{1,3}(?:[\s,/.]{1,5}\d{1,3}){2}|(?:rgb|hsl|oklab|oklch)a?\s?\([^()]*\))(?![\p{L}\p{N}]|[.,]\d)`, "giu");
+const codesIn = (text) =>
+  (text.match(CODES) ?? []).flatMap((code) => {
+    if (!/^hex/i.test(code)) return [code];
+    const [first, ...more] = code.split(new RegExp(`(?<=${SIX})${BETWEEN}(?=${SIX})`, "iu"));
+    return [first, ...more.filter((each) => !/^[a-z]+$/.test(each))]; // "facade" is a word.
+  });
+
+// Whether a token with the value `css` has the color of a code. Null if the code is none that can be compared. Digits
+// and whole numbers are exact, all other numbers are usually printed rounded.
+function isSameColor(code, css) {
+  if (/^#(?:.{5}|.{7}|.{9})$/.test(code)) return false; // A digit is missing or too many.
+  const [red, ...others] = /^rgb[:\s]*\d/i.test(code) ? code.match(/\d+/g) : [];
+  const final = parseColor(red ? `rgb(${[red, ...others]})` : /^(?:hex|[0-9a-f]{6}$)/i.test(code) ? `#${code.slice(-6)}` : code.replace(/\s(?=\()/, ""));
+  if (!final || /^okl[^(]*\(\s*[\d.]+%?[\s,].*%/i.test(code)) return null; // Only the first number keeps its decimals when it is in percent.
+  const given = cssOf({ type: "color", final });
+  const isExact = final.colorSpace === "srgb" && !code.includes("%");
+  return isExact ? given === css : given.slice(7) === css.slice(7) && canBe(final.colorSpace, final.components, css.slice(0, 7));
+}
 
 // What can hide the lines behind it, also in a list or a quotation.
 const WITHIN = String.raw`^[\s>]*(?:(?:[-*+]|\d+[.)])\s[\s>]*)*`;
@@ -152,8 +179,8 @@ function collector() {
   };
 }
 
-// `system` is what loadSystem gives. Gives the findings, all of which block, the number of rows, and how many of them
-// name each kind of place.
+// `system` is what loadSystem gives. Gives the findings, all of which block, the number of rows, how many of them name
+// each kind of place, and those with a color that a reader has to compare.
 export function checkImport(markdown, system) {
   const { add, list } = collector();
   const sources = new Map();
@@ -238,6 +265,16 @@ export function checkImport(markdown, system) {
     index: (field) => isInIndex(system.index, field) || `The index has no value in the field "${field}". Name it as in logos.main or fonts[0]. A name with a dot in it cannot be given; name the group above it.`,
   };
 
+  const uncompared = { count: 0, rows: [] }; // Rows with the token of a color, but without a code that could be compared.
+  const compareColors = (label, path, statement, source) => {
+    const token = system.tokens.get(path);
+    if (token?.type !== "color") return;
+    const answers = codesIn(statement).map((code) => [code, isSameColor(code, token.css)]);
+    if (answers.every(([, answer]) => answer === null) && ++uncompared.count <= MOST_SHOWN) uncompared.rows.push(label);
+    const others = answers.filter(([, answer]) => answer === false).map(([code]) => code);
+    if (others.length) add("color-differs", label, `The statement (${source.slice(0, 60)}) gives ${others.slice(0, 5).join(", ")}, but ${path} is ${token.css}. Read the page again and correct what is wrong. A code that belongs to another color gets a row of its own, with the token of that color or with "rules: <section>". If both codes are meant for this color, the user decides which one counts: the other one gets a row of its own, with the place "question" or "not taken over: <the decision>".`);
+  };
+
   const places = Object.fromEntries(KINDS.map((kind) => [kind, 0]));
   for (const { label, number, statement, source, place } of statements.filter(isObject)) {
     const missing = Object.entries({ "#": number, Statement: statement, Source: source, Place: place }).flatMap(([name, text]) => (isFilled(text) ? [] : [name]));
@@ -255,6 +292,7 @@ export function checkImport(markdown, system) {
     else if (Object.hasOwn(isKnown, kind)) {
       const answer = isKnown[kind](what);
       if (answer !== true) add("place-unknown", label, answer.length > 300 ? `${answer.slice(0, 300)}…` : answer);
+      else if (kind === "token") compareColors(label, what, statement, source);
     }
   }
 
@@ -269,5 +307,5 @@ export function checkImport(markdown, system) {
     const isOne = gaps.length === 1 && gaps[0][0] === gaps[0][1];
     if (gaps.length) add("page-missing", name, `Page${isOne ? "" : "s"} ${shown.join(", ")}${gaps.length > MOST_SHOWN ? ` and ${number(gaps.length - MOST_SHOWN)} more gaps` : ""} occur${isOne ? "s" : ""} in no row. Read ${isOne ? "it" : "them"} again, and name pages that say nothing in the line "Pages without a statement: ${name} …".`);
   }
-  return { findings: list(), rows: statements.length, places };
+  return { findings: list(), rows: statements.length, places, uncompared };
 }

@@ -21,7 +21,7 @@ const allOptions = new Set([...commands.values()].flatMap((options) => [...optio
 // Variables of a theme or a frame look like options, and `--auto` belongs to the skills themselves.
 const NO_OPTION = /^--(?:auto$|_|(?:role|color|status|palette|chart|font|size|measure|weight|leading|tracking|space|radius|shadow|duration|easing)-)/;
 // Files of the user's project that the texts name without a folder. Every other name belongs to the plugin.
-const PROJECT_FILES = new Set(["CLAUDE.md", "HANDOVER.md", "basis.md", "briefing.md", "design-system.md", "document.md", "import.md", "kit.md", "material.md", "overview.md", "plan.md", "post.md", "review.md", "text.md"]);
+const PROJECT_FILES = new Set(["CLAUDE.md", "DESIGN.md", "HANDOVER.md", "basis.md", "briefing.md", "design-system.md", "document.md", "import.md", "kit.md", "material.md", "next.md", "overview.md", "plan.md", "post.md", "review.md", "text.md"]);
 
 // Single words of the formats that differ from a command by one letter.
 const NO_COMMAND = new Set(["color", "documents", "fonts", "graphics", "icon", "now", "value"]);
@@ -101,6 +101,41 @@ test("a wrong command, option or path is noticed", () => {
 
 test("the plugin has the skills and texts of a design system", () => {
   for (const skill of ["design-system", "research-prompt"]) assert.ok(skills.includes(skill), skill);
+});
+
+// Two skills that claim the same request are called by chance.
+test("a finished design is taken over by design-system, and a kit is made by visuals-onboarding", () => {
+  const [system, onboarding] = ["design-system", "visuals-onboarding"].map((skill) => {
+    const invoke = readFileSync(join(skillsDir, skill, "SKILL.md"), "utf8").match(/^  Invoke when .+$/m)[0];
+    return [...invoke.matchAll(/"([^"]+)"/g)].map(([, phrase]) => phrase);
+  });
+  for (const [phrases, own, other] of [
+    [["take over our corporate design", "import our design tokens", "here is our brand manual"], system, onboarding],
+    [["set up visuals", "create a design kit"], onboarding, system],
+  ])
+    for (const phrase of phrases) {
+      assert.ok(own.includes(phrase), phrase);
+      assert.ok(!other.includes(phrase), phrase);
+    }
+});
+
+test("the ways to take over a manual and a file with values name their commands", () => {
+  const design = (file) => readFileSync(join(skillsDir, "design-system", file), "utf8");
+  const missing = (file, wanted) => wanted.filter((words) => !design(file).includes(words));
+  assert.deepEqual(missing("references/from-manual.md", ["`pages <file.pdf> --text`", "`check-import ", "`colors <", "drafts/basis.md", "drafts/change.md", "import.md"]), []);
+  assert.deepEqual(missing("references/import-values.md", ["`values <file>`", "`--under <path>`", "`import-values ", "`--try`", "`--system <index>`", "`--replace`", "`validate --system ", "import.json", "drafts/change.md"]), []);
+  assert.deepEqual(missing("references/changing.md", ["`import-values.md`", "`from-manual.md`"]), []);
+  assert.doesNotMatch(design("SKILL.md"), /does not take over manuals/);
+  // A change that was interrupted must not be taken for an unfinished first run, which writes into the real files.
+  const [change, basis] = ["change", "basis"].map((name) => design("SKILL.md").indexOf(`**\`drafts/${name}.md\`:**`));
+  assert.ok(change > 0 && change < basis);
+});
+
+test("the texts of design-system stay short enough to be read in full", () => {
+  const dir = join(skillsDir, "design-system");
+  const words = (file) => readFileSync(join(dir, file), "utf8").split(/\s+/).filter(Boolean).length;
+  assert.ok(words("SKILL.md") < 2000, `SKILL.md: ${words("SKILL.md")}`);
+  for (const name of readdirSync(join(dir, "references"))) assert.ok(words(`references/${name}`) <= 1500, `${name}: ${words(`references/${name}`)}`);
 });
 
 for (const file of texts)
