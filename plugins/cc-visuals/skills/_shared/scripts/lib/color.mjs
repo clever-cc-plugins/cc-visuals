@@ -36,26 +36,36 @@ export function toHex(colorSpace, components) {
   return `#${rgb.map((n) => Math.round(clamp(n, 0, 1) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
-// Whether sRGB can show a color, so that its hex code is the color itself. Rounded components may lie a little outside.
-export const isInSrgb = (colorSpace, components) =>
-  Object.hasOwn(SPACES, colorSpace) && SPACES[colorSpace](components.map((c) => (c === "none" ? 0 : c))).every((n) => n > -0.001 && n < 1.001);
-
 // JavaScript writes a small number with an exponent, such as 1e-7.
 export const decimalsOf = (part) => {
   const [digits, exponent = 0] = String(part).split("e");
   return Math.max(0, (digits.split(".")[1] ?? "").length - exponent);
 };
+// Degrees and percent; all other components go from 0 to 1.
+const isLarge = (colorSpace, i) => colorSpace === "hsl" || (colorSpace === "oklch" && i === 2);
+// The colors at the corners of what rounded components can have been. `decimals` says for each component how exact it is.
+function corners(colorSpace, components, decimals) {
+  const around = (part, i) => {
+    const half = 0.5 / 10 ** Math.max(isLarge(colorSpace, i) ? 0 : 2, decimals[i]);
+    return part === "none" ? [0] : [part - half, part, part + half];
+  };
+  const [first, second, third] = components.map(around);
+  return first.flatMap((one) => second.flatMap((two) => third.map((three) => [one, two, three])));
+}
+// Whether sRGB can show a color, so that its hex code is the color itself. Strong colors of sRGB lie a little outside once
+// their components are rounded, so the color counts as inside if it can have been there before.
+export function isInSrgb(colorSpace, components) {
+  if (!Object.hasOwn(SPACES, colorSpace)) return false;
+  // A tool rounds the components from 0 to 1 alike, and 0.250 arrives as 0.25.
+  const alike = Math.max(...components.filter((part, i) => !isLarge(colorSpace, i)).map(decimalsOf));
+  const colors = corners(colorSpace, components, components.map((part, i) => (isLarge(colorSpace, i) ? decimalsOf(part) : alike))).map(SPACES[colorSpace]);
+  return [0, 1, 2].every((i) => Math.min(...colors.map((rgb) => rgb[i])) < 1.001 && Math.max(...colors.map((rgb) => rgb[i])) > -0.001);
+}
 // Whether a code of six digits can be the color of components that may be rounded: it has to lie between the colors that
 // the components can have been, give or take 1, because some tools cut the code off instead of rounding it. Each component
 // is as exact as its own decimals, or as `decimals` if they are more.
 export function canBe(colorSpace, components, hex, decimals = 0) {
-  const around = (part, i) => {
-    const isLarge = colorSpace === "hsl" || (colorSpace === "oklch" && i === 2); // Degrees and percent; all others go from 0 to 1.
-    const half = 0.5 / 10 ** Math.max(isLarge ? 0 : 2, decimals, decimalsOf(part));
-    return part === "none" ? [part] : [part - half, part, part + half];
-  };
-  const [first, second, third] = components.map(around);
-  const codes = first.flatMap((one) => second.flatMap((two) => third.map((three) => toHex(colorSpace, [one, two, three]))));
+  const codes = corners(colorSpace, components, components.map((part) => Math.max(decimals, decimalsOf(part)))).map((color) => toHex(colorSpace, color));
   return [1, 3, 5].every((i) => {
     const channel = (code) => parseInt(code.slice(i, i + 2), 16);
     const possible = codes.map(channel);

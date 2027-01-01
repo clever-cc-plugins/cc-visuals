@@ -598,7 +598,7 @@ test("the command names what it cannot read", async () => {
 test("YAML: a list or group on one line can be the whole file", () => {
   assert.deepEqual(flat("---\n{ a: 1, b: { c: x } } # note\n", "yaml"), { a: 1, "b.c": "x" });
   assert.deepEqual(flat("[a, b]", "yaml"), flat("- a\n- b", "yaml"));
-  for (const text of ["{ a: 1 } b", "{ a: 1 }\nb: 2", "{ a: 1,\n  b: 2 }", "[a]: 1"]) assert.throws(() => readValues(text, "yaml"), /^ReadError|line \d/, text);
+  for (const text of ["{ a: 1 } b", "{ a: 1 }\nb: 2", "{ a: 1,\n  b: 2 }", "[a]: 1"]) assert.throws(() => readValues(text, "yaml"), /^(?:ReadError|.*line \d)/, text);
 });
 
 test("CSS: an escaped ! is part of the value and no !important", () => {

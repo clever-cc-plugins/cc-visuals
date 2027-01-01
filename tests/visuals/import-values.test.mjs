@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSy
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { isInSrgb, oklab } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/color.mjs";
 import { importValues } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/import-values.mjs";
 import { readValues, typeOfFile } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/read-values.mjs";
 import { GROUP_TYPES, readTokens } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/tokens.mjs";
@@ -394,7 +395,7 @@ test("the place where a chain of var() begins counts for every step", () => {
 
 test("var() is open if two files set the whole page differently, also where one of them holds the reference", () => {
   const own = ":root{--page:#000000;--bg:var(--page)}";
-  assert.match(colorAt("a::root.--bg", css(own, ":root{--page:#ff0000}")), /a::root\.--page.*b::root\.--page.*mapping of their own/);
+  assert.match(colorAt("a::root.--bg", css(own, ":root{--page:#ff0000}")), /a::root\.--page.*b::root\.--page.*leave this value out and write it into your own token file/);
   assert.match(colorAt("a:html.--bg", css("html{--page:#000000;--bg:var(--page)}", ":root{--page:#ff0000}")), /more than once/);
   assert.equal(colorAt("a::root.--bg", css(own, ":root{--page:#000000}")), "#000000");
   assert.equal(colorAt("a::root.--bg", css(own, "html{--page:#ff0000} @layer x{:root{--page:#00ff00}}")), "#000000", "these never go before :root");
@@ -497,6 +498,26 @@ test("a color beyond sRGB refers to none of the palette, only to itself", () => 
   const role = (palette) => main([["p", "color.p"], ["w", "role.main.light.text", { refer: true }]], { p: palette, w: wide });
   assert.match(role("#ff0000").open[0].reason, /no color/);
   assert.equal(fine(role(wide)).tokens.role.main.light.text.$value, "{color.p}");
+});
+
+test("strong colors of sRGB refer to the palette although their components are rounded", () => {
+  const steps = ["00", "33", "80", "cc", "ff"];
+  for (const hex of steps.flatMap((r) => steps.flatMap((g) => steps.map((b) => `#${r}${g}${b}`)))) {
+    const [L, a, b] = oklab(hex).map((part) => part / 100);
+    const components = [Number(L.toFixed(3)), Number(Math.hypot(a, b).toFixed(3)), Number(((Math.atan2(b, a) * 180) / Math.PI + 360).toFixed(3)) % 360];
+    assert.ok(isInSrgb("oklch", components), `${hex} ${components}`);
+  }
+  for (const [hex, css] of [["#ff0000", "oklch(0.628 0.258 29.234)"], ["#00ffff", "oklch(0.905 0.155 194.769)"]])
+    assert.equal(fine(main([["p", "color.p"], ["w", "role.main.light.text", { refer: true }]], { p: hex, w: css })).tokens.role.main.light.text.$value, "{color.p}");
+  for (const wide of [[0.7, 0.4, 30], [0.649, 0.299, 28.96], [0.7, 0.25, 145.123]]) assert.ok(!isInSrgb("oklch", wide), String(wide));
+});
+
+test("a style sheet for each mode goes through one mapping, without what depends on both", () => {
+  const files = css(":root{--ink:#111111;--page:#ffffff;--text:var(--ink);--bg:var(--page)}", ":root{--page:#000000;--night:#222222;--bg:var(--page)}");
+  const take = [["a::root.--ink", "color.ink"], ["a::root.--page", "color.page"], ["b::root.--page", "color.dark"], ["a::root.--text", "role.main.light.text", { refer: true }]];
+  const all = run([...take, ["a::root.--bg", "role.main.light.surface", { refer: true }]], files, [["b::root.--night"], ["b::root.--bg"]]);
+  assert.match(all.open[0].reason, /leave this value out/);
+  assert.equal(fine(run(take, files, [["a::root.--bg"], ["b::root.--night"], ["b::root.--bg"]])).tokens.role.main.light.text.$value, "{color.ink}");
 });
 
 test("a very small component is as exact as it is written", () => {

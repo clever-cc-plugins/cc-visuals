@@ -10,7 +10,7 @@ The user never sees mapping or output, but what section 4 names.
 - **JSON, YAML, CSS with custom properties, and the head of a `DESIGN.md`** are read, whatever their structure. The text of a `DESIGN.md` holds rules: by `from-manual.md`. Ordinary style sheets and SCSS can't be read; take their values from the text by `from-visuals.md`. Ask for Figma files, office themes and swatch files in one of these formats, or as PDF, and for the values of a configuration script such as `tailwind.config.js`, which is never run, as CSS or JSON.
 - **The file has to lie in the project.** One from elsewhere is copied to `design-system/original/`, and `sources` says where it came from. Ask first if the repository is public.
 
-Run `values <file>`, and with `--under <path>` look at each group you can't explain by its name. A style sheet that `passedOver` names as imported has to be read as well. Look for documentation of the file: units and the meaning of names stand there. Files that belong together are imported together, style sheets that set the same `:root` names, such as one per mode, one by one.
+Run `values <file>`, and with `--under <path>` look at each group you can't explain by its name. A style sheet that `passedOver` names as imported has to be read as well. Look for documentation of the file: units and the meaning of names stand there. Files that belong together are imported together, also a style sheet per mode; what stays open because they differ is written by hand.
 
 Without a finished system note in `design-system/drafts/basis.md` what is done, so that an interrupted run can go on.
 

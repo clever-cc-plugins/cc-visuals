@@ -145,7 +145,7 @@ export function finder(sources, unread) {
       // Nothing tells which of two files comes last.
       const canWin = ({ file, path }) => !isStrongest(beside.path) || (file !== beside.file && isStrongest(path));
       const rivals = isBase(beside.path) ? [...base].filter(([key]) => key !== sameKey(beside)).flatMap(([, found]) => found.find(canWin) ?? []) : [];
-      if (rivals.some(({ file }) => file !== beside.file)) throw new Reason(`${several(name, [beside, ...rivals]).message}; files that are never used together, such as one for each mode, each need a mapping of their own`);
+      if (rivals.some(({ file }) => file !== beside.file)) throw new Reason(`${several(name, [beside, ...rivals]).message}; if the files are never used together, such as one for each mode, leave this value out and write it into your own token file as a reference to the palette`);
       if (rivals.length) throw several(name, [beside, ...rivals]);
       if (!isBase(beside.path)) return { source: beside };
     } else if (firstOfEach.length > 1) throw several(name, firstOfEach);
