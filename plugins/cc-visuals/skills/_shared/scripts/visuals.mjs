@@ -521,10 +521,11 @@ const commands = {
     async run({ values, positionals: images }) {
       if (!images.length || !values.out) throw new UsageError("side-by-side needs images and --out <file>");
       for (const image of images) if (!existsSync(image)) throw new UsageError(`${image} does not exist`);
-      if (existsSync(values.out)) throw new UsageError(`${values.out} already exists`);
       const { browser } = await launch({ dataDir: values.data });
       try {
         writeFileSync(values.out, await sideBySide(browser, images), { flag: "wx" });
+      } catch (error) {
+        throw error.code === "EEXIST" ? new UsageError(`${values.out} already exists`) : error;
       } finally {
         await browser.close();
       }

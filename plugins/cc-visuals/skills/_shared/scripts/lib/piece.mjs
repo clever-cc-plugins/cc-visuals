@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isInside } from "./kit.mjs";
 
@@ -50,11 +50,13 @@ export async function loadPiece(pieceDir, kit) {
     if (!isText(page.title)) fail(`${at}.title`, "a title is required");
     if (!isText(page.alt)) fail(`${at}.alt`, "describe what the page shows");
     const file = isText(page.centre) ? resolve(dir, page.centre) : null;
-    if (!file || !isInside(dir, file) || !existsSync(file) || !statSync(file).isFile() || !isInside(realpathSync(dir), realpathSync(file))) {
-      fail(`${at}.centre`, "must name a file inside the piece");
-      return null;
+    try {
+      if (file && isInside(dir, file) && isInside(realpathSync(dir), realpathSync(file))) return { kicker: "", source: "", ...page, centreHtml: readFileSync(file, "utf8") };
+    } catch {
+      // Not there, or a folder.
     }
-    return { kicker: "", source: "", ...page, centreHtml: readFileSync(file, "utf8") };
+    fail(`${at}.centre`, "must name a file inside the piece");
+    return null;
   });
 
   return errors.length ? { piece: null, errors } : { piece: { ...json, dir, world, pages }, errors };
