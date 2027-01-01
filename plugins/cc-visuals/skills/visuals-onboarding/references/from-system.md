@@ -38,7 +38,8 @@ Choose the folder as in step 4 of the SKILL.md.
 1. **`kit.json`:** `system` with the path of the index, `worlds` with a `mode` for each part, `defaultWorld`. No `fonts`, `fallbackFonts`, `logos` or `icons`. `tokens` only for measures that the frames of this kit alone need.
 2. **For graphics:** `graphics.font` names a family of the system. `palettes` stay in the kit and refer to tokens of the system: `chart.<name>` for categories, `status.<state>.<mode>.<part>` for states, in the mode of the graphics.
 3. **For documents:** the words in `language`, as in step 4 of the SKILL.md.
-4. **`kit.md`** from `../kit-template.md`: only what is special to frames, graphics, templates and preferences. For everything else it names the rules of the system by their path. Don't repeat them, because two copies drift apart.
+4. **Letter spacing** that the system gives as a number, as an import does, has no unit: in frames and templates write `letter-spacing: calc(var(--tracking-<use>) * 1em)`. Without `calc` it has no effect; for a document `css-ignored` says so, for a frame nothing does.
+5. **`kit.md`** from `../kit-template.md`: only what is special to frames, graphics, templates and preferences. For everything else it names the rules of the system by their path. Don't repeat them, because two copies drift apart.
 
 Run `validate`, tell the user about its warnings as step 4 of the SKILL.md says, and go on with step 5. The device that carries the frames is the signature shape of the system, in the measures its rules give. If something is decided there that should hold for websites and other pieces as well, offer to add it to the system.
 

@@ -158,6 +158,14 @@ describe("theme: other values", () => {
     });
   });
 
+  test("letter spacing as a number is a multiple of the type size", async () => {
+    const system = await load("quarry", { [own]: (t) => (t.tracking = { title: { $type: "number", $value: -0.02 }, label: { $type: "dimension", $value: { value: 1, unit: "px" } }, caps: { $value: "{tracking.title}" } }) });
+    const css = cssOf(system);
+    for (const line of ["--tracking-title: -0.02em;", "--tracking-label: 1px;", "--tracking-caps: -0.02em;"]) assert.ok(css.includes(line), line);
+    assert.deepEqual(texts(themeProblems(system).findings, "token-not-in-theme"), []);
+    assert.equal(system.tokens.get("tracking.title").css, "-0.02", "a kit gets the value as it is");
+  });
+
   test("replacement fonts stand before the generic family, and none twice", async () => {
     const system = await load("quarry", { [own]: (t) => ((t.font.body.$value = ["Space Grotesk", "Noto Sans CJK JP"]), (t.font.title.$value = "Space Grotesk"), (t.font.code = { $value: ["A, B", "ui-monospace", "monospace"] })) });
     const css = cssOf(system);

@@ -6,24 +6,24 @@ import { isInside } from "./assets.mjs";
 import { toWebFont } from "./fonts.mjs";
 import { REQUIRED, WEBSITE } from "./roles.mjs";
 import { contrastWarnings } from "./system.mjs";
-import { cssName, cssString } from "./tokens.mjs";
+import { GROUP_TYPES, cssName, cssString } from "./tokens.mjs";
 
 const MODES = ["light", "dark"];
-// The token groups with one variable for each token: their type, the beginning of the variable, and its value.
+// The token groups with one variable for each token: the beginning of the variable, and its value.
 const same = (css) => css;
 const GROUPS = {
-  color: ["color", "palette", same],
-  chart: ["color", "chart", same],
-  font: ["fontFamily", "font", withFallbacks],
-  weight: ["fontWeight", "weight", same],
-  leading: ["number", "leading", same],
-  tracking: ["dimension", "tracking", same],
-  measure: ["number", "measure", (css) => `${css}ch`],
-  space: ["dimension", "space", same],
-  radius: ["dimension", "radius", same],
-  shadow: ["shadow", "shadow", same],
-  duration: ["duration", "duration", same],
-  easing: ["cubicBezier", "easing", same],
+  color: ["palette", same],
+  chart: ["chart", same],
+  font: ["font", withFallbacks],
+  weight: ["weight", same],
+  leading: ["leading", same],
+  tracking: ["tracking", (css, _, type) => (type === "number" ? `${css}em` : css)],
+  measure: ["measure", (css) => `${css}ch`],
+  space: ["space", same],
+  radius: ["radius", same],
+  shadow: ["shadow", same],
+  duration: ["duration", same],
+  easing: ["easing", same],
 };
 
 // Generic families of CSS that the token reader takes for names, and puts in quotes.
@@ -87,7 +87,7 @@ function variablesOf(system) {
     const [state, mode, part] = rest;
     if (sizes.has(level)) add(general, cssName(`size.${level}`), fluid(sizes.get(level)), level, path);
     else if (group === "status" && type === "color" && rest.length === 3 && usedModes.has(mode)) add(states[mode], cssName(`status.${state}.${part}`), css, `${state}.${part}`, path);
-    else if (Object.hasOwn(GROUPS, group) && rest.length && type === GROUPS[group][0]) add(general, cssName([GROUPS[group][1], ...rest].join(".")), GROUPS[group][2](css, system), path, path);
+    else if (Object.hasOwn(GROUPS, group) && rest.length && GROUP_TYPES[group].includes(type)) add(general, cssName([GROUPS[group][0], ...rest].join(".")), GROUPS[group][1](css, system, type), path, path);
     else leftOut.push(path);
   }
   leftOut.push(...system.ignored.filter((name) => !/^print(\.|$| )/.test(name)));

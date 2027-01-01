@@ -1,0 +1,17 @@
+// An invented file with a palette, two modes and measures whose unit stands in the name.
+{
+  "meta": { "name": "Lagoon", "home": "https://example.org/lagoon", "version": 3 },
+  "palette": {
+    "sand": { "100": "#f4ead8", "500": "#b08d57", "900": "#33270f" },
+    "reef": { "100": "#d9f0ee", "500": "#1f8a84", "900": "#08312f" }, /* sea */
+    "foam": { "0": "#ffffff" }
+  },
+  "modes": {
+    "day": { "page": "#ffffff", "text": "#33270f" },
+    "night": { "page": "#08312f", "text": "#f4ead8" }
+  },
+  "steps": { "s": 8, "m": 16, "l": "1.5rem", "wide": "{steps.m} * 3" },
+  "editor": { "size_px": 11, "ligatures": null },
+  "shadows": { "low": "0 1px 2px rgb(0 0 0 / 0.2), 0 2px 8px rgb(0 0 0 / 0.1)" },
+  "motion": { "fast": "120ms", "out": "cubic-bezier(0, 0, 0.2, 1)" },
+}

@@ -158,8 +158,9 @@ export function freshImagesFolder(path, data) {
   return folder;
 }
 
-// Draws the pages of any PDF. Resolves to null if the file cannot be read.
-export const drawPages = async (file, data) => (await runJob({ show: file, imagesDir: freshImagesFolder(file, data) })).pages;
+// Draws the pages of any PDF. Gives { pages } and with `text` also { texts }, with null for a broken page, or { problem }
+// if the file cannot be read.
+export const drawPages = (file, { data, text }) => runJob({ show: file, text, imagesDir: freshImagesFolder(file, data) });
 
 // Builds texts into pages to look at and, with `final`, into PDFs beside them. `targets` maps a text to its PDF.
 export async function makeDocuments(kit, files, targets, { final, replace, "replace-protected": replaceAny, numbered, data }) {

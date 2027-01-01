@@ -19,6 +19,15 @@ const PARTS = [...FRAME_ROLES, "graphic", "document"];
 const SHARED = ["fonts", "fallbackFonts", "logos", "icons"];
 const FROM_SYSTEM = "comes from the design system, so remove it from the kit";
 
+// The roles that each part of a kit in use needs. `frameRoles` are those that its frames have.
+export function rolesNeeded({ frameRoles, hasGraphics, hasDocuments, documentRoles }) {
+  return Object.fromEntries([
+    ...[...new Set(frameRoles)].filter((role) => FRAME_ROLES.includes(role)).map((role) => [role, ROLES]),
+    ...(hasGraphics ? [["graphic", [...ROLES, "field"]]] : []),
+    ...(hasDocuments ? [["document", [...ROLES, "field", ...documentRoles]]] : []),
+  ]);
+}
+
 // The tokens of a design system together with those that only this kit needs.
 function addTokens(system, json) {
   const [taken, own] = [new Set(tokenNames(system.tokensJson)), tokenNames(json)];
@@ -136,10 +145,7 @@ export async function loadKit(kitDir, projectDir) {
     families: fontFamilies.filter(isText),
   });
 
-  const rolesInUse = [...new Set(Object.values(frames).map((f) => f.role))].filter((r) => FRAME_ROLES.includes(r));
-  if (graphics) rolesInUse.push("graphic");
-  if (documents) rolesInUse.push("document");
-  const requiredRoles = { graphic: [...ROLES, "field"], document: [...ROLES, "field", ...documentRoles] };
+  const needed = rolesNeeded({ frameRoles: Object.values(frames).map((f) => f.role), hasGraphics: Boolean(graphics), hasDocuments: Boolean(documents), documentRoles });
   const reasons = { graphic: "is needed for graphics", document: "is needed for documents" };
   const [worlds, worldUse, worldLogos, modes] = [{}, {}, {}, {}];
   for (const [name, world] of entries("worlds", json.worlds)) {
@@ -159,7 +165,7 @@ export async function loadKit(kitDir, projectDir) {
     worldLogos[name] = system ? {} : Object.fromEntries(PARTS.map((part) => [part, world.logos ?? {}]));
     for (const [from, to] of system ? [] : Object.entries(world.logos ?? {}))
       if (![from, to].every((logo) => Object.hasOwn(logos, logo))) fail(`worlds.${name}.logos.${from}`, "both names must be in logos");
-    for (const use of rolesInUse) {
+    for (const use of Object.keys(needed)) {
       const at = `worlds.${name}.${use}`;
       if (!isObject(world[use])) {
         fail(at, reasons[use] ?? `is needed, because a frame has the role ${use}`);
@@ -176,7 +182,7 @@ export async function loadKit(kitDir, projectDir) {
         worldLogos[name][use] = shared.logos[mode];
         modes[`${name}.${use}`] = { mode, own: Object.keys(single) };
       }
-      const names = [...new Set([...(requiredRoles[use] ?? ROLES), ...Object.keys(given), ...Object.keys(own)])];
+      const names = [...new Set([...needed[use], ...Object.keys(given), ...Object.keys(own)])];
       const value = (role) => (Object.hasOwn(given, role) && !Object.hasOwn(own, role) ? given[role] : color(`${at}.${role}`, own[role]));
       (worlds[name] ??= {})[use] = Object.fromEntries(names.map((role) => [role, value(role)]));
     }

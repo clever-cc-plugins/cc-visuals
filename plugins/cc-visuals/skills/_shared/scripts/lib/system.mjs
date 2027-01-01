@@ -159,7 +159,7 @@ export async function loadSystem(path, projectDir) {
   if (json.schema !== 1) fail("schema", "must be 1");
   if (!isText(json.version)) fail("version", "a version such as 1.0.0 is required");
   if (!Array.isArray(json.rules) || !json.rules.length) fail("rules", "at least one document with the rules is required");
-  else json.rules.forEach((rule, i) => tools.file(`rules[${i}]`, rule, [".md", ".markdown"]));
+  const rules = Array.isArray(json.rules) ? json.rules.map((rule, i) => tools.file(`rules[${i}]`, rule, [".md", ".markdown"])) : [];
 
   const { sources, precedence } = readSources(json, fail);
   const read = readTokenFiles(json, sources, tools);
@@ -185,6 +185,6 @@ export async function loadSystem(path, projectDir) {
   if (errors.length) return { system: null, errors };
   const { json: tokensJson, tokens, ignored } = read;
   const warnings = [...contrastWarnings(roles, tokens), ...(ignored.length ? [{ field: "tokens", detail: `These are not used: ${ignored.join(", ")}` }] : [])];
-  const system = { file: index, dir, root, version: json.version, tokensJson, tokens, ignored, tokensCss: tokensToCss(tokens), fonts, fallbackFonts, logos, iconsDir, iconTags, worlds, defaultWorld: json.defaultWorld, roles, sources, precedence, warnings };
+  const system = { file: index, dir, root, version: json.version, index: json, rules, tokensJson, tokens, ignored, tokensCss: tokensToCss(tokens), fonts, fallbackFonts, logos, iconsDir, iconTags, worlds, defaultWorld: json.defaultWorld, roles, sources, precedence, warnings };
   return { system, errors };
 }

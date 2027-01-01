@@ -12,7 +12,7 @@ A design kit is a folder in the user's project. It holds everything that makes o
 | `frames/<id>.html`, `frames/<id>.css` | One frame each                                              |
 | `documents/`                          | HTML parts and stylesheets of the document templates        |
 | `samples/`                            | Sample pieces, graphics and documents with approved renders |
-| `import.md`                           | Where each rule of an existing design system went           |
+| `import.md`                           | Where each rule went that was taken over into the kit       |
 
 What a skill needs: posts need `frames`, graphics in texts need `graphics`, PDF documents need `documents`. A kit has at least one of them. Everything else is shared.
 

@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { isInside } from "./lib/assets.mjs";
+import { isInside, isObject, pathTools } from "./lib/assets.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
+import { checkImport } from "./lib/check-import.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
 import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
-import { RECORD, conflictFinding, editedFinding, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
+import { RECORD, conflictFinding, differenceIn, editedFinding, exportOf, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
+import { findUses, useFindings } from "./lib/find-uses.mjs";
 import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
+import { importValues, namesIn, sortChanges, textsOf } from "./lib/import-values.mjs";
 import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -24,11 +27,14 @@ import { pageFiles } from "./lib/page-files.mjs";
 import { checkPages } from "./lib/pages.mjs";
 import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
+import { EXTENSIONS, kindOf, readForeign, readJsonTree, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
+import { countKinds, inFull, passedInFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
 import { mayGenerate, themeFiles, themeProblems } from "./lib/theme.mjs";
+import { tokenNames } from "./lib/tokens.mjs";
 
 // Exit codes: 0 = fine, 1 = blocking findings, 2 = wrong usage or missing setup.
 class UsageError extends Error {}
@@ -39,6 +45,9 @@ const usage = `Usage: visuals.mjs <command> [options]
   setup --documents [--install-documents]
   setup --pages [--install-library] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
+  values <file.json, .yaml, .css or .md> [--under <path>]
+  import-values <mapping.json> --out <file.json> [--system <design-system.json>] [--project <dir>] [--try] [--replace]
+  check-import <import.md> --system <design-system.json> [--project <dir>]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -47,7 +56,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   adopt <folder of graphics> --kit <dir> [--project <dir>] [--edited <file.svg>]... [--data <dir>]
   icons <word>... --kit <dir> [--project <dir>]
   document <text.md>... --kit <dir> [--project <dir>] [--final] [--out <file.pdf>] [--replace | --replace-protected | --numbered] [--data <dir>]
-  pages <file.pdf> [--data <dir>]
+  pages <file.pdf> [--text] [--data <dir>]
   samples --kit <dir> [--project <dir>] --approve | --compare [--data <dir>]
   side-by-side <image>... --out <file> [--data <dir>]
   colors <image>... [--data <dir>]
@@ -77,6 +86,111 @@ function writableFolder(out) {
   } catch {
     throw new UsageError(`${folder} is not a folder that can be written to, so ${out} cannot be used`);
   }
+}
+
+const noValuesIn = (type) => `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
+
+const readMapping = (file) => {
+  const mapping = readJsonTree(readForeign(file));
+  if (!isObject(mapping)) throw new Error("must be an object");
+  return mapping;
+};
+
+// The values in the files that a mapping names, as a Map, or the errors.
+function readSources(mapping, file, project) {
+  const errors = [];
+  const fail = (field, message) => void errors.push({ field, message });
+  const files = isObject(mapping.files) ? Object.entries(mapping.files) : [];
+  if (!files.length) fail("files", 'at least one file is required, such as { "main": "tokens.json" }');
+  const tools = pathTools(dirname(resolve(file)), realpathSync(project), fail);
+  const read = new Map();
+  const inputs = [file];
+  for (const [name, path] of files) {
+    const field = `files.${name}`;
+    if (!/^[\w-]+$/.test(name)) fail(field, "a name of a file here uses letters, digits, hyphens and underscores");
+    const target = tools.file(field, path, EXTENSIONS);
+    if (!target) continue;
+    inputs.push(target);
+    try {
+      const found = readValues(readForeign(target), typeOfFile(target));
+      if (!found.values.length) throw new Error(noValuesIn(typeOfFile(target)));
+      read.set(name, found);
+    } catch (error) {
+      fail(field, `${path}: ${error.message}`);
+    }
+  }
+  return { read, errors, inputs };
+}
+
+// Writes the result of an import with a record beside it, which tells an edit by hand from a new version of the original.
+function writeImport(tokens, { root, out, system, isTrial, mayReplace }) {
+  const [folder, name] = [dirname(out), basename(out)];
+  const record = recordOf(name);
+  const [data, now] = [`${JSON.stringify(tokens, null, 2)}\n`, textsOf(tokens)];
+  const write = (more) => writeGenerated(folder, new Map([[name, data]]), { values: now, replace: [], record, ...more });
+  const refused = ({ conflicts, edited }) => [
+    ...conflicts.map(conflictFinding),
+    ...edited.map((each) => editedFinding(folder, each, data, { record, option: "--replace", instead: 'move the change to the project\'s own token file first, with "deviates" and the reason if the import has the name too' })),
+  ];
+  const replaced = (each) => ({
+    code: "generated-replaced",
+    severity: "warn",
+    page: 0,
+    text: each,
+    detail: `${each === record ? "This file is damaged or not a record of this tool" : "The file was changed after it was generated, or the tool did not write it"}. --replace ${isTrial ? "would overwrite" : "overwrites"} it.${each === record ? "" : differenceIn(folder, each, data)}`,
+  });
+
+  const trial = write({ isTrial: true });
+  if (trial.conflicts.length) return { isStopped: true, output: { findings: refused(trial) } };
+  let found;
+  try {
+    const json = JSON.parse(readForeign(out));
+    if (isObject(json)) found = textsOf(json);
+  } catch {
+    // Missing, or edited until it is no token file any more. The comparison of the files says so.
+  }
+  const last = exportOf(folder, name, found ?? {}, record);
+  const isCompared = last.state !== "none";
+  const gone = isCompared ? trial.changes.filter(({ to }) => to === null).map((change) => change.name) : [];
+  const lost = [...new Set([...namesIn(found ?? {}), ...gone])].filter((each) => !Object.hasOwn(now, each)); // A description among them is used by nobody.
+  const project = { root, out, system };
+  const findings = [...(mayReplace ? trial.edited.map(replaced) : refused(trial)), ...(lost.length ? useFindings(findUses(lost, namesIn(now), project), project) : [])];
+  const byHand = isCompared && found && trial.edited.includes(name) ? last.changes : [];
+
+  let isStopped = trial.edited.length > 0 && !mayReplace;
+  if (!isTrial && !isStopped) {
+    const late = refused(write({ replace: mayReplace ? [name, record] : [] })); // Something may have changed since the trial.
+    findings.unshift(...late);
+    isStopped = late.length > 0;
+  }
+  return { isStopped, output: { ...(findings.length && { findings }), ...(isCompared && { changes: sortChanges(trial.changes) }), ...(byHand.length && { byHand: sortChanges(byHand) }) } };
+}
+
+const recordOf = (name) => name.replace(/\.json$/, `.${RECORD}`);
+
+const MOST_SHOWN = 50;
+const MOST_RESOLVED = 20;
+
+// The account of an import, short enough to be read: places of the same structure share a line, values with the same
+// reason stand together, and of many reasons or problems the rest is only counted.
+function accountOf({ tokens, count, taken, left, open, problems, resolved, passedOver }) {
+  const typeOf = (path) => path.reduce((at, name) => at?.[name], tokens)?.$type ?? "token";
+  const places = taken.map(({ from, to }) => ({ path: to.split("."), name: to, kind: typeOf(to.split(".")), value: from }));
+  const reasons = [...Map.groupBy(open, ({ reason }) => reason)];
+  const hidden = reasons.slice(MOST_SHOWN);
+  const restOfOpen = hidden.length ? [{ reason: `${hidden.length.toLocaleString("en")} more reasons; settle these first`, count: hidden.reduce((sum, [, entries]) => sum + entries.length, 0), values: [] }] : [];
+  const restOfProblems = problems.length > MOST_SHOWN ? [{ field: "mapping", message: `${(problems.length - MOST_SHOWN).toLocaleString("en")} more problems; settle these first` }] : [];
+  const doubtfulFirst = resolved.toSorted((one, two) => two.isDoubtful - one.isDoubtful);
+  const restOfResolved = resolved.length > MOST_RESOLVED ? [`these are ${MOST_RESOLVED} of ${resolved.length.toLocaleString("en")}`] : [];
+  return {
+    count,
+    taken: sumUp(places),
+    left,
+    open: [...reasons.slice(0, MOST_SHOWN).map(([reason, entries]) => ({ reason, count: entries.length, values: sumUp(entries.map(({ from, value }) => ({ path: stepsOf(from), name: from, kind: kindOf(value), value }))) })), ...restOfOpen],
+    problems: [...problems.slice(0, MOST_SHOWN), ...restOfProblems],
+    ...(resolved.length && { resolved: [...doubtfulFirst.slice(0, MOST_RESOLVED).map(({ from, reference, to, isDoubtful }) => `${from}: ${reference} is ${to}${isDoubtful ? ", but other sets have this name too" : ""}`), ...restOfResolved] }),
+    ...(passedOver.length && { passedOver: sumPassedOver(passedOver.map(({ from, ...entry }) => ({ name: from, ...entry }))) }),
+  };
 }
 
 const commands = {
@@ -114,12 +228,104 @@ const commands = {
     async run({ values, positionals: [input] }) {
       if (!values.out) throw new UsageError("import-tokens needs --out <file>");
       const { tokens, ignored } = importClaudeTokens(JSON.parse(readFileSync(input, "utf8")));
+      if (!tokenNames(tokens).length) return { code: 1, output: { errors: [{ field: input, message: "nothing in this file could be converted, so nothing was written. It is no token file of a Claude design system; import-values reads any JSON, YAML or CSS file" }], ignored } };
       try {
         writeFileSync(values.out, `${JSON.stringify(tokens, null, 2)}\n`, { flag: "wx" });
       } catch (error) {
         throw error.code === "EEXIST" ? new UsageError(`${values.out} already exists`) : error;
       }
       return { code: 0, output: { file: values.out, ignored } };
+    },
+  },
+  values: {
+    positionals: 1,
+    options: { under: { type: "string" } },
+    async run({ values: { under }, positionals: [file] }) {
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist or is no file`);
+      let type;
+      try {
+        type = typeOfFile(file);
+      } catch (error) {
+        throw new UsageError(error.message);
+      }
+      let found;
+      try {
+        found = readValues(readForeign(file), type);
+      } catch (error) {
+        return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
+      }
+      if (!found.values.length) {
+        const message = noValuesIn(type);
+        return { code: 1, output: { errors: [{ field: file, message }], ...(found.passedOver.length && { passedOver: sumPassedOver(found.passedOver) }) } };
+      }
+      const steps = under === undefined ? [] : stepsOf(under);
+      const isUnder = ({ path }) => steps.every((step, i) => path[i] === step);
+      const values = found.values.filter(isUnder);
+      const passed = found.passedOver.filter(isUnder);
+      if (!values.length && !passed.length) throw new UsageError(`Nothing in ${file} stands under ${under}. Run values without --under to see the groups`);
+      const passedOver = under === undefined ? sumPassedOver(passed) : passedInFull(passed);
+      return { code: 0, output: { file, count: values.length, kinds: countKinds(values), values: under === undefined ? sumUp(values) : inFull(values), ...(passedOver.length && { passedOver }) } };
+    },
+  },
+  "import-values": {
+    positionals: 1,
+    options: { out: { type: "string" }, system: { type: "string" }, project: kitOptions.project, try: { type: "boolean" }, replace: { type: "boolean" } },
+    async run({ values, positionals: [file] }) {
+      if (!values.out || extname(values.out) !== ".json") throw new UsageError("import-values needs --out <file.json>");
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist or is no file`);
+      const root = realpathSync(values.project);
+      const folder = realPlace(dirname(resolve(values.out)));
+      const out = join(folder, basename(values.out));
+      if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
+      if (/(^|\.)generated\.json$/i.test(basename(out))) throw new UsageError(`${values.out} is the name of a record of this tool; give the result another name`);
+      const system = values.system && realPlace(resolve(values.system));
+      if (system && !(isInside(root, system) && statSync(system, { throwIfNoEntry: false })?.isFile())) throw new UsageError(`${values.system} is no file in the project ${root}`);
+      const checkInputs = (inputs) => {
+        const taken = [out, join(folder, recordOf(basename(out)))].find((path) => existsSync(path) && inputs.some((input) => realpathSync.native(input) === realpathSync.native(path)));
+        if (taken) throw new UsageError(`${taken} is a file that the import reads, so nothing can be written there; give the result another name`);
+      };
+      checkInputs([file]); // Before it is read: it may be damaged.
+      let mapping;
+      try {
+        mapping = readMapping(file);
+      } catch (error) {
+        return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
+      }
+      const { read, errors, inputs } = readSources(mapping, file, root);
+      checkInputs(inputs);
+      if (errors.length) return { code: 1, output: { errors } };
+      const result = importValues(mapping, read);
+      const isComplete = !result.open.length && !result.problems.length;
+      if (!isComplete) return { code: 1, output: accountOf(result) };
+      let written;
+      try {
+        written = writeImport(result.tokens, { root, out, system, isTrial: values.try, mayReplace: values.replace });
+      } catch (error) {
+        if (!error.syscall) throw error;
+        return { code: 1, output: { errors: [{ field: values.out, message: `this file or its record ${recordOf(basename(out))} cannot be read or written (${error.message}). Allow both for the files and their folder, then run the import again` }] } };
+      }
+      const { isStopped, output } = written;
+      return { code: isStopped ? 1 : 0, output: { ...(!isStopped && !values.try && { file: values.out }), ...output, ...accountOf(result) } };
+    },
+  },
+  "check-import": {
+    positionals: 1,
+    options: { system: { type: "string" }, project: kitOptions.project },
+    async run({ values, positionals: [path] }) {
+      if (!values.system) throw new UsageError("check-import needs --system <design-system.json>");
+      const file = pathTools(process.cwd(), realpathSync(values.project), (_, message) => {
+        throw new UsageError(message);
+      }).file("", path, [".md", ".markdown"]);
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      let text;
+      try {
+        text = readForeign(file, "the file is larger than 5 MB, and no more is read; split the import by source");
+      } catch (error) {
+        return { code: 1, output: { errors: [{ field: path, message: error.message }] } };
+      }
+      const result = checkImport(text, system);
+      return { code: result.findings.length ? 1 : 0, output: result };
     },
   },
   validate: {
@@ -280,12 +486,16 @@ const commands = {
   },
   pages: {
     positionals: 1,
-    options: {},
+    options: { text: { type: "boolean" } },
     async run({ values, positionals: [file] }) {
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist`);
-      const pages = await drawPages(resolve(file), values.data);
-      if (!pages) throw new UsageError(`${file} cannot be read as a PDF`);
-      return { code: 0, output: { pages } };
+      const { problem, ...output } = await drawPages(resolve(file), values);
+      if (problem) throw new UsageError(`${file} cannot be read as a PDF: ${problem}`);
+      const errors = output.pages.flatMap((page, i) => {
+        const message = !page ? "this page is broken and cannot be read; look at it in another program, or ask for a better copy" : output.texts?.[i] === null ? "the text of this page cannot be read; read it from its picture, each value twice" : null;
+        return message ? [{ field: `page ${i + 1}`, message }] : [];
+      });
+      return errors.length ? { code: 1, output: { ...output, errors } } : { code: 0, output };
     },
   },
   samples: {
@@ -453,6 +663,8 @@ async function main([name, ...args]) {
     throw new UsageError(error.message);
   }
   if (command.positionals !== Infinity && parsed.positionals.length !== (command.positionals ?? 0)) throw new UsageError(`${name} needs ${command.positionals} path(s)`);
+  const { project } = parsed.values;
+  if (project !== undefined && !statSync(project, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`--project ${project} is no folder; give the folder of the project`);
   return command.run(parsed);
 }
 

@@ -1,0 +1,13 @@
+# Invented values of a workshop.
+name: Loom
+colors:
+  thread: "#4a2545" # quotes, or it would be a comment
+  cloth: "#f6f1ea"
+  accent: "{colors.thread}"
+spacing: { s: 4px, m: 12px, l: 1.5rem }
+fonts:
+- name: Loom Serif
+  weights: [400, 700]
+- name: Loom Mono
+  weights: [400]
+leading: 150%

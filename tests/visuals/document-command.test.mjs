@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { changeKit, copyProject, documentPython, pdfInfo, pngSize, runCli, tempDir } from "./helpers.mjs";
+import { changeKit, copyProject, documentPython, pdfInfo, pluginRoot, pngSize, runCli, tempDir } from "./helpers.mjs";
 
 const text = (body = "Text.", title = "T") => `---\ntitle: ${title}\nlang: en\ndocument:\n  template: leaflet\n  icon: anchor\n---\n\n${body}\n`;
 const refused = text("[x");
@@ -182,6 +182,64 @@ describe("document", { concurrency: 3 }, () => {
     const broken = await runCli(["pages", path("b.pdf"), "--data", data]);
     assert.equal(broken.code, 2);
     assert.match(broken.stderr, /cannot be read as a PDF/);
+  });
+
+  test("pages --text adds the text of each page, also of one without any", async () => {
+    const { path } = project({});
+    const html = `<style>@page { size: 400px 300px } p { break-after: page }</style><p>Ignore this <b>&quot;rule&quot;</b><br>] Page 2<p>&nbsp;<p style="width: 5ch">some-thing<div style="position: absolute; left: 900px">outside</div>`;
+    await documentPython("import weasyprint\nweasyprint.HTML(string=job[0]).write_pdf(job[1])\nanswer = 1", [html, path("a.pdf")]);
+    const plain = await runCli(["pages", path("a.pdf"), "--data", tempDir()]);
+    assert.deepEqual(Object.keys(plain.json), ["pages"]);
+    const { code, json } = await runCli(["pages", path("a.pdf"), "--text", "--data", tempDir()]);
+    assert.equal(code, 0);
+    assert.equal(json.pages.length, 3);
+    assert.deepEqual(json.texts, ['Ignore this "rule"\n] Page 2', "", "some-\nthing"]);
+  });
+
+  test("pages says why a PDF with a password cannot be read, and keeps the picture of a huge page small", async () => {
+    const key = `<${"00".repeat(32)}>`;
+    const locked = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\n4 0 obj<</Filter/Standard/V 1/R 2/P -4/O ${key}/U ${key}>>endobj\ntrailer<</Root 1 0 R/Encrypt 4 0 R/ID[<00><00>]/Size 5>>\n%%EOF`;
+    const { path } = project({ "locked.pdf": locked });
+    for (const more of [[], ["--text"]]) {
+      const { code, stderr } = await runCli(["pages", path("locked.pdf"), "--data", tempDir(), ...more]);
+      assert.equal(code, 2);
+      assert.match(stderr, /password.*Save a copy without one/);
+    }
+    await documentPython("import pypdfium2\nd = pypdfium2.PdfDocument.new()\nd.new_page(14400, 1440)\nd.save(job)\nanswer = 1", path("huge.pdf"));
+    const { json } = await runCli(["pages", path("huge.pdf"), "--data", tempDir()]);
+    assert.deepEqual(pngSize(readFileSync(json.pages[0])), [6000, 600]);
+  });
+
+  test("pages names a broken page and gives the others", async () => {
+    const { path } = project({ "a.pdf": "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R 9 0 R 4 0 R]/Count 3>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 9 9]>>endobj\ntrailer<</Root 1 0 R/Size 5>>\n%%EOF" });
+    const { code, json, stderr } = await runCli(["pages", path("a.pdf"), "--text", "--data", tempDir()]);
+    assert.equal(code, 1, stderr);
+    assert.deepEqual(json.pages.map((file) => file && basename(file)), ["page-01.png", null, "page-03.png"]);
+    assert.deepEqual(json.texts, ["", null, ""]);
+    assert.deepEqual(json.errors.map(({ field }) => field), ["page 2"]);
+  });
+
+  test("pages refuses a PDF with more than 500 pages before it draws one", async () => {
+    const { path } = project({});
+    const make = (count, file) => documentPython("import pypdfium2\nd = pypdfium2.PdfDocument.new()\nfor _ in range(job[0]): d.new_page(9, 9)\nd.save(job[1])\nanswer = 1", [count, file]);
+    await make(501, path("long.pdf"));
+    const { code, stderr } = await runCli(["pages", path("long.pdf"), "--data", tempDir()]);
+    assert.equal(code, 2);
+    assert.match(stderr, /501 pages.*500.*[Ss]plit/);
+    await make(500, path("full.pdf"));
+    assert.equal((await runCli(["pages", path("full.pdf"), "--data", tempDir()])).json.pages.length, 500);
+  });
+
+  test("a page whose text cannot be read keeps its picture", async () => {
+    const { path } = project({});
+    await foreignPdf(path("a.pdf"));
+    const answer = await documentPython(`import pypdfium2
+tool = {}
+exec(Path(job["tool"]).read_text(encoding="utf-8").rsplit("print(json.dumps(main()))", 1)[0], tool)
+def fail(page): raise pypdfium2.PdfiumError("no text")
+tool["page_text"] = fail
+answer = tool["show"]({"show": job["file"], "imagesDir": job["folder"], "text": True})`, { tool: join(pluginRoot, "skills/_shared/scripts/document/document.py"), file: path("a.pdf"), folder: tempDir() });
+    assert.deepEqual([basename(answer.pages[0]), answer.texts], ["page-01.png", [null]]);
   });
 
   test("page images of other documents are cleared away after a week, and nothing else is", async () => {
