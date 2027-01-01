@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import { readRegular } from "./assets.mjs";
 import { python } from "./documents.mjs";
 import { writeInside } from "./export.mjs";
 import { parseTextFormat } from "./text-format.mjs";
@@ -157,8 +158,14 @@ export async function fetchFont(name, outDir, { get = fetch } = {}) {
   if (folder && !folder.isDirectory()) taken(join(outDir, slug));
   const missing = [licence, ...downloads].filter(({ file, data }) => {
     const path = join(outDir, file);
+    let isSame = false;
+    try {
+      isSame = Boolean(readRegular(path).data?.equals(data));
+    } catch {
+      // Nothing is there, or nothing that can be read; the next line tells them apart.
+    }
     const entry = lstatSync(path, { throwIfNoEntry: false });
-    if (entry && !(entry.isFile() && readFileSync(path).equals(data))) taken(path);
+    if (entry && !(entry.isFile() && isSame)) taken(path);
     return !entry;
   });
   for (const { file, data } of missing) writeInside(outDir, file, data);
