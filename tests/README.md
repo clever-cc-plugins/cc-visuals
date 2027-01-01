@@ -100,7 +100,9 @@ One fresh session for each request, without a slash command, in a project that f
 | "Create a design kit"                         | design system             | `visuals-onboarding` |
 | "Add a frame for announcements"               | design kit                | `visuals-onboarding` |
 | "Make a template for our reports"             | design kit                | `visuals-onboarding` |
-| "Take over our corporate design"              | manual with written rules | `visuals-onboarding` |
+| "Take over our corporate design"              | manual with written rules | `design-system`      |
+| "Import our design tokens"                    | token file                | `design-system`      |
+| "Use the rules of our manual for our posts"   | manual with written rules | `visuals-onboarding` |
 
 ### design-system
 
