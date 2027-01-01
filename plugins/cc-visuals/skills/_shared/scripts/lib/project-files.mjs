@@ -65,8 +65,13 @@ export function listFiles(root, { only = [], skip = [] } = {}) {
   // A submodule or another repository inside ends with "/" or is a folder. Git may also name files that are gone.
   const isFile = (file) => {
     const path = join(top, file);
-    const info = lstatSync(path, { throwIfNoEntry: false });
-    if (!info) return false;
+    let info;
+    try {
+      info = lstatSync(path);
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(error.code)) skipped.push({ file, why: `it cannot be opened: ${error.message}` });
+      return false;
+    }
     const why = info.isSymbolicLink() || !isStraight(dirname(path)) ? "links are not followed" : info.isDirectory() ? "this is a repository of its own; search it as a project" : undefined;
     if (why) skipped.push({ file: file.replace(/\/$/, ""), why });
     return !why && info.isFile() && SEARCHED.has(extname(file).toLowerCase());

@@ -56,6 +56,14 @@ test("the number of a ticket and a link are no colors", () => {
   ]);
 });
 
+test("a color whose name only sounds like a link is a color", () => {
+  each(hexes, [
+    [":root { --chart-target: #e63946; --href: #abc }", ".css", ["#e63946", "#aabbcc"]],
+    ['{ "actual": "#1d4b5c", "target": "#e63946", "hash": "#abcdef" }', ".json", ["#1d4b5c", "#e63946", "#abcdef"]],
+    ["line(target='#e63946', hash = '#abcdef'); location.hash = '#facade'", ".js", ["#e63946", "#abcdef"]],
+  ]);
+});
+
 test("the name of an element in a style sheet is no color", () => {
   each(hexes, [
     ["#facade { color: #abc } #add:hover, #cafe .x > b { margin: 0 }", ".css", ["#aabbcc"]],
@@ -168,6 +176,8 @@ test("what is accepted counts at its places only", async () => {
   const accepted = [{ value: "rgb(204, 0, 0)", fits: inLogos }, { value: "gill  sans", fits: inLogos }];
   const { colors, fonts } = await check({ "logos/a.css": css, "b.css": css }, { accepted });
   assert.deepEqual([...colors, ...fonts].map(({ count, places }) => [count, places]), [[1, ["b.css:1"]], [1, ["b.css:1"]]]);
+  const named = await check({ "a.css": "a { color: #fff; fill: #000 }" }, { accepted: [{ value: "White", fits: () => true }, { value: "black", fits: () => true }] });
+  assert.deepEqual(named.colors, []);
   const inside = await check({ "logos/a.css": css }, { accepted });
   assert.deepEqual([inside.colors, inside.fonts], [[], []]);
 });
@@ -202,6 +212,15 @@ test("a project that a repository around it ignores is searched as well", () => 
   git(repository, "init", "-q");
   write(repository, { ".gitignore": "p/\n", "p/a.css": "" });
   assert.deepEqual(listFiles(join(repository, "p")).files, ["a.css"]);
+});
+
+test("a file that Git knows in a folder that is a file now is passed over", () => {
+  const project = write(tempDir(), { "a/b.css": "", "c.css": "" });
+  git(project, "init", "-q");
+  git(project, "add", "a/b.css");
+  rmSync(join(project, "a"), { recursive: true });
+  writeFileSync(join(project, "a"), "");
+  assert.deepEqual(listFiles(project), { files: ["c.css"], skipped: [] });
 });
 
 test("links and repositories inside are named, not followed", () => {
