@@ -154,18 +154,23 @@ export function readYaml(lines, first = 1) {
   const failIn = (line) => (message) => {
     throw new ReadError(line, message);
   };
+  // A color without quotes would vanish without a word.
+  const refuseColor = (comment, fail) => {
+    if (/^#(?:[0-9a-f]{3,4}){1,2}(?![^\s;,])/i.test(comment)) fail(`${comment.slice(0, 9).trim()} is a comment in YAML, not a color; put the whole value in quotes`);
+  };
   // What stands behind a colon or a dash, or below it.
   const valueOf = (rest, { line, indent }, depth, isList) => {
     const fail = failIn(line);
     at++;
     if (isNothing(rest)) {
-      if (/^#(?:[0-9a-f]{3,4}){1,2}(?![^\s;,])/i.test(rest)) fail(`${rest.slice(0, 9)} is a comment in YAML, not a color; put it in quotes`);
+      refuseColor(rest, fail);
       const next = rows[at];
       return next && (next.indent > indent || (!isList && next.indent === indent && isItem(next.text))) ? block(depth + 1) : null;
     }
     const isQuoted = rest[0] === '"' || rest[0] === "'";
     if (!isQuoted && rest[0] !== "{" && rest[0] !== "[") {
       const comment = rest.indexOf(" #");
+      if (comment >= 0) refuseColor(rest.slice(comment + 1), fail);
       return simple(plain((comment < 0 ? rest : rest.slice(0, comment)).trimEnd(), fail));
     }
     const { value, end } = isQuoted ? quoted(rest, 0, fail) : oneLine(rest, 0, depth + 1, line, fail);

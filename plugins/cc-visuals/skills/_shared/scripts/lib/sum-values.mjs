@@ -54,7 +54,7 @@ function structures(root) {
     const same = new Set(below.map(({ structure }) => structure)).size === 1;
     const kinds = new Set(below.flatMap((child) => child.kinds));
     const areFields = below.every(isLeaf) && kinds.size > 1 && ![...node.children.keys()].some((name) => /^\d/.test(name));
-    node.isCollection = same && !areFields && (node !== root || below.length > MOST_TOPICS || below.every(isLeaf));
+    node.isCollection = same && !areFields;
     node.kinds = [...new Set([...kinds, ...[...node.own, ...node.deeper].map(({ kind }) => kind)])].sort();
     const inside = node.isCollection ? below[0].structure : [...node.children].map(([name, { structure }]) => [name, structure]).sort(([a], [b]) => (a < b ? -1 : 1));
     node.structure = numberOf(JSON.stringify([node.own.length, node.deeper.length > 0, node.isCollection, inside]));
@@ -76,11 +76,10 @@ function linesOf(nodes, steps) {
   const names = [...first.children.keys()];
   const isField = (name) => isLeaf(first.children.get(name));
   const fields = names.filter(isField).length;
-  const areTopics = !steps.length && names.length <= MOST_TOPICS;
   const sets = new Map();
   for (const name of names) {
     const { structure, kinds } = first.children.get(name);
-    const key = areTopics || (isField(name) && fields <= MOST_FIELDS) ? `name ${name}` : `${structure} ${kinds}`;
+    const key = isField(name) && fields <= MOST_FIELDS ? `name ${name}` : `${structure} ${kinds}`;
     if (sets.has(key)) sets.get(key).push(name);
     else sets.set(key, [name]);
   }
@@ -88,15 +87,36 @@ function linesOf(nodes, steps) {
   return lines;
 }
 
+// The groups at the top of a file, each with its values. Too many of them are no topics, but one collection.
+function topicsOf(values) {
+  const topics = new Map();
+  for (const value of values) {
+    if (!topics.has(value.path[0])) topics.set(value.path[0], []);
+    topics.get(value.path[0]).push(value);
+  }
+  return topics.size <= MOST_TOPICS && values.some(({ path }) => path.length > 1) ? [...topics.values()] : [values];
+}
+
+function topicLines(values, levels) {
+  const root = treeOf(values, levels);
+  structures(root);
+  return linesOf([root], []);
+}
+
 // `*` stands for one step and `**` for all below it, as in a mapping; `…` in braces says that more names follow.
 export function sumUp(values) {
-  const deepest = Math.max(0, ...new Set(values.map(({ path }) => path.length)));
-  for (let levels = deepest; ; levels--) {
-    const root = treeOf(values, levels);
-    structures(root);
-    const lines = values.length ? linesOf([root], []) : [];
-    if (lines.length <= MOST_LINES || !levels) return lines;
+  if (!values.length) return [];
+  const topics = topicsOf(values).map((part) => {
+    const levels = Math.max(...new Set(part.map(({ path }) => path.length)));
+    return { part, levels, lines: topicLines(part, levels) };
+  });
+  // The topic with the most lines loses its deepest level until all fit, so that an orderly one stays as it is.
+  while (topics.reduce((sum, { lines }) => sum + lines.length, 0) > MOST_LINES) {
+    const longest = topics.reduce((a, b) => (b.lines.length > a.lines.length ? b : a));
+    longest.levels--;
+    longest.lines = topicLines(longest.part, longest.levels);
   }
+  return topics.flatMap(({ lines }) => lines);
 }
 
 const MOST_PASSED_OVER = 20;

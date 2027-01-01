@@ -12,6 +12,7 @@ export { kindOf };
 export const MOST_BYTES = 5 * 1024 * 1024;
 export const TOO_LARGE = "the file is larger than 5 MB, and no more is read; take out what holds no values of the design";
 const MOST_VALUES = 50_000;
+const LONGEST_NAME = 2000; // Each value below a long name repeats it.
 
 const TYPES = { ".json": "json", ".jsonc": "json", ".yaml": "yaml", ".yml": "yaml", ".md": "md", ".markdown": "md", ".css": "css" };
 
@@ -23,7 +24,10 @@ export function typeOfFile(path) {
 
 // A name is the path with dots between the steps. A dot inside a step gets a backslash, and so does a backslash, so that
 // each name stands for one path only.
-export const nameOf = (path) => path.map((step) => step.replace(/[\\.]/g, "\\$&")).join(".");
+export function nameOf(path) {
+  if (path.reduce((sum, step) => sum + step.length, 0) > LONGEST_NAME) throw new Error(`the name that begins with "${path.join(".").slice(0, 60)}" is longer than ${LONGEST_NAME.toLocaleString("en")} signs, and no longer ones are read; shorten it, or take it out`);
+  return path.map((step) => step.replace(/[\\.]/g, "\\$&")).join(".");
+}
 export function stepsOf(name) {
   const steps = [""];
   for (let i = 0; i < name.length; i++) {

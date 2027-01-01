@@ -178,6 +178,7 @@ last: 010`;
     empty: null, last: "010",
   });
   assert.deepEqual(flat(text.replaceAll("\n", "\r\n"), "yaml"), flat(text, "yaml"));
+  assert.deepEqual(flat("a: 4px # note\nb: 4px #note\nc: a#b0b0b0\n", "yaml"), { a: "4px", b: "4px", c: "a#b0b0b0" });
   assert.deepEqual(flat("- a\n- b: 1\n", "yaml"), { 0: "a", "1.b": 1 });
 });
 
@@ -205,6 +206,8 @@ test("YAML: anything beyond that is refused with its line", () => {
     ["a:\n  b: 1\n c: 2", /^line 3: /],
     ["- a\nb: 1", /^line 2: /],
     ["a: 1\nc: #a1b2c3", /^line 2: .*comment.*quotes/],
+    ["a: 1\nc: 0 1px 2px #00000033", /^line 2: .*comment.*quotes/],
+    ["- 1px solid #a1b2c3 # note", /^line 1: .*comment.*quotes/],
     ["c: {color.ink}", /^line 1: .*quotes/],
     ["c: {color.ink} * 2", /^line 1: /],
     ["c: [rgb(1, 2, 3), x]", /^line 1: .*quotes/],
@@ -308,25 +311,36 @@ test("size, depth and number of values have limits", () => {
   assert.throws(() => readValues(`a { --a: ${"(".repeat(60)}`, "css"), /50/);
 });
 
+test("a long name above many values is refused, not repeated for each of them", () => {
+  const long = "n".repeat(2001);
+  const many = Array.from({ length: 1000 }, (_, i) => i);
+  const texts = { json: `{"${long}":[${many}]}`, yaml: `${long}:\n${many.map((i) => `- ${i}`).join("\n")}`, css: `${long}{${many.map((i) => `--a${i}:1`).join(";")}}` };
+  for (const [type, text] of Object.entries(texts)) {
+    assert.throws(() => readValues(text, type), /2,?000/, type);
+    assert.equal(readValues(text.replace(long, long.slice(10)), type).values.length, 1000, type);
+  }
+  assert.throws(() => readValues(JSON.stringify({ [long]: { $extensions: 1 } }), "json"), /2,?000/);
+});
+
 test("no file of 5 MB takes long", () => {
   // Half a megabyte is enough to show a pattern that runs in quadratic time.
   const fill = (part) => part.repeat(Math.floor(500_000 / part.length));
-  const long = (type, text) => {
+  const long = (type, text, mostTime = 5000) => {
     const start = performance.now();
     try {
       readValues(text, type);
     } catch (error) {
-      assert.match(error.message, /^line \d+: |50,?000/, `${type} ${text.slice(0, 20)}`);
+      assert.match(error.message, /^line \d+: |50,?000|2,?000/, `${type} ${text.slice(0, 20)}`);
     }
     const took = performance.now() - start;
-    assert.ok(took < 5000, `${type} ${JSON.stringify(text.slice(0, 30))} took ${Math.round(took)} ms`);
+    assert.ok(took < mostTime, `${type} ${JSON.stringify(text.slice(0, 30))} took ${Math.round(took)} ms`);
   };
   const wide = { json: (i) => `"a${i}":"${"x ".repeat(60)}"`, yaml: (i) => `a${i}: ${"x ".repeat(60)}`, css: (i) => `--a${i}:${"x ".repeat(60)}` };
   const list = (type) => Array.from({ length: 37_000 }, (_, i) => wide[type](i));
   for (const [type, text] of Object.entries({ json: `{${list("json").join(",")}}`, yaml: list("yaml").join("\n"), css: `a{${list("css").join(";")}}` })) {
     assert.ok(text.length > 4.5 * 1024 * 1024);
     assert.equal(readValues(text, type).values.length, 37_000);
-    long(type, text);
+    long(type, text, 15_000); // About three seconds on a slow computer.
   }
   for (const part of [" ", "1", "a", "[", "{", "(", '"', "'", "/*", "*/", "\\", "\\a", "#", "-", "- ", ":", ": ", "a: ", ",", "\n", "a\n", "a:\n", "{a", "{}", "--a:", "url(", "var(", "var( ", "!", " #", "@", ";", "/"]) {
     long("json", `{"a":${fill(part)}`);
@@ -390,6 +404,7 @@ test("the command sums up a large file in less than 300 lines and shows one grou
   assert.ok(output.count >= 2500);
   assert.ok(JSON.stringify(output, null, 2).split("\n").length < 300);
   assert.equal(counted(output.values), output.count);
+  assert.ok(output.values.some((line) => line.startsWith("palette.*.*: 1000 values, ")), "an orderly group stays as it is beside a messy one");
   const under = await runCli(["values", file, "--under", "palette.hue-3"]);
   assert.equal(under.json.values.length, 10);
   assert.equal(under.json.values[1], 'palette.hue-3.100: color = "#000000"');
