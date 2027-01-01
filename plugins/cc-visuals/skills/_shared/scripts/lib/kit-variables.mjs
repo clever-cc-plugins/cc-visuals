@@ -6,7 +6,9 @@ import { fontVariable } from "./kit-documents.mjs";
 import { graphicColors } from "./kit-graphics.mjs";
 import { cssName } from "./tokens.mjs";
 
-export const plainCss = (css) => css.replace(/\/\*.*?(?:\*\/|$)/gs, " ").replace(/"[^"]*"|'[^']*'/g, '""');
+// Comments and texts in one go, because each can hold the signs of the other. A text that is never closed ends with its line.
+export const plainCss = (css) =>
+  css.replace(/\/\*.*?(?:\*\/|$)|\\.|"(?:[^"\\\n]|\\.)*(?:"|(?=\n)|\\?$)|'(?:[^'\\\n]|\\.)*(?:'|(?=\n)|\\?$)/gs, (found) => (found[0] === "/" ? " " : found[0] === "\\" ? found : '""'));
 
 // The CSS in the attributes and style elements of HTML or SVG. The text between the tags is none.
 export function cssIn(markup) {

@@ -34,6 +34,7 @@ describe("the table of an import", () => {
     ["rules: constructor", "place-unknown"],
     ["index: logos.third", "place-unknown"],
     ["index: fonts[7]", "place-unknown"],
+    ["index: fonts[00]", "place-unknown"],
     ["index: fonts.length", "place-unknown"],
     ["index: version.0", "place-unknown"],
     ["index: __proto__", "place-unknown"],
@@ -173,7 +174,7 @@ describe("the color codes of an import", () => {
 
   test("the same color is no finding, in whatever notation", () => {
     for (const same of ["#E39A2D", "`#e39a2dff`", "HEX E39A2D", "hex: e39a2d", "HEX-Code E39A2D, RGB 227 / 154 / 45", "rgb(227, 154, 45)", "RGB(227 154 45 / 100%)", "rgb(89.02% 60.39% 17.65%)"]) assert.deepEqual(codes(`Amber: ${same}.`), [], same);
-    assert.deepEqual(codes("White is #FFF", "token: color.white"), []);
+    assert.deepEqual(codes("White is #FFF or #FFFFFF", "token: color.white"), []);
   });
 
   test("each code of a statement is compared, and only what is a code", () => {
@@ -216,6 +217,11 @@ describe("the color codes of an import", () => {
     for (const none of ["C 80 M 20 Y 30 K 10", "C80/M20/Y30/K10", "CMYK 80-20-30-10", "RAL 3005, RAL 300 50 20", "Pantone 99-99 C", "99-99-99", "since 2026-12-01", "RGB 2026-12-01", "99 | 99 | 99".replaceAll("|", "\\|"), "24 x 36 x 48 mm", "class B 4, then R 5", "R 5 and B 4", "B 99 G 99 R 99", "R 0.1 G 0.2 B 0.3", "R 12 % G 35 % B 40 %", "R 12 G 35 B 40 %", "R 99 G 99 B 1999", "FR 99 G 99 B 99", "color(srgb 1 0 0)"]) assert.deepEqual(codes(`Amber #E39A2D, ${none}`), [], none);
   });
 
+  test("whole numbers stay exact beside a transparency in percent", () => {
+    for (const given of ["rgb(226 154 45 / 100%)", "rgb(226, 154, 45, 100%)", "rgb(226 154 45 / 1)"]) assert.deepEqual(codes(`Amber ${given}`), [["color-differs", given]]);
+    for (const given of ["rgb(227 154 45 / 100%)", "rgb(89% 60% 18% / 100%)"]) assert.deepEqual(codes(`Amber ${given}`), [], given);
+  });
+
   test("a number with # can be told from a color", () => {
     assert.match(check(row(AMBER, "book 1", "Amber, order #3005")).findings[0].detail, /is no color.*without #/);
     assert.doesNotMatch(check(row(AMBER, "book 1", "Amber #1F5A66")).findings[0].detail, /without #/);
@@ -235,8 +241,8 @@ describe("the color codes of an import", () => {
     const { findings, uncompared } = check([row(AMBER), row(AMBER, "book 1", "Amber CMYK 8 / 44 / 90 / 0"), row(AMBER, "book 1", "HEX E39A2D"), row("question"), row("rules: Color")]);
     assert.deepEqual([findings, uncompared], [[], { count: 2, rows: ["row 1 (line 11)", "row 1 (line 12)"] }]);
     const isCounted = (statement) => check(row(AMBER, "book 1", statement)).uncompared.count === 1;
-    for (const unread of ["#E39A2D, RGB 12 % / 35 % / 40 %", "#E39A2D, RGB 0.89 / 0.6 / 0.18", "#E39A2D, RGB values: see the chart", "#E39A2D, sRGB unknown", "RGB 227/154/45, HEX see the chart", "RGB 227/154/45, Hexcode E39A2E", "#E39A2D, RGB(227, 154)"]) assert.ok(isCounted(unread), unread);
-    for (const read of ["HEX #E39A2D, RGB 227/154/45", "RGB and HEX: R 227 G 154 B 45, #E39A2D", "#E39A2D in a hexagon", "#E39A2D, CMYK 8 / 44 / 90 / 0"]) assert.ok(!isCounted(read), read);
+    for (const unread of ["#E39A2D, RGB 12 % / 35 % / 40 %", "#E39A2D, RGB 0.89 / 0.6 / 0.18", "#E39A2D, RGB values: see the chart", "#E39A2D, sRGB unknown", "RGB 227/154/45, HEX see the chart", "RGB 227/154/45, Hexcode E39A2E", "#E39A2D, RGB(227, 154)", "#E39A2D, R/G/B 99/99/99", "#E39A2D, R, G, B: 99, 99, 99", "#E39A2D, Red 99 Green 99 Blue 99", "#E39A2D, Rot: 99, Grün: 99, Blau: 99", "#E39A2D, R 12 % G 35 % B 40 %", "#E39A2D, R 0.1 G 0.2 B 0.3"]) assert.ok(isCounted(unread), unread);
+    for (const read of ["HEX #E39A2D, RGB 227/154/45", "RGB and HEX: R 227 G 154 B 45, #E39A2D", "#E39A2D in a hexagon", "#E39A2D, CMYK 8 / 44 / 90 / 0", "#E39A2D, C 80 M 20 Y 30 K 10", "#E39A2D, rows 3, groups 4", "#E39A2D in red, green and blue", "#E39A2D, R/B 5"]) assert.ok(!isCounted(read), read);
     const many = check(Array(60).fill(row(AMBER))).uncompared;
     assert.deepEqual([many.count, many.rows.length], [60, 50]);
   });
@@ -263,6 +269,16 @@ describe("the form of the table", () => {
   test("a | inside a statement needs a backslash, or the row is named", () => {
     assert.deepEqual(check(row("token: color.amber", "book 1", "Write Name \\| Place, or `a \\| b`")).findings, []);
     assert.deepEqual(short(check(row("token: color.amber", "book 1", "Write Name | Place"))), ["row-incomplete: row 1 (line 11)", "page-missing: book"]);
+  });
+
+  test("no cell may be empty, also in columns that the check does not need", () => {
+    const wide = (document, original) => `| Source | Document | Pages |\n| --- | --- | --- |\n| book | ${document} | 1 |\n\n| # | Statement | Original | Source | Place |\n| --- | --- | --- | --- | --- |\n| 1 | Calm | ${original} | book 1 | question |\n`;
+    assert.deepEqual(checkImport(wide("A manual", "Ruhig"), system).findings, []);
+    for (const [given, place, column] of [[wide("", "Ruhig"), "line 3", "Document"], [wide("A manual", "…"), "row 1 (line 7)", "Original"]]) {
+      const { findings } = checkImport(given, system);
+      assert.deepEqual(short({ findings }), [`row-incomplete: ${place}`]);
+      assert.match(findings[0].detail, new RegExp(`Nothing stands under ${column}\\.`));
+    }
   });
 
   test("rows that a formatter has wrapped or padded are read as one", () => {

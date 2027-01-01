@@ -1,6 +1,7 @@
 // Converts single values of foreign files into the types of a design system, only where the meaning stays exactly the same.
 
-import { canBe, decimalsOf, parseColor, toHex } from "./color.mjs";
+import { canBe, decimalsOf, isInSrgb, parseColor, toHex } from "./color.mjs";
+import { exactNumber } from "./read-errors.mjs";
 import { GENERIC, MEASURE, isMeasure, kindOf } from "./value-kind.mjs";
 import { GROUP_TYPES, WEIGHTS, readTokens } from "./tokens.mjs";
 
@@ -37,7 +38,10 @@ function measure(value, unit = "") {
   const text = isMeasure(value) ? `${value.value}${value.unit}` : ["number", "string"].includes(typeof value) ? String(value).trim() : "";
   const match = text.match(MEASURE);
   const number = parseFloat(text);
-  return match && Number.isFinite(number) ? { number, unit: (match[1] ?? unit).toLowerCase() } : undefined;
+  if (!match || !Number.isFinite(number)) return undefined;
+  const written = match[1] ? text.slice(0, -match[1].length) : text;
+  if (typeof exactNumber(written) !== "number") no(value, "has more digits than can be kept, or is too close to zero; leave it out, and write it with fewer digits into the project's own token file");
+  return { number, unit: (match[1] ?? unit).toLowerCase() };
 }
 
 const plain = (type, value) => ({ type, value, final: value });
@@ -229,4 +233,4 @@ export function cssOf({ type, final }) {
 }
 
 // What two colors have in common if they are the same. The hex code of a color beyond sRGB only comes close to it.
-export const colorKey = ({ type, final }, css) => (type === "color" && final.colorSpace !== undefined && Array.isArray(final.components) && !toHex(final.colorSpace, final.components) ? `${css} ${JSON.stringify([final.colorSpace, final.components])}` : css);
+export const colorKey = ({ type, final }, css) => (type === "color" && final.colorSpace !== undefined && Array.isArray(final.components) && !isInSrgb(final.colorSpace, final.components) ? `${css} ${JSON.stringify([final.colorSpace, final.components])}` : css);

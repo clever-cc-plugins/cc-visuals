@@ -18,6 +18,8 @@ function run(take, files, leave) {
 }
 const main = (take, json, leave) => run(take, { main: json }, leave);
 const pairs = ({ taken }) => taken.map(({ from, to }) => `${from} > ${to}`);
+// Places as the steps of a pattern; what is empty is left out.
+const stepsOf = (...places) => places.filter(Boolean).map((step) => step.replace(/[\\.]/g, "\\$&")).join(".");
 const openNames = ({ open }) => open.map(({ from }) => from);
 const fine = (result) => (assert.deepEqual([result.open, result.problems], [[], []]), result);
 
@@ -377,7 +379,7 @@ test("the place where a chain of var() begins counts for every step", () => {
   const dark = [["@media (prefers-color-scheme: dark)", ":root"], ["", ":root.dark"], ["", ':root[data-theme="dark"]']];
   for (const [media, selector] of dark) {
     const text = `${light} ${media ? `${media}{${selector}${own}}` : selector + own}`;
-    const at = `a:${[media, selector].filter(Boolean).map((step) => step.replace(/\./g, "\\.")).join(".")}`;
+    const at = `a:${stepsOf(media, selector)}`;
     const { tokens } = fine(run([[`${at}.--bg`, "color.bg"], [`${at}.--box`, "shadow.box"], [`${at}.--ring`, "shadow.ring"], [`${at}.--text`, "font.text"], ["a::root.--card", "color.card"], [`${at}.--page`, "color.night"]], css(text), [["a:**"]]));
     assert.deepEqual([tokens.color.bg.$value, tokens.color.card.$value.hex, tokens.shadow.box.$value.color, tokens.shadow.ring.$value.color, tokens.font.text.$value], ["{color.night}", "#ffffff", "{color.night}", "{color.night}", ["Sample Serif", "serif"]], selector);
   }
@@ -388,6 +390,24 @@ test("the place where a chain of var() begins counts for every step", () => {
   assert.match(colorAt("a:@layer x.:root\\.dark.--bg", css(":root{--page:#ffffff;--card:var(--page)} @layer x{:root.dark{--page:#000000;--bg:var(--card)}}")), /more than once/);
   assert.match(colorAt("a::root.--bg", css(":root{--page:#000000;--bg:var(--card)}", ":root{--page:#ffffff;--card:var(--page)}")), /more than once/);
   assert.match(colorAt("a:\\.btn \\.label.--bg", css(":root{--page:#ffffff} .btn{--page:#000000} .btn .label{--bg:var(--page)}")), /more than once/);
+});
+
+test("var() is open if two files set the whole page differently, also where one of them holds the reference", () => {
+  const own = ":root{--page:#000000;--bg:var(--page)}";
+  assert.match(colorAt("a::root.--bg", css(own, ":root{--page:#ff0000}")), /a::root\.--page.*b::root\.--page.*mapping of their own/);
+  assert.match(colorAt("a:html.--bg", css("html{--page:#000000;--bg:var(--page)}", ":root{--page:#ff0000}")), /more than once/);
+  assert.equal(colorAt("a::root.--bg", css(own, ":root{--page:#000000}")), "#000000");
+  assert.equal(colorAt("a::root.--bg", css(own, "html{--page:#ff0000} @layer x{:root{--page:#00ff00}}")), "#000000", "these never go before :root");
+  assert.equal(colorAt("a::root.--bg", css(own, ".dark{--page:#ff0000}")), "#000000");
+});
+
+test("lines and references that need each other end as open or as a problem", () => {
+  const same = { a: "#111111", b: "#111111" };
+  for (const [one, two] of [["color.b", "color.a"], [true, true]]) assert.equal(main([["a", "color.a", { refer: one }], ["b", "color.b", { refer: two }]], same).problems.length, 2);
+  const named = main([["a", "chart.a", { refer: "color.b" }], ["b", "color.b"]], same);
+  assert.equal(fine(named).tokens.chart.a.$value, "{color.b}");
+  for (const [group, a, b] of [["shadow", "0 1px 2px var(--b)", "0 1px 2px var(--a)"], ["font", "var(--b), serif", "var(--a), serif"], ["color", "var(--b)", "var(--a)"]])
+    assert.equal(run([["a::root.--*", `${group}.$1`]], css(`:root{--a:${a};--b:${b}}`)).open.length, 2, group);
 });
 
 test("a chain that begins in another file or set does not lose what that one sets", () => {
@@ -402,7 +422,7 @@ test("a chain that begins in another file or set does not lose what that one set
 test("one mode written in several ways is one mode", () => {
   const ways = [["", ".dark"], ["", '[data-theme="dark"]'], ["", ":root.dark"], ["", ".theme-dark"], ["@media (prefers-color-scheme: dark)", ":root"], ["@media (prefers-color-scheme: dark)", ':root:not([data-theme="light"])'], ["@variant dark", ".x"]];
   const rule = ([at, selector], text) => (at ? `${at}{${selector}{${text}}}` : `${selector}{${text}}`);
-  const from = ([at, selector]) => `a:${[at, selector].filter(Boolean).map((step) => step.replace(/\./g, "\\.")).join(".")}.--bg`;
+  const from = ([at, selector]) => `a:${stepsOf(at, selector)}.--bg`;
   for (const one of ways.slice(0, 6))
     for (const other of ways) {
       if (one === other) continue;
@@ -463,6 +483,24 @@ test("sizes that cannot be meant are open", () => {
   assert.deepEqual(valueOf("space.a", "-4px"), px(-4));
   assert.equal(valueOf("leading.a", "600%"), 6);
   assert.match(main([["r", "radius.a"]], { s: "-4px", r: "{s}" }, [["s"]]).open[0].reason, /negative/);
+});
+
+test("numbers that cannot be kept exactly stay open", () => {
+  const open = (text) => run([["v", "measure.v"], ["w", "space.w"]], { main: [text, "json"] }).open.map(({ from, reason }) => [from, /digits/.test(reason)]);
+  assert.deepEqual(open('{"v":9007199254740993,"w":"9007199254740993px"}'), [["main:v", true], ["main:w", true]]);
+  assert.deepEqual(open('{"v":1e-400,"w":"1e-400px"}'), [["main:v", true], ["main:w", true]]);
+  assert.deepEqual(open('{"v":1.50,"w":"+.10e1px"}'), []);
+});
+
+test("a color beyond sRGB refers to none of the palette, only to itself", () => {
+  const wide = { $type: "color", $value: { colorSpace: "oklch", components: [0.7, 0.4, 30] } };
+  const role = (palette) => main([["p", "color.p"], ["w", "role.main.light.text", { refer: true }]], { p: palette, w: wide });
+  assert.match(role("#ff0000").open[0].reason, /no color/);
+  assert.equal(fine(role(wide)).tokens.role.main.light.text.$value, "{color.p}");
+});
+
+test("a very small component is as exact as it is written", () => {
+  for (const small of [1e-7, 0.000001]) assert.match(main([["v", "color.v"]], { v: { $type: "color", $value: { colorSpace: "srgb", components: [small, 0, 0], hex: "#020202" } } }).open[0].reason, /contradict/);
 });
 
 test("refer does not match a color that sRGB only comes close to", () => {
@@ -1087,12 +1125,56 @@ test("a role that is gone is named if a kit paints with it", async () => {
   assert.deepEqual(Object.keys(goneUses(json)), ["role.main.light.brand"]);
 });
 
+test("a role that is gone in two modes is named for each that a kit paints with", async () => {
+  const extra = Object.values(source.day)[0];
+  const p = await imported((m) => m.take.push(...["light", "dark"].map((mode) => ({ from: "main:extra", to: `role.main.${mode}.brand`, refer: true }))), { ...source, extra });
+  edit(p.file, (json) => (json.tokens = [{ file: "chart.tokens.json" }]));
+  mkdirSync(join(p.root, "kit"));
+  writeFileSync(join(p.root, "kit/a.css"), ":scope { color: var(--role-brand) }");
+  writeFileSync(join(p.root, "kit/kit.json"), JSON.stringify({ system: "../design-system/design-system.json", worlds: { main: { bold: { mode: "light" }, quiet: { mode: "dark" } } }, frames: { a: { css: "a.css" } } }));
+  edit(p.mapping, (m) => m.take.splice(-2));
+  edit(p.values, (v) => delete v.extra);
+  assert.deepEqual(Object.keys(goneUses((await p.call("--try")).json)).sort(), ["role.main.dark.brand", "role.main.light.brand"]);
+});
+
 test("a name that somebody added to the result by hand is named as well when it is replaced", async () => {
   const p = await imported(simple, colors("kept"));
   edit(p.out, (json) => (json.color.mine = { $type: "color", $value: "#111111" }));
   addOwn(p, { role: { $type: "color", main: { light: { text: { $value: "{color.mine}" } } } } });
   const { json } = await p.call("--replace");
   assert.deepEqual(Object.keys(goneUses(json)), ["color.mine"]);
+});
+
+// Imports again without the names in `lost`, in a project with a kit: its JSON and its files. Gives what is used and unchecked.
+async function lose(lost, kit, files, { own, take = simple } = {}) {
+  const p = await imported(take, colors("kept", ...lost));
+  if (own) addOwn(p, own);
+  mkdirSync(join(p.root, "kit"));
+  for (const [name, text] of Object.entries({ ...files, "kit.json": JSON.stringify(kit) })) writeFileSync(join(p.root, "kit", name), text);
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const { json, stderr } = await p.call("--try");
+  assert.ok(json.changes, stderr || JSON.stringify(json));
+  return { names: Object.keys(goneUses(json)), codes: codesOf(json) };
+}
+const TOKENS = "../design-system/chart.tokens.json";
+
+test("a kit that reads the imported file beside a system is searched too", async () => {
+  const system = { "other.json": JSON.stringify({ tokens: [{ file: "other.tokens.json" }] }), "other.tokens.json": JSON.stringify({ color: { supplied: { $type: "color", $value: "#111111" } } }) };
+  const { names, codes } = await lose(["old", "supplied"], { system: "other.json", tokens: TOKENS, frames: { a: { css: "a.css" } } }, { ...system, "a.css": ":scope { color: var(--color-old); fill: var(--color-supplied) }" });
+  assert.deepEqual([names, codes], [["color.old"], ["import-gone-used"]]);
+});
+
+test("references in the JSON of a kit are read as JSON, and a damaged file is named", async () => {
+  const escaped = await lose(["old"], { tokens: TOKENS, more: "more.json" }, { "more.json": '{"a":{"$value":"{color.\\u006fld}"}}' });
+  assert.deepEqual(escaped.names, ["color.old"]);
+  const damaged = await lose(["old"], { tokens: TOKENS, more: "more.json" }, { "more.json": '{"a": {color.old}' });
+  assert.deepEqual(damaged.codes, ["import-unchecked"]);
+});
+
+test("a sign of a comment inside a text hides nothing", async () => {
+  const css = '.a::after { content: "/*"; color: var(--color-old) } .b::after { content: "\\"/*"; color: var(--color-two) } /* "x */ .c { color: var(--color-three) } /* var(--color-four) */ .it\\\'s { fill: var(--color-five) } .d { content: "x\n; stroke: var(--color-six) }';
+  const { names } = await lose(["old", "two", "three", "four", "five", "six"], { tokens: TOKENS, frames: { a: { css: "a.css" } } }, { "a.css": css });
+  assert.deepEqual(names.sort(), ["color.five", "color.old", "color.six", "color.three", "color.two"]);
 });
 
 test("hostile and damaged files of a project stop no import", async () => {

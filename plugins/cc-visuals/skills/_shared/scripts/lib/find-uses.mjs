@@ -31,7 +31,7 @@ function filesNamed(names, dir) {
   return entries.flatMap((entry) => (entry.isDirectory() ? (SKIPPED.includes(entry.name) ? [] : filesNamed(names, join(dir, entry.name))) : names.includes(entry.name) ? [join(dir, entry.name)] : []));
 }
 
-const textsIn = (value) => (typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(textsIn) : []);
+const stringsIn = (value) => (typeof value === "string" ? [value] : value !== null && typeof value === "object" ? Object.values(value).flatMap(stringsIn) : []);
 const referencesIn = (text) => [...text.matchAll(/\{([^{}]+)\}/g)].map(([, name]) => name);
 // The variables that a stylesheet, a page or a drawing takes from outside. Attributes such as data-fill name a role.
 function variablesIn(text, isCss) {
@@ -81,15 +81,18 @@ export function findUses(lost, kept, { root, out, system: given }) {
   const lossBeside = (there) => {
     const supplied = new Set([...there].map(cssName));
     const names = new Set(lost.filter((name) => !there.has(name)));
-    return { names, variables: new Map([...names].filter((name) => !supplied.has(cssName(name))).map((name) => [cssName(name), name])) };
+    return { names, variables: Map.groupBy([...names].filter((name) => !supplied.has(cssName(name))), cssName) }; // Several names can lead to one variable.
   };
+  const filesIn = (index, tokens) => (Array.isArray(tokens) ? tokens.flatMap((entry) => (typeof entry?.file === "string" ? [resolve(dirname(index), entry.file)] : [])) : []);
+  const textsIn = (files) => files.filter((file) => realPlace(file) !== out).flatMap((file) => attempt(file, () => [[file, textsOf(jsonOf(file))]]) ?? []);
+  const namesOf = (texts) => texts.flatMap(([, own]) => namesIn(own));
   const readSystem = (index) => {
     const { tokens, logos, worlds } = jsonOf(index);
-    const files = Array.isArray(tokens) ? tokens.flatMap((entry) => (typeof entry?.file === "string" ? [resolve(dirname(index), entry.file)] : [])) : [];
+    const files = filesIn(index, tokens);
     if (!files.some((file) => realPlace(file) === out)) return null;
     isKnown = true;
-    const others = files.filter((file) => realPlace(file) !== out).flatMap((file) => attempt(file, () => [[file, textsOf(jsonOf(file))]]) ?? []);
-    const loss = lossBeside(new Set([...kept, ...others.flatMap(([, texts]) => namesIn(texts))]));
+    const others = textsIn(files);
+    const loss = lossBeside(new Set([...kept, ...namesOf(others)]));
     for (const [file, texts] of others) for (const name of namesIn(texts)) for (const used of referencesIn(texts[name])) if (loss.names.has(used)) addUse(used, `${name} in ${shown(file)}`);
     for (const [world, entry] of entriesOf(worlds))
       for (const mode of Array.isArray(entry?.modes) ? entry.modes : [])
@@ -105,7 +108,13 @@ export function findUses(lost, kept, { root, out, system: given }) {
     const json = JSON.parse(textOf(file));
     if (!isObject(json)) return; // Of another tool.
     const index = placeOf(file, json.system);
-    const system = index ? systemOf(index) : placeOf(file, json.tokens) === out ? { ...lossBeside(new Set(kept)), logos: {} } : null; // A kit can also read the file itself.
+    // A kit can also read the file itself, alone or beside a system that has other files.
+    const ofKit = () => {
+      if (placeOf(file, json.tokens) !== out) return null;
+      const { tokens, logos } = (index && attempt(index, () => jsonOf(index))) || {};
+      return { ...lossBeside(new Set([...kept, ...namesOf(textsIn(filesIn(index, tokens)))])), logos: isObject(logos) ? logos : {} };
+    };
+    const system = (index && systemOf(index)) || ofKit();
     if (!system) return;
     isKnown = true;
     const needed = neededBy(json, file, root, system.logos);
@@ -117,15 +126,17 @@ export function findUses(lost, kept, { root, out, system: given }) {
       for (const [use, part] of parts) {
         if (!isObject(part) || part.mode !== mode || Object.hasOwn(part, role)) continue;
         if (Object.hasOwn(needed, use) && needed[use].includes(role)) addUse(name, `the part ${use} of the world ${world} in ${shown(file)}, which needs it`);
-        else variables.set(`--role-${role}`, name);
+        else variables.set(`--role-${role}`, [...(variables.get(`--role-${role}`) ?? []), name]);
       }
     }
-    const named = textsIn(json).filter((text) => WITH_NAMES.includes(extname(text).toLowerCase())).map((path) => resolve(dirname(file), path));
+    const named = stringsIn(json).filter((text) => WITH_NAMES.includes(extname(text).toLowerCase())).map((path) => resolve(dirname(file), path));
     for (const source of new Set([file, ...named.filter((path) => ![index, out].includes(realPlace(path)))])) {
-      const text = attempt(source, () => textOf(source)) ?? "";
       const type = extname(source).toLowerCase();
-      if (type === ".json") for (const name of referencesIn(text)) if (system.names.has(name)) addUse(name, shown(source));
-      if (type !== ".json") for (const variable of variablesIn(text, type === ".css")) if (variables.has(variable)) addUse(variables.get(variable), shown(source));
+      const used = attempt(source, () => {
+        const text = textOf(source);
+        return type === ".json" ? stringsIn(JSON.parse(text)).flatMap(referencesIn).filter((name) => system.names.has(name)) : variablesIn(text, type === ".css").flatMap((variable) => variables.get(variable) ?? []);
+      });
+      for (const name of used ?? []) addUse(name, shown(source));
     }
   };
 

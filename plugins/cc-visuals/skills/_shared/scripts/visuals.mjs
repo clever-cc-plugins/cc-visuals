@@ -491,7 +491,10 @@ const commands = {
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist`);
       const { problem, ...output } = await drawPages(resolve(file), values);
       if (problem) throw new UsageError(`${file} cannot be read as a PDF: ${problem}`);
-      const errors = output.pages.flatMap((page, i) => (page ? [] : [{ field: `page ${i + 1}`, message: "this page is broken and cannot be read; look at it in another program, or ask for a better copy" }]));
+      const errors = output.pages.flatMap((page, i) => {
+        const message = !page ? "this page is broken and cannot be read; look at it in another program, or ask for a better copy" : output.texts?.[i] === null ? "the text of this page cannot be read; read it from its picture, each value twice" : null;
+        return message ? [{ field: `page ${i + 1}`, message }] : [];
+      });
       return errors.length ? { code: 1, output: { ...output, errors } } : { code: 0, output };
     },
   },

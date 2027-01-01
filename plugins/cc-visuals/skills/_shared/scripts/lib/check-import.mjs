@@ -42,9 +42,11 @@ const codesIn = (text) =>
     return [first, ...more.filter((each) => !/^[a-z]+$/.test(each))]; // "facade" is a word.
   });
 
+// What speaks of an RGB code, in whatever spelling: the word, R/G/B, or three words with r, g and b before a number each.
+const RGB = new RegExp(String.raw`rgb|(?<!\p{L})r ?[/,|] ?g ?[/,|] ?b(?!\p{L})|(?<!\p{L})${["r", "g", "b"].map((letter) => String.raw`${letter}\p{L}{0,8}[^\p{L}\p{N}]{0,3}\d[\d.,]{0,5}`).join(String.raw`[^\p{L}\p{N}]{0,5}`)}`, "iu");
 // Whether a text speaks of HEX or RGB without a code of that kind that could be read. `answers` are [code, answer].
 const isUnread = (text, answers) =>
-  [[/(?<!\p{L})hex(?!ag)/iu, /^(?:#|hex|[0-9a-f]{6}$)/i], [/rgb/i, /^s?r/i]].some(([word, kind]) => word.test(text) && !answers.some(([code, answer]) => answer !== null && kind.test(code)));
+  [[/(?<!\p{L})hex(?!ag)/iu, /^(?:#|hex|[0-9a-f]{6}$)/i], [RGB, /^s?r/i]].some(([word, kind]) => word.test(text) && !answers.some(([code, answer]) => answer !== null && kind.test(code)));
 
 // Whether a token with the value `css` has the color of a code. Null if the code is none that can be compared. Digits
 // and whole numbers are exact, all other numbers are usually printed rounded.
@@ -53,7 +55,8 @@ function isSameColor(code, css) {
   const final = parseColor(WHOLE.test(code) ? `rgb(${code.match(/\d+/g)})` : /^(?:hex|[0-9a-f]{6}$)/i.test(code) ? `#${code.slice(-6)}` : code.replace(/^s(?=rgb)|\s(?=\()/gi, ""));
   if (!final || /^okl[^(]*\(\s*[\d.]+%?[\s,].*%/i.test(code)) return null; // Only the first number keeps its decimals when it is in percent.
   const given = cssOf({ type: "color", final });
-  const isExact = final.colorSpace === "srgb" && !code.includes("%");
+  const channels = (code.match(/none|[\d.]+%?/gi) ?? []).slice(0, 3); // Not the transparency behind them.
+  const isExact = final.colorSpace === "srgb" && !channels.some((channel) => channel.endsWith("%"));
   return isExact ? given === css : given.slice(7) === css.slice(7) && canBe(final.colorSpace, final.components, css.slice(0, 7));
 }
 
@@ -141,7 +144,7 @@ function rowsOf({ line, lines }) {
 function isInIndex(index, field) {
   let at = index;
   for (const step of field.replace(/\[(\d+)\]/g, ".$1").split(".")) {
-    const isThere = Array.isArray(at) ? /^\d+$/.test(step) && Number(step) < at.length : isObject(at) && Object.hasOwn(at, step);
+    const isThere = Array.isArray(at) ? /^(?:0|[1-9]\d*)$/.test(step) && Number(step) < at.length : isObject(at) && Object.hasOwn(at, step);
     if (!isThere) return false;
     at = at[step];
   }
@@ -229,8 +232,11 @@ export function checkImport(markdown, system) {
       const [first, ...others] = wanted.map((name) => cells[columns.indexOf(name)] ?? "");
       const label = wanted === STATEMENTS && isFilled(first) ? `row ${first.slice(0, 40)} (line ${line})` : `line ${line}`;
       if (wanted === STATEMENTS) statements.push(label);
+      const isEmpty = (cell, i) => !wanted.includes(columns[i]) && !isFilled(cell);
       if (cells.length !== columns.length) add("row-incomplete", label, `This row has ${cells.length} cells instead of ${columns.length}. It needs a | at its beginning and its end, and a | inside a text needs a backslash before it. Text below the table needs an empty line before it.`);
-      else if (wanted === SOURCES) addSource(line, first, ...others);
+      else if (cells.some(isEmpty)) add("row-incomplete", label, `Nothing stands under ${head.cells.filter((_, i) => isEmpty(cells[i], i)).map((name, i) => name || `column ${i + 1}`).join(" and ")}. Fill it, or take the column out.`);
+      if (cells.length !== columns.length) continue;
+      if (wanted === SOURCES) addSource(line, first, ...others);
       else statements[statements.length - 1] = { label, number: first, statement: others[0], source: others[1], place: others[2] };
     }
   }

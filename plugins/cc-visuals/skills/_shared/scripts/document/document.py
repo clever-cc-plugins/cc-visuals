@@ -65,6 +65,7 @@ from weasyprint.urls import URLFetcher
 
 DPI = 110  # Of the page images.
 LONGEST_SIDE = 6000  # Of a page image in pixels. A huge page would need more memory than there is.
+MOST_PAGES = 500  # Of an existing PDF that is shown. More would take minutes.
 PICTURE_DPI = 200  # Pictures with more pixels are reduced to this.
 VARIANT = "pdf/ua-1"
 
@@ -148,7 +149,9 @@ def build_or_explain(document, kit, images):
 
 def draw_page(page, folder, number):
     file = folder / f"page-{number:02}.png"
-    page.render(scale=min(DPI / 72, LONGEST_SIDE / max(page.get_size()))).to_pil().save(file)
+    bitmap = page.render(scale=min(DPI / 72, LONGEST_SIDE / max(page.get_size())))
+    bitmap.to_pil().save(file)
+    bitmap.close()
     return str(file)
 
 
@@ -163,7 +166,7 @@ def page_text(page):
 
 
 def show(job):
-    """The picture and the text of each page, or None for a broken page."""
+    """The picture and the text of each page, or None for what cannot be read."""
     try:
         document = pypdfium2.PdfDocument(job["show"])
     except pypdfium2.PdfiumError as error:
@@ -171,14 +174,19 @@ def show(job):
         return {"problem": "it is protected with a password. Save a copy without one" if is_locked else str(error)}
     pages, texts = [], []
     with document:
+        if len(document) > MOST_PAGES:
+            return {"problem": f"it has {len(document)} pages, and at most {MOST_PAGES} are read at once. Split it into several files"}
         for index in range(len(document)):
+            picture = text = None
             try:
                 page = document[index]
-                found = draw_page(page, Path(job["imagesDir"]), index + 1), page_text(page) if job.get("text") else ""
+                picture = draw_page(page, Path(job["imagesDir"]), index + 1)
+                text = page_text(page) if job.get("text") else None
+                page.close()
             except pypdfium2.PdfiumError:
-                found = None, None
-            pages.append(found[0])
-            texts.append(found[1])
+                pass  # A page whose text fails keeps its picture.
+            pages.append(picture)
+            texts.append(text)
     return {"pages": pages, **({"texts": texts} if job.get("text") else {})}
 
 

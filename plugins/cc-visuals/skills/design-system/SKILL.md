@@ -78,7 +78,7 @@ Look for material before you ask: what the user named, logos, token files, style
    - **Short,** mostly for one person: basis, directions, one round of refinement, one color world, one or two uses.
    - **Full,** mostly for a company: also color worlds, rules for each kind of output, who approves, licences, official values.
 
-**If the look is finished already,** take it over completely: written rules by `references/from-manual.md`, a file with values by `references/import-values.md`, both together by the first. If the user wants nothing but posts, graphics or documents from it, a kit is enough: `/cc-visuals:visuals-onboarding`. First delete `drafts/basis.md` and the folders this leaves empty, if this run created them, and pass on its answers.
+**If the look is finished already,** take it over completely: written rules by `references/from-manual.md`, a file with values by `references/import-values.md`, both together by the first. If the user wants nothing but posts, graphics or documents from it, offer a kit as the shorter way. Only after a yes delete `drafts/basis.md` and the folders left empty, if this run created them, and call `/cc-visuals:visuals-onboarding` with its answers.
 
 ## Step 3: Basis
 
@@ -103,7 +103,7 @@ Only if wanted, by `references/website.md`.
 
 ## Step 7: Design kit
 
-Only if wanted for posts, graphics or documents. Call the skill `cc-visuals:visuals-onboarding` with the path of the index, what the kit is for, and the modes for bold and for quiet pieces. If there is a kit already, offer that it takes colors, fonts and logos from the system from now on. Never do it unasked.
+Only if wanted for posts, graphics or documents. Call the skill `cc-visuals:visuals-onboarding` with the path of the index, what the kit is for, and the modes for bold and for quiet pieces. If there is a kit, offer that it takes colors, fonts and logos from the system from now on. Never do it unasked.
 
 **Finished pieces,** also when the user asks for them after delivery, are made by other skills once there is a kit: `/cc-visuals:pdf-document` for documents, `/cc-visuals:social-post` for posts, `/cc-visuals:text-graphics` for graphics. A PDF needs a kit with a document template, so name documents when you call the onboarding. This skill draws sheets and website pages. It builds no print files, starts no browser of its own, and leaves no commands for the user to run.
 
@@ -113,7 +113,7 @@ If a wish fits none of these skills, such as a sticker, say so plainly and name 
 
 1. **Register** `design-system.md` in the project's `CLAUDE.md` under `## Context files`. Keep the columns of an existing table; a new one has Label, File and Summary. The Summary contains the words "design system". It must not contain "design kit". Show the line before you write it.
 2. **Clean up:** search the index, token files, rules, sheets and pages for `drafts/`. What one of them still uses there moves to its final place, and the path with it. Say what goes, then delete `design-system/drafts/`, with the pictures of others in it, and `design-system/overview/preview/`. Use `rm -r <folder>` as a command of its own, and delete only what this skill made. An earlier run's drafts are among that; a file you don't know is not. Then run `validate` once more.
-3. **Deliver:** where the system is, the overview picture with its complete path, what is derived, what is open, and the next step, such as step 7.
+3. **Deliver:** where the system is, the overview picture with its complete path, what is derived, what is open, and the next step.
 4. Feedback and learnings by the contract, with the tag `[cc-visuals:design-system]`.
 
 ## Fonts

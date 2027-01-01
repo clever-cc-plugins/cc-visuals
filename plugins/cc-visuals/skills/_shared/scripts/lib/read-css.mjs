@@ -82,7 +82,7 @@ export function readCss(css) {
     let isNewLine = false;
     let firstLine;
     for (let i = start; i < css.length; ) {
-      if (!open.length && ends.includes(css[i])) return { text: parts.join(""), end: i, firstLine };
+      if (!open.length && ends.includes(css[i])) return { text: parts.join(""), parts, end: i, firstLine };
       if (css.startsWith("/*", i)) {
         i = behindComment(i);
         isCut = true;
@@ -123,10 +123,11 @@ export function readCss(css) {
       }
       put(part);
     }
-    return open.length ? fail(open.at(-1).from, "this bracket is never closed") : { text: parts.join(""), end: css.length };
+    return open.length ? fail(open.at(-1).from, "this bracket is never closed") : { text: parts.join(""), parts, end: css.length };
   };
 
   const [found, skipped] = [[], []];
+  let nameless = 0; // Layers.
   let i = 0;
   const closeBlock = () => {
     if (!blocks.length) fail(i, "this } closes nothing");
@@ -140,9 +141,11 @@ export function readCss(css) {
     const pathTo = (name) => [...blocks.map(({ place }) => place), name];
     // Reads the value behind the colon.
     const take = (name, colon) => {
-      const { text, end } = readTo(colon + 1, ";}", { isValue: true });
-      const value = text.replace(/ ?! ?important$/i, "");
-      found.push({ path: pathTo(name), value, isImportant: value !== text, line: lineOf(start) });
+      const { parts, end } = readTo(colon + 1, ";}", { isValue: true });
+      const mark = parts.lastIndexOf("!"); // An escaped one is another part.
+      const isImportant = mark >= 0 && /^! ?important$/i.test(parts.slice(mark).join(""));
+      const value = (isImportant ? parts.slice(0, parts[mark - 1] === " " ? mark - 1 : mark) : parts).join("");
+      found.push({ path: pathTo(name), value, isImportant, line: lineOf(start) });
       i = end;
     };
     if (css.startsWith("//", i)) fail(i, "// starts no comment in CSS, so a browser skips what follows; write /* */");
@@ -159,7 +162,8 @@ export function readCss(css) {
         if (blocks.length >= MOST_LEVELS) throw tooDeep(lineOf(i));
         if (VARIABLE.test(text)) fail(start, `${text.slice(0, 40)} opens no rule of CSS; end it with a semicolon, or write its values as custom properties`);
         if (lacksSemicolon(text, blocks.some(({ place }) => !HOLDS_RULES.test(place)) ? firstLine : "")) fail(start, `a semicolon is missing in "${text.slice(0, 60)}", or a selector has to be written on one line`);
-        blocks.push({ place: text, start });
+        const isNameless = /^@layer$/i.test(text) && ++nameless > 1; // Each is a layer of its own.
+        blocks.push({ place: isNameless ? `${text} ${nameless}` : text, start });
         i++;
         continue;
       }

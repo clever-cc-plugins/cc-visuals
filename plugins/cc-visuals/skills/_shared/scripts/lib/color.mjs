@@ -40,7 +40,11 @@ export function toHex(colorSpace, components) {
 export const isInSrgb = (colorSpace, components) =>
   Object.hasOwn(SPACES, colorSpace) && SPACES[colorSpace](components.map((c) => (c === "none" ? 0 : c))).every((n) => n > -0.001 && n < 1.001);
 
-export const decimalsOf = (part) => (String(part).split(".")[1] ?? "").length;
+// JavaScript writes a small number with an exponent, such as 1e-7.
+export const decimalsOf = (part) => {
+  const [digits, exponent = 0] = String(part).split("e");
+  return Math.max(0, (digits.split(".")[1] ?? "").length - exponent);
+};
 // Whether a code of six digits can be the color of components that may be rounded: it has to lie between the colors that
 // the components can have been, give or take 1, because some tools cut the code off instead of rounding it. Each component
 // is as exact as its own decimals, or as `decimals` if they are more.

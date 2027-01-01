@@ -231,7 +231,7 @@ export function readYaml(written, first = 1) {
     }
     return found;
   };
-  const root = block(0);
+  const root = /^[[{]/.test(rows[0].text) ? valueOf(rows[0].text, rows[0], -1, false) : block(0);
   if (at < rows.length) throw new ReadError(rows[at].line, "this line does not fit the lines above it: its indentation belongs to no group, or it continues a value, which is not read");
   return { root, lines };
 }

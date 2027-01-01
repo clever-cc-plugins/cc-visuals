@@ -37,7 +37,7 @@ const isBase = (path) => {
   const place = placeOf(path);
   return !place.length || (place.length === 1 && /^@theme(?: (?:inline|static|default|reference))*$/i.test(place[0])) || selectorsOf(place).some(isRoot);
 };
-// Whether nothing else for the whole page goes before it in its file.
+// Whether nothing else for the whole page goes before it, wherever that stands.
 const isStrongest = (path) => !path.some(isLayer) && (path.length < 2 || selectorsOf(placeOf(path)).some((selector) => /^:(?:root|host)$/i.test(selector.trim())));
 
 // Whether a place sets its values on the element of the whole page, if its conditions hold.
@@ -142,7 +142,10 @@ export function finder(sources, unread) {
     if (own && own !== beside && !isBase(start.path) && isOnRoot(start.path) && layersOf(start.path) === layersOf((beside ?? [...base.values()][0]?.[0] ?? start).path)) return { source: own };
     const firstOfEach = [...base.values()].map(([first]) => first);
     if (beside) {
-      const rivals = isBase(beside.path) && !isStrongest(beside.path) ? [...base].filter(([key]) => key !== sameKey(beside)).flatMap(([, found]) => found.filter(({ file }) => file === beside.file).slice(0, 1)) : [];
+      // Nothing tells which of two files comes last.
+      const canWin = ({ file, path }) => !isStrongest(beside.path) || (file !== beside.file && isStrongest(path));
+      const rivals = isBase(beside.path) ? [...base].filter(([key]) => key !== sameKey(beside)).flatMap(([, found]) => found.find(canWin) ?? []) : [];
+      if (rivals.some(({ file }) => file !== beside.file)) throw new Reason(`${several(name, [beside, ...rivals]).message}; files that are never used together, such as one for each mode, each need a mapping of their own`);
       if (rivals.length) throw several(name, [beside, ...rivals]);
       if (!isBase(beside.path)) return { source: beside };
     } else if (firstOfEach.length > 1) throw several(name, firstOfEach);

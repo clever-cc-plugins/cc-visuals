@@ -13,7 +13,7 @@ Read this when the look is written down in a manual, a brand sheet or another do
 ## 2. Settle the scope
 
 1. What the system is for, as in step 2 of the SKILL.md.
-2. **May the manual be quoted in this project?** The table and the rules document hold its wording. Find out whether the repository is public, or ask. If it is, offer to keep the table, or the whole folder, out of version control with a line in `.gitignore`. Settle this before the first row: what was committed stays in the history. The manual itself is not copied.
+2. **May the manual be quoted in this project?** The table and `design-system.md` both hold its wording. Find out whether the repository is public, or ask. If it is, say before the first row: only a line in `.gitignore` for the whole folder keeps both out, and not what Git tracks already (`git ls-files design-system`) or has in its history. For tracked files the user decides: take them out of version control, or agree to the wording being public. The manual itself is not copied.
 
 Keep documents, scope, the last step and the last page in `design-system/drafts/basis.md`, so that an interrupted run can go on.
 
@@ -29,7 +29,6 @@ Work in portions of about ten pages: read the text of each page, **then open its
 - **One row per statement,** in the order of the pages, a color with all its codes, as `#…` or `HEX …` for the check. One sentence can hold two, and a statement that needs two places is two rows.
 - **Keep the wording.** "Never", "at least", "only for" and every exception are the rule. If the rules document will have another language, add a column with the original.
 - **Codes and measures are copied from the text,** never typed from the picture. A value that stands only in a picture is read twice, independently; for a color `colors <picture of the page>` measures the area as well. If the readings differ, it is a question.
-- **Codes of one color,** such as HEX and RGB, have to mean the same; otherwise it is a contradiction.
 - **Place:** write where the statement will go, even if the token or the section does not exist yet. `elsewhere:` is for what only a template can fulfil, `not taken over:` for what is no rule of the look, such as an address for orders. In doubt take it over.
 - **Pages without a statement,** such as a cover, go into the line for them.
 

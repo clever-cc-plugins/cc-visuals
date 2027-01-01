@@ -594,3 +594,23 @@ test("the command names what it cannot read", async () => {
   assert.equal(css.json.passedOver.length, 2);
   assert.match(css.json.passedOver[1], /--radius-pot = "0\.5rem"/);
 });
+
+test("YAML: a list or group on one line can be the whole file", () => {
+  assert.deepEqual(flat("---\n{ a: 1, b: { c: x } } # note\n", "yaml"), { a: 1, "b.c": "x" });
+  assert.deepEqual(flat("[a, b]", "yaml"), flat("- a\n- b", "yaml"));
+  for (const text of ["{ a: 1 } b", "{ a: 1 }\nb: 2", "{ a: 1,\n  b: 2 }", "[a]: 1"]) assert.throws(() => readValues(text, "yaml"), /^ReadError|line \d/, text);
+});
+
+test("CSS: an escaped ! is part of the value and no !important", () => {
+  const read = (text) => readValues(`:root{${text}}`, "css").values.map(({ value }) => value);
+  assert.deepEqual(read("--a:x\\!important;--a:serif"), ["serif"]);
+  assert.deepEqual(read("--a:x\\!important"), ["x\\!important"]);
+  for (const end of ["!important", " ! important", "!/* x */IMPORTANT", " !important "]) assert.deepEqual(read(`--a:x${end};--a:serif`), ["x"], end);
+  assert.deepEqual(read("--a:x\\\\!important;--a:serif"), ["x\\\\"]);
+});
+
+test("CSS: each layer without a name is a layer of its own", () => {
+  const { values, passedOver } = readValues("@layer{:root{--x:1 !important}} @layer a{:root{--x:3}} @layer{:root{--x:2 !important}} @layer a{:root{--x:4}}", "css");
+  assert.deepEqual(values.map(({ path, value }) => [path[0], value]), [["@layer", "1"], ["@layer a", "4"], ["@layer 2", "2"]]);
+  assert.deepEqual(passedOver.map(({ value }) => value), ["3"]);
+});

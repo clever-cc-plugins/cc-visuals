@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { changeKit, copyProject, documentPython, pdfInfo, pngSize, runCli, tempDir } from "./helpers.mjs";
+import { changeKit, copyProject, documentPython, pdfInfo, pluginRoot, pngSize, runCli, tempDir } from "./helpers.mjs";
 
 const text = (body = "Text.", title = "T") => `---\ntitle: ${title}\nlang: en\ndocument:\n  template: leaflet\n  icon: anchor\n---\n\n${body}\n`;
 const refused = text("[x");
@@ -217,6 +217,29 @@ describe("document", { concurrency: 3 }, () => {
     assert.deepEqual(json.pages.map((file) => file && basename(file)), ["page-01.png", null, "page-03.png"]);
     assert.deepEqual(json.texts, ["", null, ""]);
     assert.deepEqual(json.errors.map(({ field }) => field), ["page 2"]);
+  });
+
+  test("pages refuses a PDF with more than 500 pages before it draws one", async () => {
+    const { path } = project({});
+    const make = (count, file) => documentPython("import pypdfium2\nd = pypdfium2.PdfDocument.new()\nfor _ in range(job[0]): d.new_page(9, 9)\nd.save(job[1])\nanswer = 1", [count, file]);
+    await make(501, path("long.pdf"));
+    const { code, stderr } = await runCli(["pages", path("long.pdf"), "--data", tempDir()]);
+    assert.equal(code, 2);
+    assert.match(stderr, /501 pages.*500.*[Ss]plit/);
+    await make(500, path("full.pdf"));
+    assert.equal((await runCli(["pages", path("full.pdf"), "--data", tempDir()])).json.pages.length, 500);
+  });
+
+  test("a page whose text cannot be read keeps its picture", async () => {
+    const { path } = project({});
+    await foreignPdf(path("a.pdf"));
+    const answer = await documentPython(`import pypdfium2
+tool = {}
+exec(Path(job["tool"]).read_text(encoding="utf-8").rsplit("print(json.dumps(main()))", 1)[0], tool)
+def fail(page): raise pypdfium2.PdfiumError("no text")
+tool["page_text"] = fail
+answer = tool["show"]({"show": job["file"], "imagesDir": job["folder"], "text": True})`, { tool: join(pluginRoot, "skills/_shared/scripts/document/document.py"), file: path("a.pdf"), folder: tempDir() });
+    assert.deepEqual([basename(answer.pages[0]), answer.texts], ["page-01.png", [null]]);
   });
 
   test("page images of other documents are cleared away after a week, and nothing else is", async () => {
