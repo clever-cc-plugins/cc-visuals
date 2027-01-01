@@ -36,6 +36,10 @@ export function toHex(colorSpace, components) {
   return `#${rgb.map((n) => Math.round(clamp(n, 0, 1) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
+// Whether sRGB can show a color, so that its hex code is the color itself. Rounded components may lie a little outside.
+export const isInSrgb = (colorSpace, components) =>
+  Object.hasOwn(SPACES, colorSpace) && SPACES[colorSpace](components.map((c) => (c === "none" ? 0 : c))).every((n) => n > -0.001 && n < 1.001);
+
 const round = (n) => Number(n.toFixed(4));
 const DEGREES = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 const NUMBER = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(%|deg|grad|rad|turn)?$/i;

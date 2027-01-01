@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { conflictFinding, editedFinding, leftoverFindings, writeGenerated } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/generated.mjs";
+import { conflictFinding, editedFinding, exportOf, leftoverFindings, writeGenerated } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/generated.mjs";
 import { conflict, filesIn, tempDir } from "./helpers.mjs";
 
 const binary = Buffer.from([1, 0, 13, 10, 2]);
@@ -64,7 +64,7 @@ test("a file that nobody recorded is not touched, unless it is what would be wri
 });
 
 test("a record that is damaged or not ours is a conflict of its own and protects every file", () => {
-  for (const foreign of [conflict, "null", "[]", "", '{"mine":1}', '{ "files": {}, "values": {} }', '{ "schema": 1, "files": 5, "values": {} }', '{ "schema": 1, "files": {}, "values": "x" }']) {
+  for (const foreign of [conflict, "null", "[]", "", '{"mine":1}', '{ "files": {}, "values": {} }', '{ "schema": 1, "files": 5, "values": {} }', '{ "schema": 1, "files": {}, "values": "x" }', '{ "schema": 1, "files": {}, "values": { "a": 5 } }', '{ "schema": 1, "files": {}, "values": { "a": null } }']) {
     const dir = tempDir();
     write(dir);
     writeFileSync(join(dir, "generated.json"), foreign);
@@ -185,6 +185,15 @@ test("an edit says what differs, also if it is only spacing or order", () => {
   assert.match(editedFinding(dir, "generated.json").detail, /not a record of this tool.*--replace generated\.json/);
 });
 
+test("a long file that differs in every line is compared in a moment", () => {
+  const dir = tempDir();
+  const text = (sign) => Array.from({ length: 60_000 }, (_, i) => `${sign} ${i}`).join("\n");
+  writeFileSync(join(dir, "theme.css"), text("a"));
+  const start = performance.now();
+  assert.match(editedFinding(dir, "theme.css", text("b")).detail, /59,?980 more lines/);
+  assert.ok(performance.now() - start < 5000, `${Math.round(performance.now() - start)} ms`);
+});
+
 test("new and dropped values are changes too", () => {
   const dir = tempDir();
   write(dir, files(), { values: { ink: "black", old: "1" } });
@@ -213,4 +222,56 @@ test("a file that is generated again after a pause is still known", () => {
   write(dir);
   write(dir, new Map([["theme.css", "a\nb\n"]]));
   assert.deepEqual(write(dir, new Map([["fonts/a.woff2", Buffer.from([9, 0])]])).written, ["fonts/a.woff2"]);
+});
+
+test("a record with a name of its own leaves the one of a website package alone", () => {
+  const dir = tempDir();
+  write(dir);
+  const before = read(dir, "generated.json");
+  const own = (text, more) => writeGenerated(dir, new Map([["a.json", text]]), { values: { a: text }, replace: [], record: "a.generated.json", ...more });
+  assert.deepEqual(own("1\n"), { written: ["a.json"], edited: [], changes: [], leftover: [], leftoverChanged: [], conflicts: [] });
+  assert.deepEqual(own("2\n").changes, [{ name: "a", from: "1\n", to: "2\n" }]);
+  assert.equal(read(dir, "generated.json"), before);
+  assert.deepEqual(write(dir).changes, []);
+  writeFileSync(join(dir, "a.json"), "mine");
+  assert.deepEqual(own("3\n").edited, ["a.json"]);
+  assert.equal(exportOf(dir, "a.json", { a: "2\n" }, "a.generated.json").state, "edited");
+  assert.equal(exportOf(dir, "a.json", {}).state, "none");
+  writeFileSync(join(dir, "a.generated.json"), "{}");
+  assert.deepEqual(own("3\n").edited, ["a.json", "a.generated.json"]);
+});
+
+test("a trial gives the same answer as a real run and writes nothing", () => {
+  const dir = join(tempDir(), "new");
+  const options = { values: {}, replace: [], isTrial: true };
+  assert.deepEqual([writeGenerated(dir, files(), options).written, existsSync(dir)], [[], false]);
+  write(dir);
+  writeFileSync(join(dir, "theme.css"), "mine\n");
+  const before = filesIn(dir);
+  assert.deepEqual(writeGenerated(dir, files(), options).edited, ["theme.css"]);
+  writeGenerated(dir, files(), { ...options, replace: ["theme.css"] });
+  assert.deepEqual(filesIn(dir), before);
+});
+
+test("a run that breaks off before its record can be repeated, and protects the file until then", () => {
+  const dir = tempDir();
+  const run = (css) => write(dir, new Map([["theme.css", css]]), { values: { css } });
+  run("a\n");
+  const inTheWay = join(dir, `generated.json.${process.pid}.tmp`);
+  writeFileSync(inTheWay, "");
+  assert.throws(() => run("b\n"), /EEXIST/);
+  rmSync(inTheWay);
+  assert.equal(read(dir, "theme.css"), "b\n");
+  assert.deepEqual(run("c\n").edited, ["theme.css"]);
+  const { edited, changes } = run("b\n");
+  assert.deepEqual([edited, changes], [[], [{ name: "css", from: "a\n", to: "b\n" }]]);
+  assert.deepEqual(run("c\n").written, ["theme.css"]);
+});
+
+test("names of built-in properties in a record are names like any other", () => {
+  const dir = tempDir();
+  write(dir);
+  const record = read(dir, "generated.json").replace('"ink": "black"', '"ink": "black", "constructor": "1", "__proto__": "2"');
+  writeFileSync(join(dir, "generated.json"), record);
+  assert.deepEqual(write(dir).changes, [{ name: "constructor", from: "1", to: null }, { name: "__proto__", from: "2", to: null }]);
 });

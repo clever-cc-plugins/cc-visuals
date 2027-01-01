@@ -1,21 +1,21 @@
 #!/usr/bin/env node
-import { isUtf8 } from "node:buffer";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { isInside, isObject, pathTools, readRegular } from "./lib/assets.mjs";
+import { isInside, isObject, pathTools } from "./lib/assets.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
-import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeInside, writeManifest } from "./lib/export.mjs";
+import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
 import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
-import { RECORD, conflictFinding, editedFinding, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
+import { RECORD, conflictFinding, differenceIn, editedFinding, exportOf, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
+import { findUses, useFindings } from "./lib/find-uses.mjs";
 import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } from "./lib/graphic-files.mjs";
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
-import { importValues } from "./lib/import-values.mjs";
+import { importValues, namesIn, sortChanges, textsOf } from "./lib/import-values.mjs";
 import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -26,7 +26,7 @@ import { pageFiles } from "./lib/page-files.mjs";
 import { checkPages } from "./lib/pages.mjs";
 import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { EXTENSIONS, MOST_BYTES, TOO_LARGE, kindOf, readJsonTree, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
+import { EXTENSIONS, kindOf, readForeign, readJsonTree, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
@@ -45,7 +45,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   setup --pages [--install-library] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
   values <file.json, .yaml, .css or .md> [--under <path>]
-  import-values <mapping.json> --out <file.json> [--project <dir>] [--try]
+  import-values <mapping.json> --out <file.json> [--system <design-system.json>] [--project <dir>] [--try] [--replace]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -86,15 +86,6 @@ function writableFolder(out) {
   }
 }
 
-// The text of a file from elsewhere. Throws an error that says why it cannot be read.
-function readForeign(file) {
-  const { data, isTooLarge } = readRegular(file, MOST_BYTES);
-  if (isTooLarge) throw new Error(TOO_LARGE);
-  if (!data) throw new Error("this is no file");
-  if (!isUtf8(data)) throw new Error("the file is not in UTF-8; save it in this encoding");
-  return data.toString("utf8");
-}
-
 const noValuesIn = (type) => `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
 
 const readMapping = (file) => {
@@ -111,11 +102,13 @@ function readSources(mapping, file, project) {
   if (!files.length) fail("files", 'at least one file is required, such as { "main": "tokens.json" }');
   const tools = pathTools(dirname(resolve(file)), realpathSync(project), fail);
   const read = new Map();
+  const inputs = [file];
   for (const [name, path] of files) {
     const field = `files.${name}`;
     if (!/^[\w-]+$/.test(name)) fail(field, "a name of a file here uses letters, digits, hyphens and underscores");
     const target = tools.file(field, path, EXTENSIONS);
     if (!target) continue;
+    inputs.push(target);
     try {
       const found = readValues(readForeign(target), typeOfFile(target));
       if (!found.values.length) throw new Error(noValuesIn(typeOfFile(target)));
@@ -124,8 +117,54 @@ function readSources(mapping, file, project) {
       fail(field, `${path}: ${error.message}`);
     }
   }
-  return { read, errors };
+  return { read, errors, inputs };
 }
+
+// Writes the result of an import with a record beside it, which tells an edit by hand from a new version of the original.
+function writeImport(tokens, { root, out, system, isTrial, mayReplace }) {
+  const [folder, name] = [dirname(out), basename(out)];
+  const record = recordOf(name);
+  const [data, now] = [`${JSON.stringify(tokens, null, 2)}\n`, textsOf(tokens)];
+  const write = (more) => writeGenerated(folder, new Map([[name, data]]), { values: now, replace: [], record, ...more });
+  const refused = ({ conflicts, edited }) => [
+    ...conflicts.map(conflictFinding),
+    ...edited.map((each) => editedFinding(folder, each, data, { record, option: "--replace", instead: 'move the change to the project\'s own token file first, with "deviates" and the reason if the import has the name too' })),
+  ];
+  const replaced = (each) => ({
+    code: "generated-replaced",
+    severity: "warn",
+    page: 0,
+    text: each,
+    detail: `${each === record ? "This file is damaged or not a record of this tool" : "The file was changed after it was generated, or the tool did not write it"}. --replace ${isTrial ? "would overwrite" : "overwrites"} it.${each === record ? "" : differenceIn(folder, each, data)}`,
+  });
+
+  const trial = write({ isTrial: true });
+  if (trial.conflicts.length) return { isStopped: true, output: { findings: refused(trial) } };
+  let found;
+  try {
+    const json = JSON.parse(readForeign(out));
+    if (isObject(json)) found = textsOf(json);
+  } catch {
+    // Missing, or edited until it is no token file any more. The comparison of the files says so.
+  }
+  const last = exportOf(folder, name, found ?? {}, record);
+  const isCompared = last.state !== "none";
+  const gone = isCompared ? trial.changes.filter(({ to }) => to === null).map((change) => change.name) : [];
+  const lost = [...new Set([...namesIn(found ?? {}), ...gone])].filter((each) => !Object.hasOwn(now, each)); // A description among them is used by nobody.
+  const project = { root, out, system };
+  const findings = [...(mayReplace ? trial.edited.map(replaced) : refused(trial)), ...(lost.length ? useFindings(findUses(lost, namesIn(now), project), project) : [])];
+  const byHand = isCompared && found && trial.edited.includes(name) ? last.changes : [];
+
+  let isStopped = trial.edited.length > 0 && !mayReplace;
+  if (!isTrial && !isStopped) {
+    const late = refused(write({ replace: mayReplace ? [name, record] : [] })); // Something may have changed since the trial.
+    findings.unshift(...late);
+    isStopped = late.length > 0;
+  }
+  return { isStopped, output: { ...(findings.length && { findings }), ...(isCompared && { changes: sortChanges(trial.changes) }), ...(byHand.length && { byHand: sortChanges(byHand) }) } };
+}
+
+const recordOf = (name) => name.replace(/\.json$/, `.${RECORD}`);
 
 const MOST_SHOWN = 50;
 const MOST_RESOLVED = 20;
@@ -228,28 +267,43 @@ const commands = {
   },
   "import-values": {
     positionals: 1,
-    options: { out: { type: "string" }, project: kitOptions.project, try: { type: "boolean" } },
+    options: { out: { type: "string" }, system: { type: "string" }, project: kitOptions.project, try: { type: "boolean" }, replace: { type: "boolean" } },
     async run({ values, positionals: [file] }) {
-      if (!values.out || extname(values.out).toLowerCase() !== ".json") throw new UsageError("import-values needs --out <file.json>");
+      if (!values.out || extname(values.out) !== ".json") throw new UsageError("import-values needs --out <file.json>");
       if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist or is no file`);
       const root = realpathSync(values.project);
       const folder = realPlace(dirname(resolve(values.out)));
       const out = join(folder, basename(values.out));
       if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
-      if (!values.try && lstatSync(out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
+      if (/(^|\.)generated\.json$/i.test(basename(out))) throw new UsageError(`${values.out} is the name of a record of this tool; give the result another name`);
+      const system = values.system && realPlace(resolve(values.system));
+      if (system && !(isInside(root, system) && statSync(system, { throwIfNoEntry: false })?.isFile())) throw new UsageError(`${values.system} is no file in the project ${root}`);
+      const checkInputs = (inputs) => {
+        const taken = [out, join(folder, recordOf(basename(out)))].find((path) => existsSync(path) && inputs.some((input) => realpathSync.native(input) === realpathSync.native(path)));
+        if (taken) throw new UsageError(`${taken} is a file that the import reads, so nothing can be written there; give the result another name`);
+      };
+      checkInputs([file]); // Before it is read: it may be damaged.
       let mapping;
       try {
         mapping = readMapping(file);
       } catch (error) {
         return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
       }
-      const { read, errors } = readSources(mapping, file, root);
+      const { read, errors, inputs } = readSources(mapping, file, root);
+      checkInputs(inputs);
       if (errors.length) return { code: 1, output: { errors } };
       const result = importValues(mapping, read);
       const isComplete = !result.open.length && !result.problems.length;
-      const isWritten = isComplete && !values.try;
-      if (isWritten) writeInside(root, relative(root, out), `${JSON.stringify(result.tokens, null, 2)}\n`);
-      return { code: isComplete ? 0 : 1, output: { ...(isWritten && { file: values.out }), ...accountOf(result) } };
+      if (!isComplete) return { code: 1, output: accountOf(result) };
+      let written;
+      try {
+        written = writeImport(result.tokens, { root, out, system, isTrial: values.try, mayReplace: values.replace });
+      } catch (error) {
+        if (!error.syscall) throw error;
+        return { code: 1, output: { errors: [{ field: values.out, message: `this file or its record ${recordOf(basename(out))} cannot be read or written (${error.message}). Allow both for the files and their folder, then run the import again` }] } };
+      }
+      const { isStopped, output } = written;
+      return { code: isStopped ? 1 : 0, output: { ...(!isStopped && !values.try && { file: values.out }), ...output, ...accountOf(result) } };
     },
   },
   validate: {

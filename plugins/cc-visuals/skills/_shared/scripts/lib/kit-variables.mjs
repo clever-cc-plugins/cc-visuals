@@ -6,17 +6,17 @@ import { fontVariable } from "./kit-documents.mjs";
 import { graphicColors } from "./kit-graphics.mjs";
 import { cssName } from "./tokens.mjs";
 
-const plainCss = (css) => css.replace(/\/\*.*?(?:\*\/|$)/gs, " ").replace(/"[^"]*"|'[^']*'/g, '""');
+export const plainCss = (css) => css.replace(/\/\*.*?(?:\*\/|$)/gs, " ").replace(/"[^"]*"|'[^']*'/g, '""');
 
 // The CSS in the attributes and style elements of HTML or SVG. The text between the tags is none.
-function cssIn(markup) {
+export function cssIn(markup) {
   const source = markup.replace(/<!--.*?(?:-->|$)/gs, "");
   const tags = [...source.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^'">])*>/gi)].map(([tag]) => tag);
   const attributes = tags.flatMap((tag) => [...tag.matchAll(/=\s*(?:"([^"]*)"|'([^']*)')/g)].map(([, double, single]) => double ?? single));
   return [...attributes, ...[...source.matchAll(/<style\b[^>]*>(.*?)<\/style>/gis)].map(([, css]) => css)].map(plainCss).join("\n");
 }
 
-const definedIn = (css) => [...css.matchAll(/(?<![\w-])(--[^\s:;,(){}]+)\s*:|@property\s+(--[^\s{]+)/g)].map(([, name, property]) => name ?? property);
+export const definedIn = (css) => [...css.matchAll(/(?<![\w-])(--[^\s:;,(){}]+)\s*:|@property\s+(--[^\s{]+)/g)].map(([, name, property]) => name ?? property);
 
 // The names that `var()` asks for in vain. A fallback counts only when the name before it is missing.
 function missingIn(css, known) {

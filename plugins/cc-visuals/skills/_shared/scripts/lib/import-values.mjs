@@ -3,6 +3,7 @@
 import { dirname, join, normalize } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { isObject, isText } from "./assets.mjs";
+import { isInSrgb } from "./color.mjs";
 import { LONGEST, Reason, colorKey, convert, converterOf, cssOf, isReference } from "./convert-values.mjs";
 import { finder, mayRefer } from "./find-references.mjs";
 import { countKinds } from "./sum-values.mjs";
@@ -380,4 +381,52 @@ export function importValues(mapping, read) {
   }));
   const count = { taken: new Set(made.flatMap(({ source }) => source.members).filter((single) => !isOpen.has(single))).size, left: left.reduce((sum, line) => sum + line.count, 0), open: isOpen.size };
   return { tokens, count, taken, left, open, problems, resolved: [...resolved.values()], passedOver };
+}
+
+// A color as its hex code, if that says all of it, so that another notation is no change.
+function textOf({ $type, $value }) {
+  if (isReference($value)) return $value;
+  try {
+    if ($type === "color" && isInSrgb($value.colorSpace, $value.components)) return cssOf({ type: $type, final: $value });
+  } catch {
+    // No valid color. Only a file that somebody has written can have one.
+  }
+  return typeof $value === "string" ? $value : JSON.stringify($value);
+}
+
+// Every token by its name, with its value as a text. A description is an entry of its own, because it can say what the
+// value is for. No name of a token ends like that.
+const DESCRIPTION = ".$description";
+export function textsOf(tokens, path = []) {
+  const texts = Object.create(null);
+  for (const [key, node] of Object.entries(tokens)) {
+    if (!isObject(node) || (key.startsWith("$") && key !== "$root")) continue;
+    const name = [...path, key].join(".");
+    if (!Object.hasOwn(node, "$value")) Object.assign(texts, textsOf(node, [...path, key]));
+    else {
+      texts[name] = textOf(node);
+      if (isText(node.$description)) texts[name + DESCRIPTION] = node.$description;
+    }
+  }
+  return texts;
+}
+export const namesIn = (texts) => Object.keys(texts).filter((name) => !name.endsWith(DESCRIPTION));
+
+const MOST_CHANGES = 100;
+
+// What a reader needs of a list of { name, from, to }. A list that is too long is cut, and then `count` says how much there is.
+export function sortChanges(changes) {
+  const isToken = ({ name }) => !name.endsWith(DESCRIPTION);
+  const all = {
+    new: changes.filter((change) => isToken(change) && change.from === null).map(({ name }) => name),
+    changed: [],
+    gone: changes.filter((change) => isToken(change) && change.to === null).map(({ name }) => name),
+  };
+  const named = new Set([...all.new, ...all.gone]);
+  all.changed = changes.filter((change) => !named.has(isToken(change) ? change.name : change.name.slice(0, -DESCRIPTION.length)));
+  const lists = Object.entries(all);
+  return {
+    ...Object.fromEntries(lists.map(([kind, list]) => [kind, list.slice(0, MOST_CHANGES)])),
+    ...(lists.some(([, list]) => list.length > MOST_CHANGES) && { count: Object.fromEntries(lists.map(([kind, list]) => [kind, list.length])) }),
+  };
 }

@@ -10,6 +10,7 @@ A design system is a folder in the user's project. It says what a person or a co
 | `design-system.json`        | The index: where everything lies, fonts, logos, worlds  |
 | `system.tokens.json`        | The values as DTCG 2025.10 tokens                       |
 | `import.json`               | The mapping of an import, if values come from a file    |
+| `*.generated.json`          | The record of an import, beside the file that it made   |
 | `fonts/`, `logo/`, `icons/` | Only what has no better place in the project            |
 | `overview/`                 | The approved overview sheet: its source and its picture |
 | `website/`                  | What a coding agent needs to build the website          |
@@ -254,7 +255,7 @@ The files are read together, in the order of `tokens`. A copy of an original sta
 
 ### Importing values
 
-`import-values <mapping.json> --out <file.json> --project <project root>` makes a token file from any JSON, YAML or CSS file. `values <file>` shows what such a file holds. The mapping says what belongs where, and holds no values itself. It lies in the folder of the system, so that the import can be repeated. All names here are examples:
+`import-values <mapping.json> --out <file.json> --system <design-system.json> --project <project root>` makes a token file from any JSON, YAML or CSS file. `values <file>` shows what such a file holds. The mapping says what belongs where, and holds no values itself. It lies in the folder of the system, so that the import can be repeated. All names here are examples:
 
 ```json
 {
@@ -285,6 +286,23 @@ The files are read together, in the order of `tokens`. A copy of an original sta
 - `refer` is for roles and other colors that must refer to the palette. With `true`, the tool looks for the one color under `color` with this value. If several have it, name the one that is meant: `"refer": "color.ink"`. That color must be taken and have the same value. Two notations of one color are the same value, but a color beyond sRGB is not the same as the sRGB color that comes close to it.
 
 Values are converted only where the meaning stays the same. References stay references if their target is taken, and become the final value otherwise. The output counts the values that are `taken`, `left` and `open`, each entry of a list for itself, and names `problems` of the mapping. As long as a value is open or there is a problem, nothing is written and the exit code is 1. `--try` never writes. `passedOver` names what stands in the files but is no value. What cannot be converted is left out with a reason, and then stands in the rules in words or in the project's own token file.
+
+### A new version of the original
+
+Run the same import again, first with `--try`. The output shows under `changes` what is `new`, `changed` and `gone` since the last import. Each change has the value before and after it. Another notation of the same color is no change, except inside a shadow. A changed description is listed as `<name>.$description`. Of more than 100 names in a list the rest is only counted, under `count`. A change of the mapping counts like one of the original. There is no `changes` as long as a value is open or there is a problem, and none if no earlier import is recorded.
+
+The record lies beside the result: `given.tokens.json` has `given.tokens.generated.json`. Keep both together, also in version control. Nobody edits the result, and no formatter may touch it. What the project adds or changes stands in its own token file, which an import never touches. After the import run `validate --system`: a name that is new in the original may be one that the project has added itself, and then needs `deviates` or another name.
+
+| Code                   | Meaning                                                                                                     | What to do                                                                                                                                                                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generated-edited`     | the result was changed by hand, or has no good record; nothing was written                                  | show the user the difference; `byHand` lists the values that differ from the recorded import, if the record is good; `detail` shows the lines. Move what should stay to the project's own file, then replace the result with `--replace` after a yes |
+| `generated-replaced`   | with `--replace`: a file with edits by hand, or a damaged record, is overwritten; with `--try`, it would be | tell the user what is lost; `byHand` and `detail` as above                                                                                                                                                                                           |
+| `generated-conflict`   | a link or a folder is in the way                                                                            | do what `detail` says after asking what it is; `--replace` does not help here                                                                                                                                                                        |
+| `import-gone-used`     | a name is gone, but a role, another token file or a kit in the project still uses it                        | let it use another name, or add the token to the project's own file, before the import is written                                                                                                                                                    |
+| `import-unchecked`     | a file could not be searched for names that are gone                                                        | repair it, or search it yourself                                                                                                                                                                                                                     |
+| `import-users-unknown` | names are gone, but no system or kit was found that takes values from the file                              | name the index with `--system`, or ask the user who uses the file                                                                                                                                                                                    |
+
+`--system` names the index, and is needed only if it is not called `design-system.json`: systems with this name and kits with a `kit.json` are found in the whole project. A role counts as used as well if the system or a part of a kit cannot do without it. Texts, graphics and websites that use a name themselves are not searched.
 
 ## Roles
 

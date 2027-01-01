@@ -1,6 +1,8 @@
 // Reads any JSON, YAML or CSS file as one flat list of values, whatever its structure.
 
+import { isUtf8 } from "node:buffer";
 import { extname } from "node:path";
+import { readRegular } from "./assets.mjs";
 import { readCss } from "./read-css.mjs";
 import { readJson } from "./read-json.mjs";
 import { readYaml } from "./read-yaml.mjs";
@@ -11,6 +13,16 @@ export { kindOf };
 
 export const MOST_BYTES = 5 * 1024 * 1024;
 export const TOO_LARGE = "the file is larger than 5 MB, and no more is read; take out what holds no values of the design";
+
+// The text of a file from elsewhere. Throws an error that says why it cannot be read.
+export function readForeign(file) {
+  const { data, isTooLarge } = readRegular(file, MOST_BYTES);
+  if (isTooLarge) throw new Error(TOO_LARGE);
+  if (!data) throw new Error("this is no file");
+  if (!isUtf8(data)) throw new Error("the file is not in UTF-8; save it in this encoding");
+  return data.toString("utf8");
+}
+
 const MOST_VALUES = 50_000;
 const LONGEST_NAME = 2000; // Each value below a long name repeats it.
 

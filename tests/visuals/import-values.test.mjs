@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { importValues } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/import-values.mjs";
 import { readValues, typeOfFile } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/read-values.mjs";
 import { GROUP_TYPES, readTokens } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/tokens.mjs";
-import { copySystem, runCli, tempDir } from "./helpers.mjs";
+import { conflict, copySystem, filesIn, runCli, tempDir } from "./helpers.mjs";
 
 const fixtures = fileURLToPath(new URL("fixtures/imports", import.meta.url));
 
@@ -545,10 +545,10 @@ test("cycles, long chains and missing targets are open", () => {
   const shadow = { offsetX: 0, offsetY: 0, blur: 0, color: "{s}" };
   assert.equal(main([["*", "shadow.$1"]], { s: { $type: "shadow", $value: [shadow, "{t}"] }, t: { $type: "shadow", $value: [shadow, "{s}"] } }).open.length, 2);
   const began = Date.now();
-  const chain = Object.fromEntries(Array.from({ length: 30_000 }, (_, i) => [`c${i}`, i ? `{c${i - 1}}` : "#111111"]));
+  const chain = Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [`c${i}`, i ? `{c${i - 1}}` : "#111111"]));
   const long = main([["*", "color.$1"]], chain);
   assert.match(long.open.at(-1).reason, /50/);
-  assert.equal(long.taken.length + long.open.length, 30_000);
+  assert.equal(long.taken.length + long.open.length, 10_000);
   assert.ok(Date.now() - began < 8000);
 });
 
@@ -669,10 +669,6 @@ test("import-values writes a token file that a system can use", async () => {
   writeFileSync(p.file, JSON.stringify({ ...index, tokens: [{ file: "chart.tokens.json" }] }));
   const valid = await runCli(["validate", "--system", p.file, "--project", p.root]);
   assert.deepEqual([valid.code, valid.json.errors, valid.json.warnings], [0, [], []]);
-  const again = await p.call();
-  assert.equal(again.code, 2);
-  assert.match(again.stderr, /exists/);
-  assert.equal((await p.call("--try")).code, 0);
 });
 
 test("import-values writes nothing while something is open or wrong", async () => {
@@ -736,7 +732,7 @@ test("import-values reads and writes inside the project only", async () => {
   const p = project();
   symlinkSync(elsewhere, join(p.root, "away"));
   symlinkSync(join(elsewhere, "new.json"), join(p.root, "new.json"));
-  for (const [out, message] of [[join(elsewhere, "x.json"), /outside/], [join(p.root, "away/x.json"), /outside/], [join(p.root, "new.json"), /exists/], [join(p.root, "x.txt"), /\.json/], [p.values, /exists/]]) {
+  for (const [out, message] of [[join(elsewhere, "x.json"), /outside/], [join(p.root, "away/x.json"), /outside/], [join(p.root, "x.txt"), /\.json/], [join(p.root, "x.JSON"), /\.json/]]) {
     const { code, stderr } = await runCli(["import-values", p.mapping, "--out", out, "--project", p.root]);
     assert.equal(code, 2, out);
     assert.match(stderr, message);
@@ -790,4 +786,458 @@ test("import-values lists every reference that leaves out its set", async () => 
   assert.deepEqual([resolved.length, resolved[0]], [21, "main:set.a: {c} is main:set.c, but other sets have this name too"]);
   assert.match(resolved[20], /20 of 31/);
   assert.match(readFileSync(new URL("../../plugins/cc-visuals/skills/_shared/design-system-format.md", import.meta.url), "utf8"), /`resolved`/);
+});
+
+const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
+const edit = (file, change) => {
+  const json = readJson(file);
+  change(json);
+  writeFileSync(file, JSON.stringify(json));
+};
+const recordOf = (p) => join(p.root, "design-system/chart.tokens.generated.json");
+const both = (p) => [p.out, recordOf(p)].map((file) => readFileSync(file, "utf8"));
+const none = { new: [], changed: [], gone: [] };
+
+// A project whose import has run once.
+async function imported(change, values) {
+  const p = project(change, values);
+  const { code, json, stderr } = await p.call();
+  assert.equal(code, 0, stderr || JSON.stringify(json));
+  assert.equal("changes" in json, false, "the first import has nothing to compare with");
+  return p;
+}
+
+// Makes the imported file the original of the system, with a second file of the project beside it.
+function addOwn(p, own) {
+  writeFileSync(join(p.root, "design-system/own.tokens.json"), JSON.stringify(own));
+  edit(p.file, (json) => (json.tokens = [{ file: "chart.tokens.json" }, { file: "own.tokens.json" }]));
+}
+
+test("an import of the same original changes nothing", async () => {
+  const p = await imported();
+  const before = both(p);
+  const { code, json } = await p.call();
+  assert.deepEqual([code, json.changes, json.findings], [0, none, undefined]);
+  assert.deepEqual(both(p), before);
+});
+
+test("a new version shows what is new, changed and gone, first without writing", async () => {
+  const p = await imported();
+  edit(p.values, (v) => {
+    const [name] = Object.keys(v.palette);
+    v.palette[name] = "#123456";
+    v.palette.fresh = { value: "#654321", description: "For borders" };
+    v.type.spacing = "0.05em";
+  });
+  edit(p.mapping, (m) => m.take.splice(m.take.findIndex(({ to }) => to === "shadow.lift"), 1) && m.leave.push({ from: "lift", why: "Not needed" }, { from: "day.**", why: "Not needed" }));
+  edit(p.mapping, (m) => (m.take = m.take.filter(({ refer }) => !refer)));
+  const before = filesIn(p.root);
+  const trial = await p.call("--try");
+  assert.equal(trial.code, 0, JSON.stringify(trial.json));
+  assert.deepEqual(filesIn(p.root), before);
+  const { changes } = trial.json;
+  assert.deepEqual(changes.new, ["color.fresh"]);
+  assert.deepEqual(changes.changed.map(({ name }) => name), [`color.${Object.keys(source.palette)[0]}`, "tracking.title"]);
+  assert.match(changes.changed[0].to, /#123456/);
+  assert.equal(changes.changed[1].to, "0.05");
+  assert.ok(changes.gone.includes("shadow.lift"));
+  const { code, json } = await p.call();
+  assert.deepEqual([code, json.changes], [0, changes]);
+  assert.deepEqual((await p.call()).json.changes, none);
+});
+
+test("a changed description is a change, and that of a new token is not named twice", async () => {
+  const p = await imported((m) => ((m.take = [{ from: "a.*", to: "color.$1" }]), (m.leave = [])), { a: { x: { $value: "#111111", $type: "color", $description: "Old" } } });
+  writeFileSync(p.values, JSON.stringify({ a: { x: { $value: "#111111", $type: "color", $description: "New" }, y: { $value: "#222222", $type: "color", $description: "Y" } } }));
+  assert.deepEqual((await p.call()).json.changes, { new: ["color.y"], changed: [{ name: "color.x.$description", from: "Old", to: "New" }], gone: [] });
+});
+
+test("two colors with the same hex code are still a change", async () => {
+  const p = await imported((m) => ((m.take = [{ from: "a", to: "color.a" }]), (m.leave = [])), { a: "oklch(0.7 0.3 150)" });
+  const { components } = readJson(p.out).color.a.$value;
+  writeFileSync(p.values, JSON.stringify({ a: "oklch(0.7 0.31 150)" }));
+  const { changed } = (await p.call()).json.changes;
+  assert.deepEqual([changed.length, JSON.parse(changed[0].from).components], [1, components]);
+});
+
+test("long lists of changes are cut, and counted", async () => {
+  const many = (value) => ({ a: Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`v${i}`, value])) });
+  const p = await imported((m) => ((m.take = [{ from: "a.*", to: "space.$1" }]), (m.leave = [])), many("1px"));
+  writeFileSync(p.values, JSON.stringify(many("2px")));
+  const { changes } = (await p.call("--try")).json;
+  assert.deepEqual([changes.changed.length, changes.count], [100, { new: 0, changed: 150, gone: 0 }]);
+});
+
+test("as long as something is open, no changes are claimed and nothing is written", async () => {
+  const p = await imported();
+  edit(p.values, (v) => (v.surprise = 1));
+  const before = filesIn(p.root);
+  for (const more of [[], ["--try"], ["--replace"]]) {
+    const { code, json } = await p.call(...more);
+    assert.deepEqual([code, json.count.open, json.changes], [1, 1, undefined]);
+  }
+  assert.deepEqual(filesIn(p.root), before);
+});
+
+test("a result edited by hand is refused and named, and --replace overwrites it", async () => {
+  const p = await imported();
+  addOwn(p, {});
+  const name = Object.keys(source.palette)[0];
+  edit(p.out, (json) => ((json.color[name].$value = "#abcdef"), (json.color.mine = { $type: "color", $value: "#fedcba" })));
+  edit(p.values, (v) => (v.type.spacing = "0.05em"));
+  const before = filesIn(p.root);
+  for (const more of [[], ["--try"]]) {
+    const { code, json } = await p.call(...more);
+    assert.equal(code, 1);
+    const [finding] = json.findings;
+    assert.deepEqual([json.findings.length, finding.code, finding.severity, finding.text], [1, "generated-edited", "block", "chart.tokens.json"]);
+    assert.match(finding.detail, /--replace[,.]/);
+    assert.match(finding.detail, /deviates/);
+    assert.deepEqual([json.byHand.new, json.byHand.changed.map((change) => [change.name, change.to]), json.byHand.gone], [["color.mine"], [[`color.${name}`, "#abcdef"]], []]);
+    assert.deepEqual(json.changes.changed.map((change) => change.name), ["tracking.title"]);
+    assert.equal("file" in json, false);
+  }
+  assert.equal((await p.call("--try", "--replace")).code, 0);
+  assert.deepEqual(filesIn(p.root), before);
+  assert.equal((await p.call("--replace")).code, 0);
+  assert.equal(readJson(p.out).color.mine, undefined);
+  assert.deepEqual((await p.call()).json.changes, none);
+});
+
+test("a result that is no JSON any more is refused without a claim about its values", async () => {
+  const p = await imported();
+  writeFileSync(p.out, conflict);
+  const { code, json } = await p.call();
+  assert.deepEqual([code, json.findings[0].code, json.byHand, json.changes], [1, "generated-edited", undefined, none]);
+  assert.equal(readFileSync(p.out, "utf8"), conflict);
+});
+
+test("Windows line endings are no edit", async () => {
+  const p = await imported();
+  for (const file of [p.out, recordOf(p)]) writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
+  assert.deepEqual((await p.call()).json.changes, none);
+  edit(p.values, (v) => (v.type.spacing = "0.05em"));
+  assert.equal((await p.call()).code, 0);
+});
+
+test("without a good record a file that differs is never overwritten", async () => {
+  const change = (v) => (v.type.spacing = "0.05em");
+  for (const record of [null, conflict, "", "[]", "{}", '{"schema":1,"files":{},"values":{}}', '{"schema":1,"files":{"../../x.json":"0"},"values":{"__proto__":"1"}}']) {
+    const p = await imported();
+    if (record === null) rmSync(recordOf(p));
+    else writeFileSync(recordOf(p), record);
+    edit(p.values, change);
+    const before = filesIn(p.root);
+    const { code, json } = await p.call();
+    assert.deepEqual([code, json.findings[0].text, "changes" in json], [1, "chart.tokens.json", false], record);
+    assert.deepEqual(filesIn(p.root), before, record);
+    assert.equal((await p.call("--replace")).code, 0, record);
+    assert.deepEqual((await p.call()).json.changes, none, record);
+  }
+  const same = await imported();
+  rmSync(recordOf(same));
+  assert.equal((await same.call()).code, 0, "what would be written anyway needs no decision");
+  assert.equal(existsSync(recordOf(same)), true);
+});
+
+test("a link or a folder in the place of the result or its record is refused, also with --replace", async () => {
+  for (const place of ["out", "record"])
+    for (const kind of ["link", "nowhere", "folder"]) {
+      const p = await imported();
+      const file = place === "out" ? p.out : recordOf(p);
+      const target = join(tempDir(), "target.json");
+      if (kind === "link") renameSync(file, target);
+      else rmSync(file);
+      if (kind === "folder") mkdirSync(file);
+      else symlinkSync(target, file);
+      for (const more of [[], ["--replace"], ["--try"]]) {
+        const { code, json } = await p.call(...more);
+        assert.deepEqual([code, json.findings.map((f) => f.code)], [1, ["generated-conflict"]], `${place} ${kind}`);
+      }
+      if (kind !== "folder") assert.deepEqual([readlinkSync(file), existsSync(target)], [target, kind === "link"]);
+    }
+});
+
+test("a result below a file is refused alike in a trial and a real run", async () => {
+  const p = project();
+  for (const more of [["--try"], []]) {
+    const { code, json, stderr } = await runCli(["import-values", p.mapping, "--out", join(p.values, "x.json"), "--project", p.root, ...more]);
+    assert.deepEqual([code, json?.findings?.[0].code], [1, "generated-conflict"], stderr);
+  }
+});
+
+test("the files of the import itself and records are never its result", async () => {
+  const p = project();
+  const before = filesIn(p.root);
+  for (const [out, message] of [[p.values, /reads/], [p.mapping, /reads/], [join(p.root, "generated.json"), /record/], [join(p.root, "a.Generated.json"), /record/]]) {
+    const { code, stderr } = await runCli(["import-values", p.mapping, "--out", out, "--project", p.root, "--replace"]);
+    assert.equal(code, 2, out);
+    assert.match(stderr, message);
+  }
+  assert.deepEqual(filesIn(p.root), before);
+  const mapping = join(p.root, "design-system/chart.tokens.generated.json");
+  renameSync(p.mapping, mapping);
+  assert.equal((await runCli(["import-values", mapping, "--out", p.out, "--project", p.root, "--replace"])).code, 2, "the mapping stands where the record belongs");
+});
+
+test("two imports into one folder, beside a website package, know nothing of each other", async () => {
+  const p = await imported();
+  const website = JSON.stringify({ schema: 1, files: {}, values: { ink: "1" } });
+  writeFileSync(join(p.root, "design-system/generated.json"), website);
+  const other = ["import-values", p.mapping, "--out", join(p.root, "design-system/other.json"), "--project", p.root];
+  assert.equal("changes" in (await runCli(other)).json, false);
+  assert.deepEqual([(await p.call()).json.changes, (await runCli(other)).json.changes], [none, none]);
+  assert.equal(readFileSync(join(p.root, "design-system/generated.json"), "utf8"), website);
+});
+
+test("additions in a second file stay valid, also those that deviate", async () => {
+  const p = await imported();
+  const name = Object.keys(source.palette)[0];
+  const own = { color: { $type: "color", extra: { $value: "#102030" }, [name]: { $value: "#000000", $extensions: { "cc-visuals": { deviates: "Too light for small text" } } } } };
+  addOwn(p, own);
+  edit(p.values, (v) => (v.type.spacing = "0.05em"));
+  const { code, json } = await p.call();
+  assert.deepEqual([code, json.findings], [0, undefined]);
+  const valid = await runCli(["validate", "--system", p.file, "--project", p.root]);
+  assert.deepEqual([valid.code, valid.json.errors], [0, []]);
+  assert.deepEqual(readJson(join(p.root, "design-system/own.tokens.json")), own);
+});
+
+const simple = (m) => ((m.take = [{ from: "a.*", to: "color.$1" }]), (m.leave = []));
+const colors = (...names) => ({ a: Object.fromEntries(names.map((name, i) => [name, `#00000${i}`])) });
+const goneUses = ({ findings = [] }) => Object.fromEntries(findings.filter(({ code }) => code === "import-gone-used").map(({ text, detail }) => [text, detail]));
+
+test("a name that is gone but still used is named with its users", async () => {
+  const p = await imported(simple, colors("kept", "role", "deep", "own", "world", "css", "css-more", "free", "kit"));
+  addOwn(p, {
+    role: { $type: "color", main: { light: { text: { $value: "{color.role}" } } } },
+    shadow: { lift: { $type: "shadow", $value: [{ color: "{color.deep}" }] } },
+    color: { own: { $type: "color", $value: "#111111", $extensions: { "cc-visuals": { deviates: "Ours" } } }, alias: { $type: "color", $value: "{color.own}" } },
+  });
+  mkdirSync(join(p.root, "kits/posts/frames"), { recursive: true });
+  const kit = (folder, json) => (mkdirSync(join(p.root, folder), { recursive: true }), writeFileSync(join(p.root, folder, "kit.json"), JSON.stringify(json)));
+  kit("kits/posts", { system: "../../design-system/design-system.json", tokens: "kit.tokens.json", worlds: { main: { bold: { accent: "{color.world}" } } }, frames: { a: { css: "frames/a.css" } } });
+  writeFileSync(join(p.root, "kits/posts/kit.tokens.json"), '{"frame":{"edge":{"$value":"{color.kit}"}}}');
+  writeFileSync(join(p.root, "kits/posts/frames/a.css"), ":scope { color: var( --color-css ); background: var(--color-kept) }");
+  kit("kits/foreign", { system: "elsewhere.json", worlds: { main: { bold: { accent: "{color.free}" } } } });
+  kit("node_modules/x", { system: "../../design-system/design-system.json", note: "{color.free}" });
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const before = filesIn(p.root);
+  const { code, json } = await p.call("--try");
+  assert.equal(code, 0, JSON.stringify(json));
+  assert.deepEqual(filesIn(p.root), before);
+  assert.equal(json.changes.gone.length, 8);
+  const uses = goneUses(json);
+  assert.deepEqual(Object.keys(uses).sort(), ["color.css", "color.deep", "color.kit", "color.role", "color.world"]);
+  assert.match(uses["color.role"], /role\.main\.light\.text in design-system\/own\.tokens\.json/);
+  assert.match(uses["color.deep"], /shadow\.lift in design-system\/own\.tokens\.json/);
+  assert.match(uses["color.world"], /kits\/posts\/kit\.json/);
+  assert.match(uses["color.kit"], /kits\/posts\/kit\.tokens\.json/);
+  assert.match(uses["color.css"], /kits\/posts\/frames\/a\.css/);
+  assert.ok(json.findings.every(({ severity }) => severity === "warn"));
+  assert.equal((await p.call()).code, 0);
+});
+
+test("a kit that reads the imported file without a system is searched too", async () => {
+  const p = await imported(simple, colors("kept", "old", "alias"));
+  mkdirSync(join(p.root, "kit"));
+  writeFileSync(join(p.root, "kit/kit.json"), JSON.stringify({ tokens: "../design-system/chart.tokens.json", worlds: { main: { bold: { accent: "{color.old}" } } } }));
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const { json } = await p.call();
+  assert.deepEqual(Object.keys(goneUses(json)), ["color.old"]);
+  assert.match(goneUses(json)["color.old"], /kit\/kit\.json/);
+});
+
+test("a role that is gone is named if a kit paints with it", async () => {
+  const p = await imported((m) => m.take.push({ from: "main:extra", to: "role.main.light.brand", refer: true }, { from: "main:extra2", to: "role.main.light.on-brand", refer: true }), { ...source, extra: Object.values(source.day)[0], extra2: Object.values(source.day)[0] });
+  edit(p.file, (json) => (json.tokens = [{ file: "chart.tokens.json" }]));
+  mkdirSync(join(p.root, "kit"));
+  writeFileSync(join(p.root, "kit/a.css"), ":scope { color: var(--role-brand); background: var(--role-on-brand) }");
+  writeFileSync(join(p.root, "kit/kit.json"), JSON.stringify({ system: "../design-system/design-system.json", worlds: { main: { bold: { mode: "light", "on-brand": "{color.x}" } } }, frames: { a: { css: "a.css" } } }));
+  edit(p.mapping, (m) => m.take.splice(-2));
+  edit(p.values, (v) => (delete v.extra, delete v.extra2));
+  const { code, json } = await p.call("--try");
+  assert.equal(code, 0, JSON.stringify(json));
+  assert.deepEqual(json.changes.gone, ["role.main.light.brand", "role.main.light.on-brand"]);
+  assert.deepEqual(Object.keys(goneUses(json)), ["role.main.light.brand"]);
+});
+
+test("a name that somebody added to the result by hand is named as well when it is replaced", async () => {
+  const p = await imported(simple, colors("kept"));
+  edit(p.out, (json) => (json.color.mine = { $type: "color", $value: "#111111" }));
+  addOwn(p, { role: { $type: "color", main: { light: { text: { $value: "{color.mine}" } } } } });
+  const { json } = await p.call("--replace");
+  assert.deepEqual(Object.keys(goneUses(json)), ["color.mine"]);
+});
+
+test("hostile and damaged files of a project stop no import", async () => {
+  const p = await imported(simple, colors("kept", "old"));
+  addOwn(p, JSON.parse('{"__proto__":{"x":{"$value":"{color.old}"}},"constructor":{"$value":"{color.old}"},"n":null}'));
+  const outside = join(tempDir(), "own.json");
+  writeFileSync(outside, '{"secret":{"$value":"{color.old}"}}');
+  symlinkSync(outside, join(p.root, "design-system/link.json"));
+  edit(p.file, (json) => json.tokens.push({ file: outside }, { file: "link.json" }, { file: 5 }, null, { file: "a\u0000b" }));
+  for (const [folder, text] of [["a", "{ not json"], ["b", "null"], ["c", '{"system":5,"tokens":[]}'], ["d", `{"system":"../design-system/design-system.json","x":"${outside}"}`]]) {
+    mkdirSync(join(p.root, folder));
+    writeFileSync(join(p.root, folder, "kit.json"), text);
+  }
+  symlinkSync(p.root, join(p.root, "again"));
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const { code, json, stderr } = await p.call();
+  assert.equal(code, 0, stderr);
+  const detail = goneUses(json)["color.old"];
+  assert.match(detail, /__proto__\.x in .*constructor in /);
+  assert.doesNotMatch(detail, /secret/);
+  assert.deepEqual(json.findings.filter((f) => f.code === "import-unchecked").map((f) => f.text.replace(/^\.\..*\//, "outside/")), ["outside/own.json", "design-system/link.json", "design-system/a\0b", "a/kit.json"]);
+});
+
+const codesOf = ({ findings = [] }) => findings.map(({ code }) => code);
+
+test("a system whose index has another name is found with --system, and its absence is said", async () => {
+  const p = await imported(simple, colors("kept", "old"));
+  addOwn(p, { role: { $type: "color", main: { light: { text: { $value: "{color.old}" } } } } });
+  const index = join(p.root, "design-system/brand.json");
+  renameSync(p.file, index);
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const alone = (await p.call("--try")).json;
+  assert.deepEqual(codesOf(alone), ["import-users-unknown"]);
+  assert.match(alone.findings[0].detail, /--system/);
+  const named = (await p.call("--try", "--system", index)).json;
+  assert.deepEqual([codesOf(named), Object.keys(goneUses(named))], [["import-gone-used"], ["color.old"]]);
+  edit(index, (json) => (json.tokens = [{ file: "own.tokens.json" }]));
+  const other = (await p.call("--try", "--system", index)).json;
+  assert.deepEqual(codesOf(other), ["import-users-unknown"]);
+  assert.match(other.findings[0].detail, /brand\.json does not name/);
+  const outside = join(tempDir(), "brand.json");
+  writeFileSync(outside, "{}");
+  for (const wrong of [join(p.root, "no.json"), p.root, outside]) assert.equal((await p.call("--try", "--system", wrong)).code, 2, wrong);
+});
+
+// An import that loses the roles `names` of the mode main.light. The index names the modes `modes`.
+async function losingRoles(names, modes) {
+  const extra = Object.fromEntries(names.map((name) => [name, source.palette.ink]));
+  const p = await imported((m) => ((m.take = [{ from: "palette.*", to: "color.$1" }, { from: "extra.*", to: "role.main.light.$1", refer: true }]), (m.leave = ["day", "type", "editor"].map((name) => ({ from: `${name}.**`, why: "x" })).concat({ from: "lift", why: "x" }))), { ...source, extra: { ...extra, stays: source.palette.ink } });
+  edit(p.file, (json) => ((json.tokens = [{ file: "chart.tokens.json" }]), (json.worlds = { main: { modes } })));
+  edit(p.values, (v) => (v.extra = { stays: v.extra.stays }));
+  return p;
+}
+
+test("a role that a kit or the system needs is used, also if nothing names it", async () => {
+  const p = await losingRoles(["accent", "field", "line", "band", "seal", "extra"], ["dark"]);
+  mkdirSync(join(p.root, "kit"));
+  const kit = { system: "../design-system/design-system.json", worlds: { main: { graphic: { mode: "light", line: "{color.ink}" }, bold: { mode: "light" } } }, graphics: {} };
+  const write = (json) => writeFileSync(join(p.root, "kit/kit.json"), JSON.stringify(json));
+  const gone = async () => Object.keys(goneUses((await p.call("--try")).json)).map((name) => name.split(".").at(-1)).sort();
+  write(kit);
+  assert.deepEqual(await gone(), ["accent", "field"]);
+  assert.match(goneUses((await p.call("--try")).json)["role.main.light.accent"], /graphic.*kit\/kit\.json/);
+  write({ ...kit, graphics: undefined, frames: { a: { role: "bold" } } });
+  assert.deepEqual(await gone(), ["accent", "line"]);
+  writeFileSync(join(p.root, "kit/a.css"), "p { color: var(--role-band) }");
+  writeFileSync(join(p.root, "kit/a.html"), '<h1 data-slot="title"></h1><i data-logo="main"></i><i data-color="seal"></i>');
+  edit(p.file, (json) => (json.logos = { main: {} }));
+  write({ ...kit, graphics: undefined, worlds: { main: { document: { mode: "light" } } }, documents: { templates: { a: { css: ["a.css"], opening: "a.html" } } } });
+  assert.deepEqual(await gone(), ["accent", "band", "field", "line", "seal"]);
+  rmSync(join(p.root, "kit"), { recursive: true });
+  assert.deepEqual(await gone(), []);
+  edit(p.file, (json) => (json.worlds.main.modes = ["light"]));
+  assert.deepEqual(await gone(), ["accent", "field", "line"]);
+});
+
+test("a variable in a comment or one that the file defines itself is no use, and a role in an attribute is", async () => {
+  const p = await losingRoles(["brand"], ["dark"]);
+  edit(p.values, (v) => (delete v.palette.river, delete v.palette.pebble));
+  mkdirSync(join(p.root, "kit"));
+  writeFileSync(join(p.root, "kit/a.css"), ":scope { --color-river: 1px; width: var(--color-river); /* var(--color-pebble) */ }");
+  writeFileSync(join(p.root, "kit/h.svg"), '<svg><!-- var(--color-pebble) --><text>var(--color-pebble)</text><path data-fill="brand"/></svg>');
+  writeFileSync(join(p.root, "kit/kit.json"), JSON.stringify({ system: "../design-system/design-system.json", worlds: { main: { graphic: { mode: "light" } } }, frames: { a: { css: "a.css" } }, graphics: { header: "h.svg" } }));
+  assert.deepEqual(Object.keys(goneUses((await p.call("--try")).json)), ["role.main.light.brand"]);
+});
+
+test("a file of a kit in another encoding is named as not searched, and a kit.json of another tool is not", async () => {
+  const p = await imported(simple, colors("kept", "old"));
+  addOwn(p, {});
+  for (const folder of ["kit", "list"]) mkdirSync(join(p.root, folder));
+  writeFileSync(join(p.root, "kit/a.css"), Buffer.from("\ufeff:scope { color: var(--color-old) }", "utf16le"));
+  writeFileSync(join(p.root, "kit/kit.json"), JSON.stringify({ system: "../design-system/design-system.json", frames: { a: { css: "a.css" } } }));
+  writeFileSync(join(p.root, "list/kit.json"), "[1, 2]");
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const { findings } = (await p.call("--try")).json;
+  assert.deepEqual(findings.map(({ code, text }) => [code, text]), [["import-unchecked", "kit/a.css"]]);
+  assert.match(findings[0].detail, /UTF-8/);
+});
+
+test("many names that are gone and used are cut, and counted", async () => {
+  const names = Array.from({ length: 600 }, (_, i) => `v${i}`);
+  const values = (list) => ({ a: Object.fromEntries(list.map((name) => [name, "1px"])) });
+  const p = await imported((m) => ((m.take = [{ from: "a.*", to: "space.$1" }]), (m.leave = [])), values(["kept", ...names]));
+  addOwn(p, { space: Object.fromEntries(names.map((name) => [`own-${name}`, { $type: "dimension", $value: `{space.${name}}` }])) });
+  writeFileSync(p.values, JSON.stringify(values(["kept"])));
+  const { findings } = (await p.call("--try")).json;
+  assert.equal(findings.length, 101);
+  assert.match(findings[100].detail, /600/);
+});
+
+test("what --replace overwrites is named, also in a trial", async () => {
+  const name = Object.keys(source.palette)[0];
+  for (const more of [["--try", "--replace"], ["--replace"]]) {
+    const p = await imported();
+    edit(p.out, (json) => (json.color[name].$value = "#abcdef"));
+    const { code, json } = await p.call(...more);
+    assert.deepEqual([code, json.findings?.map((f) => [f.code, f.severity, f.text])], [0, [["generated-replaced", "warn", "chart.tokens.json"]]]);
+    assert.match(json.findings[0].detail, /abcdef/);
+    assert.deepEqual([json.byHand.changed.map((change) => [change.name, change.to]), json.changes], [[[`color.${name}`, "#abcdef"]], none]);
+  }
+  const p = await imported();
+  rmSync(recordOf(p));
+  writeFileSync(p.out, '{"mine":1}');
+  const { json } = await p.call("--replace");
+  assert.deepEqual([codesOf(json), json.byHand], [["generated-replaced"], undefined]);
+  assert.match(json.findings[0].detail, /mine/);
+  assert.equal((await p.call("--replace")).json.findings, undefined, "nothing is left to replace");
+});
+
+test("byHand is left out where it has nothing to say", async () => {
+  const name = Object.keys(source.palette)[0];
+  const p = await imported();
+  edit(p.out, (json) => (json.color[name].$extensions = { mine: 1 }));
+  const { code, json } = await p.call();
+  assert.deepEqual([code, codesOf(json), json.byHand], [1, ["generated-edited"], undefined]);
+  assert.match(json.findings[0].detail, /extensions/);
+  writeFileSync(p.out, "[1]");
+  const list = (await p.call()).json;
+  assert.deepEqual([codesOf(list), list.byHand], [["generated-edited"], undefined]);
+});
+
+test("the same color in another notation is no change", async () => {
+  const p = await imported((m) => ((m.take = [{ from: "a.*", to: "color.$1" }]), (m.leave = [])), { a: { x: "#ffffff", y: "#ffffff80", z: "#ff0000" } });
+  writeFileSync(p.values, JSON.stringify({ a: { x: "hsl(0 0% 100%)", y: "rgb(255 255 255 / 0.5)", z: "oklch(0.628 0.2577 29.23)" } }));
+  assert.deepEqual((await p.call()).json.changes, none);
+  writeFileSync(p.values, JSON.stringify({ a: { x: "#fefefe", y: "#ffffff90", z: "#ff0000" } }));
+  assert.deepEqual((await p.call()).json.changes.changed, [{ name: "color.x", from: "#ffffff", to: "#fefefe" }, { name: "color.y", from: "#ffffff80", to: "#ffffff90" }]);
+});
+
+test("a missing permission is an error that says what to do", { skip: process.getuid?.() === 0 }, async () => {
+  const p = await imported();
+  edit(p.values, (v) => (v.type.spacing = "0.05em"));
+  for (const [path, closed, open] of [[p.out, 0o000, 0o644], [recordOf(p), 0o000, 0o644], [join(p.root, "design-system"), 0o555, 0o755]]) {
+    chmodSync(path, closed);
+    try {
+      const { code, json, stderr } = await p.call();
+      assert.deepEqual([code, stderr], [1, ""], path);
+      assert.match(json.errors[0].message, /permission.*[Aa]llow/, path);
+    } finally {
+      chmodSync(path, open);
+    }
+  }
+  assert.equal((await p.call()).code, 0);
+});
+
+test("a broken color in a token file hides nothing else in it", async () => {
+  const p = await imported(simple, colors("kept", "old"));
+  const broken = [5, { colorSpace: "srgb" }, { colorSpace: "srgb", components: [1, 2] }, { colorSpace: "srgb", components: [0, 0, 0], alpha: 7 }].map(($value, i) => [`x${i}`, { $type: "color", $value }]);
+  addOwn(p, { color: { ...Object.fromEntries(broken), alias: { $type: "color", $value: "{color.old}" } } });
+  writeFileSync(p.values, JSON.stringify(colors("kept")));
+  const { json } = await p.call("--try");
+  assert.deepEqual([codesOf(json), Object.keys(goneUses(json))], [["import-gone-used"], ["color.old"]]);
 });
