@@ -61,8 +61,9 @@ The skill looks for rules, token files, style sheets, templates, logos, fonts an
 
 By the references of release 2: values by `import-values.md`, written rules by `from-manual.md`. They are used, not repeated. What differs from a takeover:
 
-- **The draft is a new folder** `design-system/`, or another free name. No existing file changes, and nothing registers the draft, so nobody works with two systems. `drafts/basis.md` in it marks the run as unfinished and says that it is an audit, so that either skill continues it correctly.
+- **The draft is a new folder** `design-system/`, or another free name. No existing file changes, and nothing registers the draft, so nobody works with two systems. `drafts/audit.md` in it marks an unfinished audit and notes how far it is. Both skills look for this file in the whole project, because the folder can have any name. Only `design-system-audit` continues it; `design-system` hands over to it.
 - **Contradictions are findings.** Only what blocks the draft is asked at once. Everything else is noted with the value used for now, and comes with the report.
+- **Files that repeat values,** such as a style sheet beside the token file, are compared with the draft before the report, as in 6.2. That is how contradictions between sources are found.
 - **No directions, no interview.** Gaps are findings, not reasons to design. What the format cannot do without, such as missing roles, is filled in as `derived` and listed.
 - **Overview sheet:** made as in release 1, because people notice mistakes in a picture that they miss in a list. It is approved only at the switch.
 
@@ -80,20 +81,28 @@ In the conversation: a verdict of two sentences, then at most five points, the m
 
 The user chooses what is repaired.
 
-- **In a draft** the repairs go into the draft itself.
+- **In a draft** the repairs go into the draft's own files. A value that comes from an import is overridden in the project's own token file with `deviates`, as in release 2, until the switch decides what becomes of the import.
 - **In a system that is in use** they follow `changing.md`: copies, before and after, one yes, new version.
 - **Repairs that do not change the look,** such as a missing licence, a wrong contrast figure or a dead path, can share one yes. Each change of the look is shown by itself. **(call)**
 
 ### 5.6 Switch
 
-Only for a converted system, and only after a yes to this table, with one row per old file:
+For every system in the format whose old files are still in use: one that was just converted, and one that `design-system` took over earlier. Old files are recognized by `sources`, by the mapping of an import and the table of a manual, and by a search for files that repeat the system's values. The user can ask for the switch alone; then `validate` and the comparison of 6.2 come first, without the rest of the audit. **(call)**
 
-| Fate                | When                                                           | What happens                                              |
-| ------------------- | -------------------------------------------------------------- | --------------------------------------------------------- |
-| **replaced**        | everything that uses it can use the new files                  | its users are changed, then it is deleted                 |
-| **stays as source** | the original is kept elsewhere, and updates come in through it | it stays untouched and is imported again, as in release 2 |
-| **stays as copy**   | a tool needs exactly this file or form                         | exception; its values have to agree with the system       |
-| **stays, not read** | a form the plugin does not cover, such as an Office template   | exception; the audit names it, and it is looked at by eye |
+It starts only after a yes to this table, with one row per old file:
+
+| Fate                | When                                                                                     | What happens                                              |
+| ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **replaced**        | everything that uses it can read the token file, the rules document or the website theme | its users are changed, then it is deleted                 |
+| **stays as source** | the original is kept elsewhere, and updates come in through it                           | it stays untouched and is imported again, as in release 2 |
+| **stays as copy**   | a tool needs exactly this file or form                                                   | exception; its values have to agree with the system       |
+| **stays, not read** | a form the plugin does not cover, such as an Office template                             | exception; the audit names it, and it is looked at by eye |
+
+**No export into old forms (call).** A style sheet or a script with names of its own therefore usually stays as a copy. That is the honest price of this release: less is replaced, but everything is watched. Generating such copies can follow later if the comparison turns out to be too much work.
+
+**When a source is replaced, its import ends.** The imported file and the project's own file become one token file, in which a value with `deviates` takes the place of the old one. Mapping and record go. The tool makes this file, and every value has to be the same as before. `sources` keeps where the values once came from.
+
+**A file can be a source and in use at the same time,** such as a local copy of a token file that scripts read. Its users are switched where that is possible. Otherwise it gets an entry as a copy as well. Where the system deviates from it on purpose, the audit names these values together with who still reads the old one.
 
 Order: change the users, try them, then delete.
 
@@ -156,11 +165,17 @@ Unused values are a remark, never a fault: a brand may own colors it seldom need
 }
 ```
 
-- **`copy`:** `compare` names a mapping in the form of release 2. Here it is read the other way round: the value in the file has to be the one of the token. The tool reports what differs, what is missing, and what in the file no line covers. Repairs in such a file are small edits by Claude, followed by the same comparison. A style sheet whose values are not custom properties has no `compare`; its colors and fonts are checked as in 6.3.
+- **`copy`:** the values in the file have to agree with the system. There are two ways to say which value belongs to which token, and one of them is required:
+  - **`compare`** names a mapping in the form of release 2, for JSON, YAML and custom properties in CSS. It is only read for the comparison, so several names in the file may stand for one token. The tool reports what differs, what is missing, and what no line covers.
+  - **`colors`** says it code by code, such as `{ "#2b4a6f": "color.slate" }`, for ordinary style sheets and scripts. If the token changes, its old code is reported. A color in the file that stands neither here nor under `values` is reported as well.
+
+  Repairs in such a file are small edits by Claude, followed by the same comparison.
+
+- **A later change of the system includes its copies.** `changing.md` reads `exceptions.json`, lists the copies among what depends on the system, and repairs and compares them in the same change. Otherwise every new color would break them without a word until the next audit.
 - **`unread`:** only named, with its date. The skill looks at a picture of it if there is one.
 - **`values`:** a color or a font family that is accepted at these places and no longer reported. `in` is required, so that an exception for one folder does not hide a mistake in another.
 - Every entry needs `why`. The tool names entries whose file or value is gone.
-- A source needs no entry: `sources` and the mapping of the import already say where it comes from, and a new import with `--try` shows whether it has moved on.
+- A source that nothing else reads needs no entry: `sources` and the mapping of the import already say where it comes from, and a new import with `--try` shows whether it has moved on.
 
 ### 6.3 Finished work
 
@@ -194,15 +209,16 @@ Never unasked. If the user wants it:
 
 ## 9. Parts
 
-| Part                                  | New or changed | Purpose                                                                                                                                                   |
-| ------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `skills/design-system-audit/SKILL.md` | new            | the course of section 5                                                                                                                                   |
-| its `references/`                     | new            | what is judged and how the report is written; finished work; the switch with its exceptions                                                               |
-| `_shared/design-system-format.md`     | changed        | `exceptions.json` and `audit.md`. It is already long, so its part about imports moves into a file of its own first                                        |
-| `_shared/scripts/`                    | changed        | one new command for 6.1 to 6.3 **(builder: one command or several)**                                                                                      |
-| `skills/design-system/SKILL.md`       | changed        | continues a draft of an audit correctly; sends "check our design system" to the new skill; points to the switch after a takeover of files that are in use |
-| `skills/visuals-onboarding/SKILL.md`  | changed        | only its description, if the trials show a wrong routing                                                                                                  |
-| documentation                         | changed        | by `docs/family-docs.md`                                                                                                                                  |
+| Part                                  | New or changed | Purpose                                                                                                                                    |
+| ------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skills/design-system-audit/SKILL.md` | new            | the course of section 5                                                                                                                    |
+| its `references/`                     | new            | what is judged and how the report is written; finished work; the switch with its exceptions                                                |
+| `_shared/design-system-format.md`     | changed        | `exceptions.json` and `audit.md`. It is already long, so its part about imports moves into a file of its own first                         |
+| `_shared/scripts/`                    | changed        | the checks of 6.1 to 6.3, and joining an import with the project's own tokens **(builder: one command or several)**                        |
+| `skills/design-system/SKILL.md`       | changed        | hands an unfinished audit, and "check our design system", to the new skill; points to the switch after a takeover of files that are in use |
+| its `references/changing.md`          | changed        | copies belong to what a change touches                                                                                                     |
+| `skills/visuals-onboarding/SKILL.md`  | changed        | only its description, if the trials show a wrong routing                                                                                   |
+| documentation                         | changed        | by `docs/family-docs.md`                                                                                                                   |
 
 **Triggers:** "check our design system", "audit our brand design", "clean up our design tokens", "our colors have drifted apart", "convert our design system and get rid of the old files". **Not:** taking over a manual or creating a look (`design-system`), changing one color on purpose (`design-system`), checking one post or PDF (their skills), auditing a Claude Code configuration.
 
@@ -215,11 +231,11 @@ Never unasked. If the user wants it:
 
 ## 11. Testing and acceptance
 
-- **Tool, test-first:** small invented projects with known faults: a near miss of a color, a code in the rules without a token, a copy that differs, an exception whose file is gone, a transparent form of a system color, an accepted color outside its folder, a large and a binary file.
+- **Tool, test-first:** small invented projects with known faults: a near miss of a color, a code in the rules without a token, a copy that differs, an exception whose file is gone, a transparent form of a system color, two names for one token in a copy, a source whose values are overridden, an accepted color outside its folder, a large and a binary file.
 - **Invented project with planted faults** and a list of the right answers, among them one cause with many places. Measured is what was found, what was missed, and what was reported wrongly.
 - **Invented healthy project:** the audit has to say that it is in good shape.
-- **Practical scenarios:** a grown system up to the switch, with a small build tool that needs its old file; stop after the report; a second audit after repairs; a system already in the format; a project with nothing but a logo; an interrupted run.
-- **Acceptance on real material, local only:** copies of projects A and B **(owner, 2026-12-27)**. The contradictions and the drift found by hand on 2027-01-02 have to be in the report, grouped by cause. Neither project gets a second unwatched place for its colors. The owner sees both reports.
+- **Practical scenarios:** a grown system up to the switch, with a small build tool that needs its old file; stop after the report; a second audit after repairs; a system already in the format; the switch alone, after an earlier takeover; a color change in a system with a copy; a project with nothing but a logo; an interrupted run.
+- **Acceptance on real material, local only:** copies of projects A and B **(owner, 2026-12-27)**. The contradictions and the drift found by hand on 2027-01-02 have to be in the report, grouped by cause. That list names private content, so it lies outside version control, in `.superpowers/sdd/2027-01-02-design-system-audit/`. Neither project gets a second unwatched place for its colors. The owner sees both reports.
 
 ## 12. Order of work
 
