@@ -1,0 +1,49 @@
+@layer base, layout, parts;
+@layer base {
+  *, ::before, ::after { box-sizing: border-box; }
+  html { scroll-padding-block-start: 7rem; }
+  body { margin: 0; background: var(--color-surface); color: var(--color-text); font: var(--weight-body) var(--size-body)/var(--leading-body) var(--font-body); }
+  :is(h1, h2, h3) { margin-block: var(--space-l) var(--space-s); font-family: var(--font-title); font-weight: var(--weight-title); line-height: var(--leading-title); text-wrap: balance; }
+  h1 { font-size: var(--size-title); }
+  p { margin-block: var(--space-s); max-inline-size: calc(0.85 * var(--measure-body)); }
+  a { color: var(--color-link); &:visited { color: var(--color-link-visited); } }
+  :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+  input, select, button { font: inherit; color: inherit; }
+  img { display: block; max-inline-size: 100%; block-size: auto; }
+}
+@layer layout {
+  .page { display: grid; grid-template-columns: [full-start] minmax(var(--space-m), 1fr) [text-start] minmax(0, 64rem) [text-end] minmax(var(--space-m), 1fr) [full-end]; }
+  .page > * { grid-column: text; }
+  .page > header, .page > footer { grid-column: full; padding: var(--space-s) var(--space-m); background: var(--color-field); }
+  .page > header { position: sticky; inset-block-start: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-s) var(--space-m); border-block-end: 1px solid var(--color-line); }
+  .cards { container-type: inline-size; padding: 0; margin: 0; }
+  .cards ul { display: grid; gap: var(--space-m); padding: 0; margin: 0; list-style: none; }
+  @container (inline-size > 40rem) { .cards ul { grid-template-columns: 2fr 1fr 1fr; } .cards li:first-child { grid-row: span 2; } }
+}
+@layer parts {
+  .skip { position: absolute; inline-size: 1px; block-size: 1px; padding: var(--space-s) var(--space-m); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip:focus { inline-size: auto; block-size: auto; clip-path: none; z-index: 5; background: var(--color-surface); }
+  .card { position: relative; isolation: isolate; padding: var(--space-m); border: 1px solid var(--color-line); overflow: hidden; }
+  .card > img { inline-size: 100%; aspect-ratio: 5 / 2; object-fit: cover; }
+  .card a::after { content: ""; position: absolute; inset: 0; }
+  .card a:focus-visible { outline: none; }
+  .card:has(a:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  .tag::before { content: "– "; }
+  .action { display: inline-block; padding: var(--space-s) var(--space-m); border: 2px solid var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); text-decoration: none; }
+  .action:visited { color: var(--color-on-accent); }
+  .action:hover { background: var(--color-surface); color: var(--color-accent); }
+  .action:hover:visited { color: var(--color-accent); }
+  [popover] { max-inline-size: 30rem; }
+  dialog { inline-size: 36rem; }
+  dialog, [popover] { padding: var(--space-m); border: 2px solid var(--color-accent); background: var(--color-surface); color: var(--color-text); }
+  .news { margin-block: var(--space-m); }
+  .news > div { overflow: hidden; border-block: 1px solid var(--color-line); }
+  .news ul { display: flex; flex-wrap: wrap; gap: var(--space-s) var(--space-m); padding: 0; list-style: none; }
+  .news input { inline-size: 1.5rem; block-size: 1.5rem; vertical-align: middle; }
+  @media (prefers-reduced-motion: no-preference) { .news:not(:has(:checked)) ul { flex-wrap: nowrap; inline-size: max-content; animation: pass 40s linear infinite; } }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-m); }
+  .fields label { display: block; }
+  .fields :is(input, select) { inline-size: 100%; min-block-size: 2.75rem; padding-inline: var(--space-s); border: 1px solid var(--color-line); border-radius: 0; background: var(--color-surface); }
+}
+@keyframes pass { from { translate: 100cqi 0; } to { translate: -100% 0; } }
+@media print and (orientation: portrait) { body { background: white; color: black; font-size: 11pt; } }

@@ -69,6 +69,7 @@ async function describe(session, kit, source, edited) {
   return {
     sha256: checksum(source),
     kitVersion: kit.version,
+    ...(kit.system && { systemVersion: kit.system.version }),
     pluginVersion: pluginVersion(),
     language,
     world,

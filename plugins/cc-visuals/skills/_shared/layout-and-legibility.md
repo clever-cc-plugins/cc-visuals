@@ -1,6 +1,6 @@
 # Layout and legibility
 
-_Last updated: 2026-12-24_
+_Last updated: 2027-01-01_
 
 Rules for the centre of a page, how to repair what the tool reports, and how to judge the picture. The frame, title, source line, page number and logo come from the kit and are not drawn.
 
@@ -122,8 +122,12 @@ Split into two pages when two messages compete, when the type would have to shri
 | `samples-stale`        | the kit was approved with another browser (warn)          | run `samples --compare`; it does not stop the post               |
 | `sample-shifted`       | something moved in a sample page                          | look at the sample; approve it again or repair the kit           |
 | `sample-changed`       | an element of a sample is new or gone                     | the same                                                         |
+| `look-changed`         | a color, another token, a font or a logo has changed      | look at `pictures`; approve again, or take the change back       |
 | `sample-unapproved`    | a sample that was never approved (warn)                   | look at it, then approve                                         |
+| `approval-damaged`     | `samples/approved.json` cannot be read (warn)             | repair it, or look at the samples and approve them again         |
 | `sample-invalid`       | a sample cannot be read                                   | repair the sample file                                           |
+
+`samples --compare` lists the pictures to look at under `pictures`, one entry for each page of a sample with a finding, and all pages after `look-changed`: `approved` is the approved picture, `now` the same page as it is today. `null` means that there is no such picture, because the page is new or gone, the sample cannot be drawn, or the file is missing in `samples/`. For `look-changed`, `validate` only warns and gives the number of changed values.
 
 ## Judging the picture
 

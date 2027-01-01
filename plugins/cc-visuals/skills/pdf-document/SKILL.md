@@ -32,6 +32,7 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 | `document <text.md> … --kit <kit> --project <root>`  | builds page images and checks everything; writes nothing into the project                    |
 | `document … --final`                                 | the same, then writes the PDF if nothing blocks                                              |
 | `samples --kit <kit> --project <root> --compare`     | has the look of the kit shifted?                                                             |
+| `samples --kit <kit> --project <root> --approve`     | records the look of the samples after the user's yes                                         |
 
 Options with `--final`: `--out <file.pdf>` for another place, with one text only. An existing PDF is never replaced by itself: `--replace` replaces one that this tool made, `--replace-protected` also one from another tool or with comments by readers, `--numbered` writes beside it under a name with a number.
 
@@ -40,7 +41,7 @@ Options with `--final`: `--out <file.pdf>` for another place, with one text only
 1. Recall learnings, then find the kit as the contract describes.
 2. **No kit, or `validate` reports no `documents`:** say that PDFs need templates in the design kit and offer `/cc-visuals:visuals-onboarding`; an existing kit only gets the missing part. With `--auto`, stop with this message and write nothing. Never make up a look.
 3. Run `setup --documents`. If something is missing, show what `nextSteps` says. The packages for Python (about 90 MB, once) you load after a yes with `setup --documents --install-documents`; programs and system libraries are installed by the user. With `--auto`, stop and name the command.
-4. Run `validate`. Read `kit.md`: its rules apply to every document, and its preferences decide the folder for PDFs, whether PDFs are kept in Git, and whether to stop before building.
+4. Run `validate`. If it warns with `look-changed`, follow "When the look has changed" in the contract before you go on. Read `kit.md`, and the rules of the design system if the kit refers to one. These rules apply to every document, and the preferences decide the folder for PDFs, whether PDFs are kept in Git, and whether to stop before building.
 
 ## Step 2: Read and choose
 

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slow crossings: notes from the river</title>
+<meta name="description" content="Notes on small ferries and the people who run them.">
+<link rel="canonical" href="https://ferry.example/">
+<link rel="icon" href="images/mark.svg">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top"><div>
+<a class="name" href="index.html">Slow crossings</a>
+<nav class="wide" aria-label="Main"><ul><li><a href="index.html" aria-current="page">Notes</a></li><li><a href="map.html">Map of all ferries</a></li><li><a href="about.html">About me</a></li></ul></nav>
+<nav class="narrow" aria-label="Main, small"><details><summary>Menu</summary><ul><li><a href="index.html" aria-current="page">Notes</a></li><li><a href="map.html">Map of all ferries</a></li><li><a href="about.html">About me</a></li></ul></details></nav>
+</div></header>
+<main id="content" tabindex="-1">
+<h1>The boat leaves when somebody waves</h1>
+<p>Some rivers have no bridge for thirty kilometres. There is a landing stage, a bell and a person with a cable ferry. I travel to these places and write down <a href="notes/bell.html">how a crossing works</a> when nobody is in a hurry.</p>
+<p><a class="button" href="notes/first.html">Read the first note</a> <a class="button second" href="map.html">Find a ferry</a></p>
+<h2>What a cable ferry needs</h2>
+<p>A cable ferry has no engine of its own. The water pushes against the hull, the cable holds it, and the boat slides sideways to the other bank. The skipper only turns the rudder, and a crossing takes about as long as a cup of tea with <em>one</em> biscuit. In spring the river is faster, so the boat leans further, and the passengers become quiet.</p>
+<ul><li>A river with a steady current</li><li>A cable across, or an anchor far upstream</li><li>Somebody who knows <strong>both</strong> banks</li></ul>
+<h3>Before you go</h3>
+<ol><li>Ask whether the water is too high.</li><li>Bring coins.</li><li>Ring the bell once.</li></ol>
+<h4>If nobody comes</h4>
+<p>Wait. <small>Lunch is from twelve to one.</small></p>
+<blockquote><p>You cannot be late for a ferry. You can only be early for the next one.</p></blockquote>
+<figure><img src="images/landing.svg" srcset="images/landing.svg 600w, images/landing-large.svg 1200w" sizes="100vw" width="600" height="240" alt="A flat ferry on its cable, halfway between two low banks"><figcaption>The ferry seen from the landing stage in the morning.</figcaption></figure>
+<h2>Crossings of this year</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Crossings of this year"><table><thead><tr><th scope="col">Month</th><th scope="col">River</th><th scope="col">Minutes on the water</th><th scope="col">Passengers beside me</th></tr></thead><tbody><tr><th scope="row">April</th><td>The wide one</td><td>9</td><td>Two dogs</td></tr><tr><th scope="row">June</th><td>The fast one</td><td>4</td><td>A tractor</td></tr></tbody></table></div>
+<h2>The log, as a file</h2>
+<pre tabindex="0"><code>month;river;minutes
+april;wide;9
+june;fast;4  # the current was so strong that the skipper did not say a word on the whole way</code></pre>
+<h2>More notes</h2>
+<div class="pair">
+<article class="teaser"><h3><a href="notes/bell.html">The bell</a></h3><p>Every landing stage has one, and no two sound alike. This is about the people who hear it from their kitchen, put down the spoon, and walk to the water in their slippers, whatever the weather is like.</p></article>
+<article class="teaser"><h3><a href="notes/night.html">At night</a></h3><p>There is no crossing after dark, unless there is.</p></article>
+</div>
+<details><summary>How do I count the minutes?</summary><p>From the last step on land to the first one on the other side.</p></details>
+<h2>Tell me about a ferry</h2>
+<form action="https://ferry.example/send" method="post">
+<label for="name">Your name</label><input id="name" name="name" autocomplete="name">
+<label for="title">Name of the ferry</label><input id="title" name="title" required aria-describedby="hint">
+<p id="hint">As it is written on the boat.</p>
+<fieldset><legend>Does it still run?</legend><label class="choice"><input type="radio" name="runs" value="yes" checked><span>Yes</span></label><label class="choice"><input type="radio" name="runs" value="no"><span>Not any more</span></label></fieldset>
+<label for="text">What should I know?</label><textarea id="text" name="text" rows="4"></textarea>
+<input type="hidden" name="action" value="send">
+<button class="button" name="submit">Send</button>
+</form>
+</main>
+<footer><p><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h20l-3 5H5z" fill="currentColor"/><path d="M12 3v11" stroke="currentColor" stroke-width="2" fill="none"/></svg> Written on paper first. <a href="imprint.html">Imprint</a> <span class="hidden">End of the page</span></p></footer>
+</body>
+</html>

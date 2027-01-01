@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Install playwright-core
+      - name: Install playwright-core and axe-core
         working-directory: plugins/cc-visuals
         run: npm ci --ignore-scripts
       - name: Install the browser, poppler and fonts for Arabic and Japanese

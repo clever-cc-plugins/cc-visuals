@@ -31,7 +31,8 @@ test("the plugin contains no design", () => {
 
 // Which documents exist is a matter of the kit. A name in quotes or in a path of the scripts would build one in.
 const types = "almanac|brochure|certificate|contract|cv|essay|exposé|factsheet|flyer|guide|handout|invoice|leaflet|letter|manual|memo|minutes|newsletter|offer|poster|protocol|report|resume|summary|thesis|whitepaper".split("|");
-const findTypes = (text) => [...text.matchAll(new RegExp(`["'\`/](${types.join("|")})s?(?:["'\`]|\\.html|\\.css)`, "gi"))].map((m) => m[0]);
+// `popover="manual"` is a value of HTML.
+const findTypes = (text) => [...text.replaceAll('"popover", "manual"', "").matchAll(new RegExp(`["'\`/](${types.join("|")})s?(?:["'\`]|\\.html|\\.css)`, "gi"))].map((m) => m[0]);
 
 test("the scripts know no type of document", () => {
   assert.equal(findTypes('if (template === "report") return "documents/letter.html"').length, 2);

@@ -89,7 +89,7 @@ const linear = (hex) =>
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
 
-const luminance = (hex) => linear(hex).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+export const luminance = (hex) => linear(hex).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 
 // The color seen where `front`, which may be translucent, lies on `back`.
 export function over(front, back) {
@@ -120,9 +120,11 @@ function toOklab([r, g, b]) {
   ];
 }
 
+// Where a color lies in OKLab, from black at 0 to white at 100 in the first value. `kind` as for `distance`.
+export const oklab = (hex, kind) => toOklab(kind ? DICHROMACY[kind].map((row) => row.reduce((sum, factor, i) => sum + factor * linear(hex)[i], 0)) : linear(hex)).map((v) => 100 * v);
+
 // How different two colors look, 0 to about 100. `kind` is protan, deutan or nothing for normal vision.
 export function distance(a, b, kind) {
-  const seen = (hex) => toOklab(kind ? DICHROMACY[kind].map((row) => row.reduce((sum, factor, i) => sum + factor * linear(hex)[i], 0)) : linear(hex));
-  const [p, q] = [seen(a), seen(b)];
-  return 100 * Math.hypot(...p.map((v, i) => v - q[i]));
+  const [p, q] = [oklab(a, kind), oklab(b, kind)];
+  return Math.hypot(...p.map((v, i) => v - q[i]));
 }

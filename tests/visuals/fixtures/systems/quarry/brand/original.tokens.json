@@ -1,0 +1,146 @@
+{
+  "color": {
+    "$type": "color",
+    "slate": {
+      "100": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9255,
+            0.9373,
+            0.9412
+          ],
+          "hex": "#eceff0"
+        }
+      },
+      "300": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.6627,
+            0.702,
+            0.7216
+          ],
+          "hex": "#a9b3b8"
+        }
+      },
+      "500": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.3647,
+            0.4039,
+            0.4275
+          ],
+          "hex": "#5d676d"
+        }
+      },
+      "700": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.2039,
+            0.2353,
+            0.2549
+          ],
+          "hex": "#343c41"
+        }
+      },
+      "800": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.149,
+            0.1725,
+            0.1882
+          ],
+          "hex": "#262c30"
+        }
+      },
+      "900": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.1059,
+            0.1216,
+            0.1333
+          ],
+          "hex": "#1b1f22"
+        }
+      }
+    },
+    "white": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          1,
+          1,
+          1
+        ],
+        "hex": "#ffffff"
+      }
+    },
+    "lagoon": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.0588,
+          0.3725,
+          0.451
+        ],
+        "hex": "#0f5f73"
+      }
+    },
+    "mist": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.5608,
+          0.8157,
+          0.8706
+        ],
+        "hex": "#8fd0de"
+      }
+    },
+    "granite": {
+      "$value": "{color.slate.700}",
+      "$deprecated": "Use color.slate.700"
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "s": {
+      "$value": {
+        "value": 8,
+        "unit": "px"
+      }
+    },
+    "m": {
+      "$value": {
+        "value": 16,
+        "unit": "px"
+      }
+    },
+    "l": {
+      "$value": {
+        "value": 40,
+        "unit": "px"
+      }
+    }
+  },
+  "radius": {
+    "$type": "dimension",
+    "box": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    },
+    "button": {
+      "$value": {
+        "value": 2,
+        "unit": "px"
+      }
+    }
+  }
+}

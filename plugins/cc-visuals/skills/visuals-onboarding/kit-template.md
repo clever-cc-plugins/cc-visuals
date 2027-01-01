@@ -2,6 +2,8 @@
 
 <One sentence: for whom this look stands. Name the documents the rules come from, with their paths.>
 
+<With a design system: name its rules by their path and say that they hold for everything this file does not mention. Then leave out Character, Icon style and Fonts, and write into the other sections only what is special to frames, graphics and templates.>
+
 ## Character
 
 <Three to five words for what the look should feel like, each with what it means for a drawing and what it does not mean.>

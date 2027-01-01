@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { HEIGHT, WIDTH } from "./compose.mjs";
 import { isInside } from "./kit.mjs";
 
-function targetInside(dir, path) {
+// The place of a file below `dir`. Throws if a linked folder on the way leads elsewhere.
+export function targetInside(dir, path) {
   const target = join(dir, path);
   let folder = dirname(target);
   while (!existsSync(folder)) folder = dirname(folder);
@@ -101,6 +102,7 @@ export function writeManifest(dir, { kit, piece, browser, files }) {
     schema: 1,
     createdAt: new Date().toISOString(),
     kitVersion: kit.version,
+    ...(kit.system && { systemVersion: kit.system.version }),
     pluginVersion: pluginVersion(),
     browser: { kind: browser.kind, version: browser.version },
     form: piece.form,

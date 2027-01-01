@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "version": "2.1.0",
+  "rules": [
+    "design-system.md"
+  ],
+  "tokens": [
+    {
+      "file": "../brand/original.tokens.json",
+      "source": "original"
+    },
+    {
+      "file": "own.tokens.json",
+      "source": "own"
+    }
+  ],
+  "sources": {
+    "chart": {
+      "what": "Printed color chart",
+      "from": "Kept in the office",
+      "asOf": "2025-03"
+    },
+    "original": {
+      "what": "Token file of the design team",
+      "from": "Repository of the design team",
+      "asOf": "2026-11",
+      "copy": true
+    },
+    "own": {
+      "what": "Additions of this project"
+    }
+  },
+  "precedence": [
+    "chart",
+    "original",
+    "own"
+  ],
+  "fonts": [
+    {
+      "family": "Space Grotesk",
+      "file": "../brand/space-grotesk-latin-400-normal.woff2",
+      "weight": "400",
+      "style": "normal",
+      "license": "OFL-1.1",
+      "use": [
+        "website",
+        "documents"
+      ]
+    },
+    {
+      "family": "Space Grotesk",
+      "file": "../brand/space-grotesk-latin-700-normal.woff2",
+      "weight": "700",
+      "style": "normal",
+      "license": "OFL-1.1",
+      "use": [
+        "website",
+        "documents"
+      ]
+    },
+    {
+      "family": "Noto Sans CJK JP",
+      "installed": true,
+      "weight": "400 700",
+      "style": "normal",
+      "license": "OFL-1.1",
+      "use": [
+        "documents"
+      ]
+    }
+  ],
+  "fallbackFonts": [
+    "Noto Sans CJK JP"
+  ],
+  "logos": {
+    "main": {
+      "file": "../brand/logo.svg",
+      "alt": "Quarry",
+      "ground": "light"
+    },
+    "main-light": {
+      "file": "../brand/logo-light.svg",
+      "alt": "Quarry",
+      "ground": "dark"
+    }
+  },
+  "icons": {
+    "dir": "../brand/icons",
+    "license": "MIT",
+    "tags": "../brand/icon-tags.json"
+  },
+  "worlds": {
+    "stone": {
+      "use": "The company and everything without a topic of its own",
+      "modes": [
+        "light",
+        "dark"
+      ],
+      "logos": {
+        "dark": {
+          "main": "main-light"
+        }
+      }
+    },
+    "water": {
+      "use": "Lakes in old quarries",
+      "modes": [
+        "light",
+        "dark"
+      ],
+      "logos": {
+        "dark": {
+          "main": "main-light"
+        }
+      }
+    }
+  },
+  "defaultWorld": "stone"
+}

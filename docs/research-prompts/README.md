@@ -14,6 +14,12 @@ Ready-to-paste deep-research prompts that build the knowledge base for cc-visual
 
 Prompt 3 belongs to the second stage but is researched now, because it decides how the kit has to treat photos and headlines.
 
+## Prompts for later stages
+
+| #   | Research prompt                        | Feeds                                                                        | Best suited tools                                 |
+| --- | -------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------- |
+| 6   | [website-design.md](website-design.md) | Design system stage: website theme, sample pages, handover to a coding agent | General deep-research tools, in two or more tools |
+
 ## Prompts written later
 
 Supporting graphics for long texts, short explainer videos, designed PDF documents and presentations get their own prompt right before their stage. Platform rules and tools change too fast to research them this early. Prompt 1 already covers the common ground.
@@ -22,5 +28,5 @@ Supporting graphics for long texts, short explainer videos, designed PDF documen
 
 1. Open the prompt file.
 2. Paste the delimited prompt block into the deep-research feature of an AI tool (Claude, ChatGPT, Gemini, Perplexity, Consensus, Elicit, or similar). Running a prompt in more than one tool is encouraged, especially for prompts 1 and 2.
-3. Save the response as Markdown under `docs/research/research-results-<prompt-file-name>-by-<tool>.md`.
+3. Save the response as Markdown under `docs/research/research-result-<prompt-file-name>-by-<tool>.md`.
 4. Once results for all five are in, the design starts from `../skill-ideas.md` and the research files.

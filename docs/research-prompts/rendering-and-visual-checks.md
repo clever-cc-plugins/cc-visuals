@@ -3,7 +3,7 @@
 **For:** the plugin's technical core, which turns designed pages into image, PDF and later video files and checks them.
 **Why research helps:** the plugin runs on other people's machines. The rendering path decides which dependencies they must install, whether fonts and vector graphics survive, and which mistakes a program can catch before anyone looks at the result.
 
-Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-results-rendering-and-visual-checks-by-<tool>.md`.
+Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-result-rendering-and-visual-checks-by-<tool>.md`.
 
 ---
 

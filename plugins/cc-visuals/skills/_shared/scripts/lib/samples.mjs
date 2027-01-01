@@ -1,55 +1,46 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isObject } from "./assets.mjs";
 import { SetupError } from "./browser.mjs";
 import { lintCentre } from "./check-paint.mjs";
 import { checkGraphic } from "./check-graphic.mjs";
 import { runChecks } from "./checks.mjs";
-import { engineOf, runDocuments } from "./documents.mjs";
+import { engineOf, freshImagesFolder, runDocuments } from "./documents.mjs";
 import { pluginVersion, shoot, writeInside } from "./export.mjs";
+import { FolderError } from "./graphic-files.mjs";
 import { openGraphic, setGraphic } from "./graphic.mjs";
+import { compareLayout, measureLayout } from "./layout.mjs";
+import { compareLook, isLook, lookOf } from "./look.mjs";
 import { loadPiece } from "./piece.mjs";
 import { openPiece } from "./session.mjs";
 
-const TOLERANCE = 2;
 const FIGURE_TOLERANCE = 0.02;
 const inMm = (px) => Math.round((px / 96) * 254) / 10;
-const SIDES = ["x", "y", "width", "height"];
 const UNCHECKED = { code: "samples-unchecked", detail: "The samples were not checked, because PDF documents cannot be made on this system yet. Run setup --documents." };
 
 const folder = (kit) => join(kit.dir, "samples");
 
-function readApproved(kit) {
+// Null if nothing was approved yet. A damaged file is an error that names it.
+export function readApproved(kit) {
   const file = join(folder(kit), "approved.json");
-  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+  if (!existsSync(file)) return null;
+  try {
+    const approved = JSON.parse(readFileSync(file, "utf8"));
+    if (isObject(approved) && isObject(approved.layouts) && (!isObject(approved.look) || isLook(approved.look))) return approved;
+  } catch {
+    // Reported below, like a file that holds something else.
+  }
+  throw new FolderError(`${file} cannot be read, perhaps after a merge conflict. Repair it, or look at the samples and run samples --approve again.`);
 }
 
 const sampleNames = (kit) =>
   existsSync(folder(kit)) ? readdirSync(folder(kit)).filter((name) => ["piece.json", "graphic.svg", "document.md"].some((file) => existsSync(join(folder(kit), name, file)))).sort() : [];
 const documentFile = (kit, name) => join(folder(kit), name, "document.md");
+const pictureName = (i) => `approved-${String(i + 1).padStart(2, "0")}.png`;
 const isDocument = (kit) => (name) => existsSync(documentFile(kit, name));
 
 export const needsBrowser = (kit) => !sampleNames(kit).every(isDocument(kit));
-
-// Runs in the page. Position and size of every element, named by its place in the tree and its text.
-function measureLayout() {
-  const entries = [];
-  const visit = (parent, path) => {
-    [...parent.children].forEach((el, i) => {
-      const own = `${path}/${el.tagName.toLowerCase()}[${i}]`;
-      if (el.tagName !== "STYLE" && el.checkVisibility()) {
-        const r = el.getBoundingClientRect();
-        const text = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join("").trim();
-        const round = (n) => Math.round(n * 10) / 10;
-        entries.push({ key: `${own} ${text.slice(0, 30)}`.trim(), x: round(r.x), y: round(r.y), width: round(r.width), height: round(r.height) });
-      }
-      visit(el, own);
-      if (el.shadowRoot) visit(el.shadowRoot, own);
-    });
-  };
-  visit(document.body, "");
-  return entries;
-}
 
 // Opens a sample and hands the session to `use`. Resolves to blocking findings, if there are any.
 async function withSample(browser, kit, sample, use) {
@@ -95,19 +86,25 @@ async function buildDocuments(kit) {
   }
 }
 
+async function shootPages(session) {
+  const pages = [];
+  for (let i = 1; i <= session.pageCount; i++) pages.push(await shoot(session, i, 1, session.rules.canvas));
+  return pages;
+}
+
 export async function approveSamples(browser, info, kit) {
   const samples = sampleNames(kit);
   const [layouts, images, findings] = [{}, [], []];
   const documents = await buildDocuments(kit);
   for (const { sample, layout, pages = [], findings: found } of documents?.results ?? []) {
     layouts[sample] = layout;
-    pages.forEach((page, i) => images.push([`${sample}/approved-${String(i + 1).padStart(2, "0")}.png`, page]));
+    pages.forEach((page, i) => images.push([`${sample}/${pictureName(i)}`, page]));
     findings.push(...found.filter((f) => f.severity === "block").map((f) => ({ ...f, sample })));
   }
   for (const sample of samples.filter((name) => !isDocument(kit)(name))) {
     const blocking = await withSample(browser, kit, sample, async (session, piece) => {
       layouts[sample] = await session.page.evaluate(measureLayout);
-      for (let i = 1; i <= session.pageCount; i++) images.push([`${sample}/approved-${String(i).padStart(2, "0")}.png`, await shoot(session, i, 1, session.rules.canvas)]);
+      (await shootPages(session)).forEach((page, i) => images.push([`${sample}/${pictureName(i)}`, page]));
       const rules = piece ? [] : await checkGraphic(session, kit, { isExample: true });
       return [...session.findings, ...(await runChecks(session, kit, piece)), ...rules].filter((f) => f.severity === "block");
     });
@@ -119,35 +116,36 @@ export async function approveSamples(browser, info, kit) {
     for (const sample of samples)
       for (const name of readdirSync(join(folder(kit), sample)))
         if (/^approved-\d+\.png$/.test(name) && !written.has(`${sample}/${name}`)) rmSync(join(folder(kit), sample, name)); // Pages the sample no longer has.
-    const approved = { pluginVersion: pluginVersion(), browser: info ? { kind: info.kind, version: info.version } : null, ...(documents && { documents: documents.engine }), layouts };
+    const approved = { pluginVersion: pluginVersion(), browser: info ? { kind: info.kind, version: info.version } : null, ...(documents && { documents: documents.engine }), look: lookOf(kit), layouts };
     writeInside(folder(kit), "approved.json", `${JSON.stringify(approved, null, 2)}\n`);
   }
   return { samples, findings };
 }
 
-function compareLayout(before, after) {
-  const now = new Map(after.map((e) => [e.key, e]));
-  const known = new Set(before.map((e) => e.key));
-  const position = (e) => SIDES.map((s) => `${s} ${e[s]}`).join(", ");
-  const finding = (code, text, detail) => ({ code, severity: "block", page: 0, text, detail });
-  return [
-    ...before.flatMap((old) => {
-      const current = now.get(old.key);
-      if (!current) return [finding("sample-changed", old.key, "This element is gone.")];
-      if (SIDES.every((s) => Math.abs(old[s] - current[s]) <= TOLERANCE)) return [];
-      return [finding("sample-shifted", old.key, `Approved: ${position(old)}. Now: ${position(current)}.`)];
-    }),
-    ...after.filter((e) => !known.has(e.key)).map((e) => finding("sample-changed", e.key, "This element is new.")),
-  ];
+// Approvals from before the look was recorded have nothing to compare.
+const lookChanges = (kit, approved) => (isObject(approved?.look) ? compareLook(approved.look, lookOf(kit)) : []);
+
+// Each page of a sample as it was approved and as it is now. What does not exist is null.
+function picturesOf(kit, sample, isApproved, pages, imagesDir) {
+  const dir = join(folder(kit), sample);
+  const indexes = isApproved ? readdirSync(dir).map((name) => Number(name.match(/^approved-(\d+)\.png$/)?.[1]) - 1).filter((i) => existsSync(join(dir, pictureName(i)))) : [];
+  return [...new Set([...pages.keys(), ...indexes])].sort((a, b) => a - b).map((i) => {
+    const now = pages[i] ? join(imagesDir, `${sample}-${String(i + 1).padStart(2, "0")}.png`) : null;
+    if (now) writeFileSync(now, pages[i]);
+    return { sample, approved: indexes.includes(i) ? join(dir, pictureName(i)) : null, now };
+  });
 }
 
-// Resolves to null if there are samples that nobody has approved yet.
-export async function compareSamples(browser, kit) {
+// Resolves to null if there are samples that nobody has approved yet. The pictures of today go to the tool's
+// folder for images, never into the project.
+export async function compareSamples(browser, kit, data) {
   const samples = sampleNames(kit);
   if (!samples.length) return { samples, findings: [] };
   const approved = readApproved(kit);
   if (!approved) return null;
-  const findings = [];
+  const changes = lookChanges(kit, approved);
+  const findings = [...changes];
+  const pagesNow = new Map(); // Of the samples to show.
   const built = await buildDocuments(kit).catch((error) => {
     if (!(error instanceof SetupError)) throw error;
     return { results: samples.filter(isDocument(kit)).map((sample) => ({ sample, findings: [{ ...UNCHECKED, severity: "warn", page: 0 }] })) };
@@ -155,32 +153,57 @@ export async function compareSamples(browser, kit) {
   const documents = new Map(built?.results.map((result) => [result.sample, result]));
   for (const sample of samples) {
     const before = approved.layouts[sample];
-    if (!before) {
-      findings.push({ code: "sample-unapproved", severity: "warn", page: 0, sample, detail: "This sample is newer than the last approval and was not compared. Look at it and run samples --approve." });
-      continue;
-    }
+    let found;
     if (documents.has(sample)) {
-      const { layout, findings: found } = documents.get(sample);
-      findings.push(...(layout ? [...found.filter((f) => f.severity === "block"), ...compareLayout(before, layout)] : found).map((f) => ({ ...f, sample })));
-      continue;
+      const { layout, pages = [], findings: all } = documents.get(sample);
+      pagesNow.set(sample, pages);
+      found = before && layout ? [...all.filter((f) => f.severity === "block"), ...compareLayout(before, layout)] : all;
+    } else
+      found = await withSample(browser, kit, sample, async (session) => {
+        const shifts = before ? [...session.findings, ...compareLayout(before, await session.page.evaluate(measureLayout))] : [];
+        if (!before || shifts.length || changes.length) pagesNow.set(sample, await shootPages(session));
+        return shifts;
+      });
+    if (before) findings.push(...found.map((f) => ({ ...f, sample })));
+    else {
+      const reasons = found.map(({ code, text, detail }) => [code, text, detail].filter(Boolean).join(": ")).join(" ");
+      const next = pagesNow.get(sample)?.length ? "Look at it and run samples --approve." : `It cannot be drawn: ${reasons}`;
+      findings.push({ code: "sample-unapproved", severity: "warn", page: 0, sample, detail: `This sample is newer than the last approval and was not compared. ${next}` });
     }
-    const shifts = await withSample(browser, kit, sample, async (session) => [...session.findings, ...compareLayout(before, await session.page.evaluate(measureLayout))]);
-    findings.push(...shifts.map((f) => ({ ...f, sample })));
   }
-  return { samples, findings };
+  const shown = samples.filter((sample) => changes.length || findings.some((f) => f.sample === sample));
+  const imagesDir = shown.some((sample) => pagesNow.get(sample)?.length) ? freshImagesFolder(kit.dir, data) : null;
+  return { samples, findings, pictures: shown.flatMap((sample) => picturesOf(kit, sample, Boolean(approved.layouts[sample]), pagesNow.get(sample) ?? [], imagesDir)) };
+}
+
+// What `validate` says about the approval. Without samples there is nothing to compare or approve.
+export function checkLook(kit) {
+  let approved;
+  try {
+    approved = readApproved(kit);
+  } catch (error) {
+    if (!(error instanceof FolderError)) throw error;
+    return [{ code: "approval-damaged", field: "samples/approved.json", detail: error.message }];
+  }
+  const { length } = sampleNames(kit).length ? lookChanges(kit, approved) : [];
+  if (!length) return [];
+  return [{ code: "look-changed", field: "samples", detail: `${length} ${length === 1 ? "value" : "values"} of the look changed since the samples were approved. Run samples --compare to see them.` }];
+}
+
+// Says with what something was approved if that is not what draws now, or null. `engine` is that of the approval.
+export function otherTools(version, engine, info) {
+  if (!engine) return null;
+  const [then, now] = [`plugin ${version}, ${engine.kind} ${engine.version}`, `plugin ${pluginVersion()}, ${info.kind} ${info.version}`];
+  return then === now ? null : `${then}, this is ${now}`;
 }
 
 // `info` says what draws now: a browser, or WeasyPrint for documents.
 export function checkSamplesStale(kit, info) {
   const approved = readApproved(kit);
   const engine = info.kind === "WeasyPrint" ? approved?.documents : approved?.browser;
-  if (!engine) return [];
-  const [then, now] = [
-    `plugin ${approved.pluginVersion}, ${engine.kind} ${engine.version}`,
-    `plugin ${pluginVersion()}, ${info.kind} ${info.version}`,
-  ];
-  if (then === now) return [];
-  return [{ code: "samples-stale", severity: "warn", page: 0, detail: `The kit's samples were approved with ${then}, this is ${now}. Run samples --compare to see whether anything shifted.` }];
+  const other = otherTools(approved?.pluginVersion, engine, info);
+  if (!other) return [];
+  return [{ code: "samples-stale", severity: "warn", page: 0, detail: `The kit's samples were approved with ${other}. Run samples --compare to see whether anything shifted.` }];
 }
 
 // What `validate` says about the samples of document templates. Without uv or Pango it only says that.

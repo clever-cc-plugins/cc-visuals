@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -9,6 +10,11 @@ const pluginRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const SHELL = "chromium-headless-shell";
 const MIN_NODE = 22;
 
+// The most the tool sends to the browser at once. One message holds 100 MiB, in which a file takes a third more than its
+// own size. A larger one makes the browser close the connection.
+export const MOST_BYTES = 50_000_000;
+export const TOO_LARGE = `more than ${MOST_BYTES / 1e6} MB, which the browser cannot take`;
+
 export class SetupError extends Error {
   constructor(message, report) {
     super(message);
@@ -16,21 +22,23 @@ export class SetupError extends Error {
   }
 }
 
-export function findLibrary(dirs) {
+export function findLibrary(dirs, name = "playwright-core") {
   for (const dir of dirs) {
-    const path = join(dir, "node_modules/playwright-core");
+    const path = join(dir, "node_modules", name);
     if (existsSync(join(path, "package.json"))) return path;
   }
   return null;
 }
 
-const libraryPath = (dataDir) => findLibrary([pluginRoot, ...(dataDir ? [dataDir] : [])]);
+export const libraryPath = (dataDir, name) => findLibrary([pluginRoot, ...(dataDir ? [dataDir] : [])], name);
 
 export async function loadPlaywright(dataDir) {
   const path = libraryPath(dataDir);
   return path ? import(pathToFileURL(join(path, "index.mjs")).href) : null;
 }
 
+// Nothing the tool opens needs the network. Hints such as prerender would reach it without a request that could be stopped.
+const ARGS = ["--disable-lcd-text", "--host-resolver-rules=MAP * ~NOTFOUND"];
 const NO_SANDBOX = /no usable sandbox|suid sandbox/i;
 
 // Every browser is tried with its sandbox first. It is only given up for a browser
@@ -42,7 +50,7 @@ export async function tryLaunch(chromium) {
   const withoutSandbox = [];
   const attempt = async (kind, channel, chromiumSandbox) => {
     try {
-      const browser = await chromium.launch({ channel, chromiumSandbox, args: ["--disable-lcd-text"] });
+      const browser = await chromium.launch({ channel, chromiumSandbox, args: ARGS });
       return { browser, info: { kind, version: browser.version(), sandbox: chromiumSandbox }, failures };
     } catch (error) {
       failures.push(`${kind}: ${error.message.split("\n")[0]}`);
@@ -131,6 +139,8 @@ export async function setupReport({ dataDir, selfTest = false } = {}) {
     return report;
   }
   report.failures = failures;
+  // A browser puts a socket there, whose path the system limits to about 100 characters.
+  if (tmpdir().length > 70 && failures.some((failure) => failure.includes("has been closed"))) report.nextSteps.push(`A browser closed at once. The likely cause is the long path of the temporary folder, ${tmpdir()}: set TMPDIR to a shorter one, such as /tmp, and run setup again before you download anything.`);
   const binary = await shellBinary(library);
   if (!binary) {
     report.nextSteps.push("Run setup --install-browser to download a small headless Chromium into the home directory.");
@@ -139,6 +149,12 @@ export async function setupReport({ dataDir, selfTest = false } = {}) {
   report.missingLibraries = await missingLibraries(binary);
   report.nextSteps.push(`An administrator has to install the browser's system libraries once: ${await installDepsCommand(library)}`);
   return report;
+}
+
+// Checking website pages needs axe-core, which installations made before design systems do not have.
+export function pagesSetup(dataDir) {
+  const path = libraryPath(dataDir, "axe-core");
+  return { axe: { ok: Boolean(path), path }, nextSteps: path ? [] : ["Run setup --install-library to install axe-core, which checks website pages."] };
 }
 
 export async function installLibrary(dataDir) {

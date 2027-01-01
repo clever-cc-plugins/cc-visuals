@@ -3,7 +3,7 @@
 **For:** the skill that creates a single-image post, a document post or a series together with its post text.
 **Why research helps:** these posts deliver their whole value in the feed instead of sending readers elsewhere. The plugin must know what image, document and text each do best, so that they complement rather than repeat each other. Platform specifications also change often.
 
-Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-results-self-contained-social-posts-by-<tool>.md`.
+Paste the prompt below into a deep-research AI tool. Save the response as `docs/research/research-result-self-contained-social-posts-by-<tool>.md`.
 
 ---
 

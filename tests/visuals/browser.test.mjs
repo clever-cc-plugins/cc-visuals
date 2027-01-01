@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { describe, test } from "node:test";
 import { findLibrary, launch, parseLdd, sandboxWarnings, tryLaunch } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/browser.mjs";
 import { pluginRoot, runCli, tempDir } from "./helpers.mjs";
@@ -28,6 +29,65 @@ describe("setup and browser", { concurrency: 4 }, () => {
   test("the library is found in the first folder that has it", () => {
     assert.equal(findLibrary([tempDir()]), null);
     assert.equal(findLibrary([tempDir(), pluginRoot]), join(pluginRoot, "node_modules/playwright-core"));
+  });
+
+  test("a second library is looked up on its own", () => {
+    assert.equal(findLibrary([pluginRoot], "axe-core"), join(pluginRoot, "node_modules/axe-core"));
+    assert.equal(findLibrary([tempDir()], "axe-core"), null);
+  });
+
+  test("setup --pages reports axe-core", async () => {
+    const { code, json } = await runCli(["setup", "--pages"]);
+    assert.equal(code, 0);
+    assert.deepEqual(json, { pages: { axe: { ok: true, path: join(pluginRoot, "node_modules/axe-core") }, nextSteps: [] } });
+  });
+
+  test("an older installation without axe-core goes on working, and setup --pages names the next step", async () => {
+    const [plugin, data] = [join(tempDir(), "plugin"), tempDir()];
+    cpSync(pluginRoot, plugin, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
+    mkdirSync(join(data, "node_modules"));
+    symlinkSync(join(pluginRoot, "node_modules/playwright-core"), join(data, "node_modules/playwright-core"), "junction");
+    const cli = join(plugin, "skills/_shared/scripts/visuals.mjs");
+    const plain = await runCli(["setup", "--data", data], { cli });
+    assert.equal(plain.code, 0);
+    assert.deepEqual(Object.keys(plain.json), ["node", "library", "browser", "missingLibraries", "warnings", "nextSteps"]);
+    assert.deepEqual(plain.json.nextSteps, []);
+    const pages = await runCli(["setup", "--pages", "--data", data], { cli });
+    assert.equal(pages.code, 2);
+    assert.deepEqual(pages.json.pages.axe, { ok: false, path: null });
+    assert.match(pages.json.pages.nextSteps.join(), /--install-library/);
+  });
+
+  // Stands in for a browser that closed the connection but goes on running, which keeps the process of the tool alive.
+  test("a command ends when the browser is gone", { timeout: 20_000 }, async () => {
+    const [plugin, data] = [join(tempDir(), "plugin"), tempDir()];
+    cpSync(pluginRoot, plugin, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
+    const library = join(data, "node_modules/playwright-core");
+    mkdirSync(library, { recursive: true });
+    writeFileSync(join(library, "package.json"), "{}");
+    writeFileSync(join(library, "index.mjs"), 'const newContext = async () => { throw new Error("The browser has been closed\\nBrowser logs"); };\nexport const chromium = { launch: async () => (setInterval(() => {}, 1000), { version: () => "1", close: async () => {}, newContext }) };');
+    const image = join(data, "a.png");
+    writeFileSync(image, "x");
+    const { code, json } = await runCli(["colors", image, "--data", data], { cli: join(plugin, "skills/_shared/scripts/visuals.mjs") });
+    assert.deepEqual([code, json.errors], [1, [{ field: image, message: `${image} cannot be measured: The browser has been closed` }]]);
+  });
+
+  test("a browser that closes at once in a long temporary folder leads to TMPDIR before a download", async () => {
+    const data = tempDir();
+    const plugin = join(data, "plugin");
+    cpSync(pluginRoot, plugin, { recursive: true, filter: (path) => basename(path) !== "node_modules" });
+    const library = join(data, "node_modules/playwright-core");
+    mkdirSync(library, { recursive: true });
+    writeFileSync(join(library, "package.json"), "{}");
+    writeFileSync(join(library, "cli.js"), ""); // Names no downloaded browser.
+    writeFileSync(join(library, "index.mjs"), 'export const chromium = { launch: async () => { throw new Error("browserType.launch: Target page, context or browser has been closed"); } };');
+    const long = join(data, "x".repeat(70));
+    mkdirSync(long);
+    const steps = async (folder) => (await runCli(["setup", "--data", data], { cli: join(plugin, "skills/_shared/scripts/visuals.mjs"), env: { TMPDIR: folder, TEMP: folder, TMP: folder } })).json.nextSteps;
+    const [first, second] = await steps(long);
+    assert.match(first, /TMPDIR/);
+    assert.match(second, /--install-browser/);
+    assert.deepEqual(await steps("/tmp"), [second]);
   });
 
   test("missing system libraries are parsed from ldd output", () => {

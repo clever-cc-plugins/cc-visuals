@@ -2,7 +2,7 @@
 
 A Claude Code plugin that turns ideas and texts into ready-to-use visuals in the design of the project it runs in.
 
-Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboarding`), stage 2 (graphics in texts: `text-graphics`) and stage 3 (PDF documents: `pdf-document`) are built. The designs are in `docs/superpowers/specs/`, the implementation plans in `docs/superpowers/plans/`.
+Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboarding`), stage 2 (graphics in texts: `text-graphics`), stage 3 (PDF documents: `pdf-document`) and release 1 of stage 2b (design systems: `design-system`, `research-prompt`) are built. The designs are in `docs/superpowers/specs/`, the implementation plans in `docs/superpowers/plans/`.
 
 ## Commands
 
@@ -28,7 +28,9 @@ Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboardi
 | `.gitignore`                                            | Git ignore patterns                                                                            |
 | `CLAUDE.md`                                             | Project instructions, loaded every message                                                     |
 | `plugins/cc-visuals/.claude-plugin/plugin.json`         | Plugin manifest                                                                                |
+| `plugins/cc-visuals/skills/design-system/SKILL.md`      | Skill: creates and changes a design system, with website pages and a handover if wanted        |
 | `plugins/cc-visuals/skills/pdf-document/SKILL.md`       | Skill: turns a text into a designed, accessible PDF with a template of the kit                 |
+| `plugins/cc-visuals/skills/research-prompt/SKILL.md`    | Skill: writes a prompt for deep research on a visual task                                      |
 | `plugins/cc-visuals/skills/social-post/SKILL.md`        | Skill: makes LinkedIn posts with visual, post text and alternative text                        |
 | `plugins/cc-visuals/skills/text-graphics/SKILL.md`      | Skill: draws graphics for passages of a text as SVG and PNG                                    |
 | `plugins/cc-visuals/skills/visuals-onboarding/SKILL.md` | Skill: sets up and changes the design kit of a project                                         |
