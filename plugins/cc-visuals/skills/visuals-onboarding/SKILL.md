@@ -41,20 +41,21 @@ A look is the user's decision, so `--auto` does not exist here. If it is given, 
 node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CLAUDE_PLUGIN_DATA}"
 ```
 
-| Command                                              | Use                                                                   |
-| ---------------------------------------------------- | --------------------------------------------------------------------- |
-| `setup`                                              | is everything there to render?                                        |
-| `import-tokens <tokens.json> --out <file>`           | converts the token file of a Claude design system                     |
-| `validate --kit <kit> --project <root>`              | checks the kit, reports the size of each centre                       |
-| `validate --system <index> --project <root>`         | checks a design system                                                |
-| `render <piece folder> --kit <kit> --project <root>` | checks a piece and writes `preview/01.png` and `preview/01-phone.png` |
-| `graphic <file.svg> … --kit <kit> --project <root>`  | sets and checks graphics and writes `preview/` next to them           |
-| `setup --documents`                                  | is everything there to make PDFs?                                     |
-| `document <text.md> … --kit <kit> --project <root>`  | builds a text with a template, checks it and makes page images        |
-| `pages <file.pdf> [--text]`                          | makes page images of an existing PDF, with the text of each page      |
-| `side-by-side <image> <image> … --out <file>`        | puts previews next to each other, numbered                            |
-| `samples --kit <kit> --project <root> --approve`     | stores the approved look of the samples                               |
-| `samples --kit <kit> --project <root> --compare`     | shows what has changed since                                          |
+| Command                                                    | Use                                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `setup`                                                    | is everything there to render?                                           |
+| `import-tokens <tokens.json> --out <file>`                 | converts the token file of a Claude design system                        |
+| `validate --kit <kit> --project <root>`                    | checks the kit, reports the size of each centre                          |
+| `validate --system <index> --project <root>`               | checks a design system                                                   |
+| `render <piece folder> --kit <kit> --project <root>`       | checks a piece and writes `preview/01.png` and `preview/01-phone.png`    |
+| `graphic <file.svg> … --kit <kit> --project <root>`        | sets and checks graphics and writes `preview/` next to them              |
+| `setup --documents`                                        | is everything there to make PDFs?                                        |
+| `document <text.md> … --kit <kit> --project <root>`        | builds a text with a template, checks it and makes page images           |
+| `pages <file.pdf> [--text]`                                | makes page images of an existing PDF, with the text of each page         |
+| `font "<family>" --look`, `font "<family>" --out <folder>` | looks up an open font, fetches it; uses the network, so only after a yes |
+| `side-by-side <image> <image> … --out <file>`              | puts previews next to each other, numbered                               |
+| `samples --kit <kit> --project <root> --approve`           | stores the approved look of the samples                                  |
+| `samples --kit <kit> --project <root> --compare`           | shows what has changed since                                             |
 
 ## Step 1: Setup
 
@@ -93,7 +94,7 @@ Show in a compact form: what you found and where, what you take from it, what is
 
 - **Contradictions** are the user's choice, never yours: for example a style guide with one main color and a stylesheet with another. Show both with their source, say which you would take and why, and ask.
 - **Missing and needed:** a font file, a color for each role with enough contrast, a logo (optional), the recognisable device.
-- **Fonts:** ask once what licence each font has if no licence file says so. Never download a commercial font. If the font file is missing, ask for it, or offer an openly licensed font that is already installed on this machine. The kit only reads files inside the project, so copy the chosen font with its licence file into the project after the user agrees.
+- **Fonts:** ask once what licence each font has if no licence file says so. Never download a commercial font. If the font file is missing, ask for it, or offer an openly licensed font: one that is already installed on this machine, or one from the public Google Fonts repository. The kit only reads files inside the project. After the user agrees, copy an installed font with its licence file into the project. Fetch the other with the tool: after a yes to looking it up and fetching it, run `font "<family>" --look`, tell licence and size, then `font "<family>" --out <folder in the project>`, which brings the licence along. Never fetch a font another way; "Fetching a font" in `../_shared/web-pages.md` says what to do if it fails.
 
 **Projects without a design:** if the kit is for more than posts (graphics, documents, or a website beside them), or if there is no color, font or logo at all to start from, offer once to work out a look of their own first, with `/cc-visuals:design-system`: it asks who they are, shows whole directions to choose from, and the kit is then derived from the result. After a yes call that skill and stop here; it comes back to this one when the look is approved. After a no, or if neither holds, ask for a logo (optional), one main color and a font file or an installed font, one question at a time. Derive the other roles from the main color with enough contrast, and choose one simple device. Say plainly, here and at delivery: this is a starting point and not a brand design.
 

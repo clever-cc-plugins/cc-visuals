@@ -1,6 +1,6 @@
 # From a brand manual
 
-Read this when the look is written down, in a brand manual, a brand sheet or another document with rules. Every statement gets a row in a table that says where it went, so nothing is lost without a word. The user never sees it. A short sheet takes the same steps in one go.
+Read this when the look is written down in a manual, a brand sheet or another document. Every statement gets a row in a table that says where it went, so nothing is lost without a word. The user never sees it. A short sheet takes the same steps in one go.
 
 ## 1. Look through everything
 
@@ -15,7 +15,7 @@ Read this when the look is written down, in a brand manual, a brand sheet or ano
 1. What the system is for, as in step 2 of the SKILL.md.
 2. **May the manual be quoted in this project?** The table and the rules document hold its wording. Find out whether the repository is public, or ask. If it is, offer to keep the table, or the whole folder, out of version control with a line in `.gitignore`. Settle this before the first row: what was committed stays in the history. The manual itself is not copied.
 
-Keep documents, scope, answers, the last step and the last page in `design-system/drafts/basis.md`, so that an interrupted run can go on.
+Keep documents, scope, the last step and the last page in `design-system/drafts/basis.md`, so that an interrupted run can go on.
 
 **In a finished system** keep them in `drafts/change.md` instead, and copy index, token file, rules document and an existing table first, by section 2 of `changing.md`. Use the copies wherever these are named below. After section 7 make only the report and the last check of section 8, then go on with section 3 there.
 
@@ -25,7 +25,7 @@ The table is `design-system/import.md`, by "The table of a manual" in `design-sy
 
 Work in portions of about ten pages: read the text of each page, **then open its picture**. Write the rows, note the last page, and tell the user how far you are.
 
-- **The text alone misses** values in pictures, clear space and proportions in drawings, crossed-out uses, and what a photo shows. Say what makes each crossed-out example wrong, and what a measure such as "x" in a drawing refers to. Captions hold rules as well.
+- **The text alone misses** values in pictures, clear space and proportions in drawings, crossed-out uses, and what a photo shows. Say what makes each crossed-out example wrong, what a measure such as "x" refers to, and exactly what a drawing shows, down to the name in the logo. Captions hold rules as well.
 - **One row per statement,** in the order of the pages, a color with all its codes, as `#…` or `HEX …` for the check. One sentence can hold two, and a statement that needs two places is two rows.
 - **Keep the wording.** "Never", "at least", "only for" and every exception are the rule. If the rules document will have another language, add a column with the original.
 - **Codes and measures are copied from the text,** never typed from the picture. A value that stands only in a picture is read twice, independently; for a color `colors <picture of the page>` measures the area as well. If the readings differ, it is a question.
@@ -69,9 +69,9 @@ Values come from the file where it has them, rules from the manual.
 
 Report the number of statements, what was not taken over and why, what only a template can fulfil, and the questions.
 
-- **Interview** by `interview.md` only for gaps, often the "Never" list.
+- **Interview** by `interview.md` only for gaps.
 - **Directions** only if type, shape or colors are open. Then step 5 of the SKILL.md, without them from point 2 on.
-- Before delivery run `check-import` once more, and name every `question`, also with exit code 0.
+- Before delivery run `check-import` again, and name every `question`, also with exit code 0.
 
 **An `import.md` of a design kit** has other places: take its statements into a new table here, with their sources; the kit's file stays.
 

@@ -2,7 +2,7 @@
 
 Read this when colors, sizes or other values stand in a file: tokens from a design program, a theme, another design system. You write a mapping that says what belongs where; the tool carries the values over and accounts for each, so that none vanishes without a word.
 
-The user never sees mapping or output, but counts, what is left out and why, and questions with a recommendation.
+The user never sees mapping or output, but what section 4 names.
 
 ## 1. What is in the file?
 
@@ -26,7 +26,7 @@ Without a finished system note in `design-system/drafts/basis.md` what is done, 
 2. **Roles** to `role.<world>.<mode>.<role>`, always with `refer`. With `true` the tool finds the palette color of this value. If several have it, name the one that is meant, such as `"refer": "color.<name>"`. Ask which modes and worlds there are if the file does not say it.
 3. **Type, spacing, corners, shadows, motion,** as far as the format has a place.
 4. **`unit`** only if the file or its documentation says what the bare numbers mean. Otherwise ask.
-5. **`leave`** with a reason in the user's language that says what these values are. Keep these lines narrow: a wide one can hide hundreds of colors. An exact line in `leave` wins over a wide line in `take`, so a single value can be taken out of a group.
+5. **`leave`** with a reason in the user's language that says what these values are. Keep these lines narrow: a wide one can hide hundreds of colors.
 
 **What the format cannot hold** stays open until you leave it out with the reason: calculations, unknown units, and typography objects that hold family, size and weight in one. If the system needs such a value, write it into the project's own token file or in words into the rules, and compare it with the original.
 
@@ -56,7 +56,7 @@ Tell the user how many values there are and how many are taken; each group that 
 2. **The imported file is never edited,** not even by a formatter. If the project formats JSON by itself, offer to except this file and its record `given.tokens.generated.json`. Both stay together with the mapping, also in version control.
 3. **The project's own file** holds what is missing, such as roles, and what should differ: the same name with `deviates` and the reason. Print values for an imported color stand there as `print.<name>`.
 4. Every family in a font token needs its entry in `fonts`, see "Fonts" in the SKILL.md.
-5. Run `validate --system <index> --project <root>`. In a new system it still misses roles, fonts and the rules document, which follow later. Invent nothing to get through.
+5. Run `validate --system <index> --project <root>`. In a new system it still misses roles, fonts and the rules document, which follow later. Invent nothing to get through. **Contrast before that:** the same command names weak pairs of roles for an index in `drafts/` whose rules document has one line and whose only font is provisional. Replace both later.
 
 If there is a manual too, go back to `from-manual.md`. Otherwise character, proportion and use are missing: ask for the gaps by section 4 of `from-visuals.md`, then go on with step 5 of the SKILL.md, without directions from point 2 on. The index of a draft names the imported file as `../../given.tokens.json`.
 

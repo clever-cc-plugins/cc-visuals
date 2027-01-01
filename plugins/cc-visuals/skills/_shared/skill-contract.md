@@ -54,7 +54,9 @@ Each SKILL.md contains the complete command under "Tool command". Copy it with i
 
 `errors` name a field and what is wrong with it. `findings` name a code, page and place; `layout-and-legibility.md` explains every code and its usual repair, for graphics together with `svg-format.md`. For documents all codes stand in `document-format.md`. For fonts, the website theme and pages they stand in `web-pages.md`. Never edit the tool, and never build a way around it with another renderer.
 
-Call the tool as a command of its own, not chained with other commands and not from a script, so that the user's permission rules can recognise it. Open files of the plugin and write files of the project with the Read and Write tools. The tool's source does not have to be read: what it expects stands in `kit-format.md`, `svg-format.md`, `document-format.md` and in the SKILL.md, and `validate` names every mistake.
+Call the tool as a command of its own, one per call and written out in full: no variables, no `cd`, no pipes, no other command beside it, no script around it. Only then can the user's permission rules recognise it. Read files, also those of the plugin, and write and change files of the project with the Read, Write and Edit tools, never with `cat`, `sed` or a script. The tool's source does not have to be read: what it expects stands in `kit-format.md`, `svg-format.md`, `document-format.md` and in the SKILL.md, and `validate` names every mistake.
+
+**When a call is refused,** find out first whether the refusal was about its form, such as variables, several commands in one call or a script. It then says nothing about what the command does, so don't tell the user that downloads or files are blocked. Make the call once more as a plain single command, or with the file tool. If that is refused too, or if the refusal names the action itself, it is the user's decision: say what was refused and what it is needed for, and don't look for another way around it.
 
 ## Setup
 
