@@ -19,10 +19,10 @@ Read now, in full:
 
 Read when you get there:
 
-- when step 2 has found a manual or other written rules: `references/from-manual.md`; a file with design values: `references/import-values.md`; other design: `references/from-visuals.md`
-- when a finished system is to be changed, before you touch a file: `references/changing.md`
+- when step 2 has found a manual or other written rules: `references/from-manual.md`; a file with design values: `references/import-values.md`; for both also `../_shared/import-format.md`; other design: `references/from-visuals.md`
+- before a finished system is changed: `references/changing.md`
 - before the first question of step 3: `references/interview.md`
-- when the user wants to look at others: `references/visual-review.md`
+- to look at others: `references/visual-review.md`
 - before the first direction is drawn: `references/directions.md`
 - before the first sheet is checked: "Checking pages" in `../_shared/web-pages.md`, with every finding and its repair
 - before step 6: `references/website.md` and the rest of `../_shared/web-pages.md`

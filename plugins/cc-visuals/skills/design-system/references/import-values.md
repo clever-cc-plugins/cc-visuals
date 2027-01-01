@@ -20,7 +20,7 @@ Without a finished system note in `design-system/drafts/basis.md` what is done, 
 
 ## 2. Write the mapping
 
-`design-system/import.json`, in the form that "Importing values" in `design-system-format.md` gives. Go through the groups of `values` in this order:
+`design-system/import.json`, in the form that "Importing values" in `import-format.md` gives. Go through the groups of `values` in this order:
 
 1. **The palette** to `color.…`, with the names of the file.
 2. **Roles** to `role.<world>.<mode>.<role>`, always with `refer`. With `true` the tool finds the palette color of this value. If several have it, name the one that is meant, such as `"refer": "color.<name>"`. Ask which modes and worlds there are if the file does not say it.

@@ -39,7 +39,7 @@ test("every finding code of the tool is explained", () => {
   const codesIn = (text) => [...new Set([...text.matchAll(pattern)].flatMap(([, a, b]) => [a, b]).filter(Boolean))].filter((code) => code !== "font-name"); // The command turns this one into wrong usage.
   const known = codesIn(scripts).flatMap((code) => (code === "contrast-" ? ["contrast-text", "contrast-shape"] : [code]));
   assert.ok(known.length > 30, known.join(" "));
-  const text = read("layout-and-legibility.md") + read("svg-format.md") + read("document-format.md") + read("kit-format.md") + read("web-pages.md") + read("design-system-format.md");
+  const text = read("layout-and-legibility.md") + read("svg-format.md") + read("document-format.md") + read("kit-format.md") + read("web-pages.md") + read("design-system-format.md") + read("import-format.md");
   // The codes of axe-core are explained as one group, `axe-<rule>`.
   const unexplained = (codes, where) => codes.filter((code) => !where.includes(`\`${code === "axe-" ? "axe-<rule>" : code}\``));
   assert.ok(["axe-", "contrast-hover", "contrast-focus", "focus-hidden", "page-unchecked"].every((code) => known.includes(code)), known.join(" "));

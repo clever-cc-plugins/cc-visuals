@@ -869,7 +869,7 @@ test("import-values lists every reference that leaves out its set", async () => 
   const { resolved } = (await long.call("--try")).json;
   assert.deepEqual([resolved.length, resolved[0]], [21, "main:set.a: {c} is main:set.c, but other sets have this name too"]);
   assert.match(resolved[20], /20 of 31/);
-  assert.match(readFileSync(new URL("../../plugins/cc-visuals/skills/_shared/design-system-format.md", import.meta.url), "utf8"), /`resolved`/);
+  assert.match(readFileSync(new URL("../../plugins/cc-visuals/skills/_shared/import-format.md", import.meta.url), "utf8"), /`resolved`/);
 });
 
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
