@@ -1,6 +1,6 @@
 // The colors of an image with their share, so that nobody has to guess them by eye.
 
-import { readFileSync, statSync } from "node:fs";
+import { readRegular } from "./assets.mjs";
 import { MOST_BYTES, TOO_LARGE } from "./browser.mjs";
 import { oklab } from "./color.mjs";
 
@@ -93,15 +93,16 @@ function group(pairs) {
 // `share` is the percentage of the pixels that are not transparent.
 export async function measureColors(browser, file) {
   if (!/\.(png|jpe?g|webp|svg)$/i.test(file)) throw new Error(`${file} is not a PNG, JPEG, WebP or SVG file`);
-  if (statSync(file, { throwIfNoEntry: false })?.size > MOST_BYTES) throw new Error(`${file} cannot be measured: it has ${TOO_LARGE}. Use a smaller copy.`);
-  let bytes;
+  let read;
   try {
-    bytes = readFileSync(file);
+    read = readRegular(file, MOST_BYTES);
   } catch (error) {
     throw new Error(`${file} cannot be read: ${error.code}`); // Its message would name the file a second time.
   }
+  if (read.isTooLarge) throw new Error(`${file} cannot be measured: it has ${TOO_LARGE}. Use a smaller copy.`);
+  if (!read.data) throw new Error(`${file} cannot be read: it is not a file`);
   const vector = /\.svg$/i.test(file);
-  const url = `data:${vector ? "image/svg+xml" : "application/octet-stream"};base64,${bytes.toString("base64")}`;
+  const url = `data:${vector ? "image/svg+xml" : "application/octet-stream"};base64,${read.data.toString("base64")}`;
   let context;
   try {
     context = await browser.newContext();

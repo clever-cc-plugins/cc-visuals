@@ -1,6 +1,6 @@
 // Fonts, logos, icons and paths, which a kit and a design system describe in the same way.
 
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
 
 const IMAGES = [".svg", ".png", ".jpg", ".jpeg", ".webp"];
@@ -13,6 +13,19 @@ export const isInside = (root, path) => {
 
 export const isText = (v) => typeof v === "string" && v.trim() !== "";
 export const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+// Reads a file through one handle, so that what was looked at is also what is read. The answer has `data`, or
+// `isTooLarge`, or nothing if it is a folder or something else that is no file. A missing file is an error.
+export function readRegular(file, mostBytes = Infinity) {
+  const handle = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)); // Or a pipe would wait forever.
+  try {
+    const info = fstatSync(handle);
+    if (!info.isFile()) return {};
+    return info.size > mostBytes ? { isTooLarge: true } : { data: readFileSync(handle) };
+  } finally {
+    closeSync(handle);
+  }
+}
 
 export const checks = (fail) => ({
   isGroup: (field, value) => isObject(value) || fail(field, "must be an object"),
