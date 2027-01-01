@@ -1,7 +1,7 @@
 // Reads a strict part of YAML as Maps, lists and simple values: groups and lists by indentation or on one line, and
 // values in quotes or without. Everything else is an error with its line, because a wrong guess would be a wrong value.
 
-import { MOST_LEVELS, ReadError, tooDeep } from "./read-errors.mjs";
+import { MOST_LEVELS, ReadError, exactNumber, tooDeep } from "./read-errors.mjs";
 
 const NOT_READ = {
   "&": "anchors are not read; write the value out",
@@ -14,6 +14,16 @@ const ESCAPES = { 0: "\0", a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f
 const HEX = { x: 2, u: 4, U: 8 };
 const NUMBER = /^[-+]?(?:\.\d+|(?:0|[1-9]\d*)(?:\.\d*)?)(?:[eE][-+]?\d+)?$/; // Without 010, which is 8 or 10 depending on the version of YAML.
 
+const STRANGE = /^[\s\p{Cc}\p{Cf}]|[\s\p{Cc}\p{Cf}]$/u; // White space that is no ordinary space, and signs that nobody sees.
+
+// Only spaces, and tabs at the end, may be left out. Any other white space belongs to the text in YAML.
+function trimEnd(text) {
+  let end = text.length;
+  while (text[end - 1] === " " || text[end - 1] === "\t") end--;
+  return text.slice(0, end);
+}
+const trimStart = (text) => text.replace(/^ +/, "");
+
 const isItem = (text) => text === "-" || text.startsWith("- ");
 const isNothing = (text) => text === "" || text[0] === "#";
 
@@ -21,7 +31,7 @@ function simple(text) {
   if (/^(?:~|null|Null|NULL)$/.test(text)) return null;
   if (/^(?:true|True|TRUE)$/.test(text)) return true;
   if (/^(?:false|False|FALSE)$/.test(text)) return false;
-  return NUMBER.test(text) && Number.isFinite(Number(text)) ? Number(text) : text;
+  return NUMBER.test(text) ? exactNumber(text) : text;
 }
 
 // The text in quotes that begins at `start`, and where it ends.
@@ -54,12 +64,23 @@ function plain(text, fail) {
   if (Object.hasOwn(NOT_READ, text[0])) fail(NOT_READ[text[0]]);
   if (/^(?:[%@`,[\]{}#"']|[-?:](?: |$))/.test(text)) fail(`a text that starts with ${text[0]} has to be put in quotes`);
   if (text.includes("\t")) fail("tabs are not read; use spaces, or put the text in quotes");
+  if (STRANGE.test(text)) fail("an invisible sign or a special space stands at the beginning or end of a name or value; remove it, or put the text in quotes");
   if (text.includes(": ") || text.endsWith(":")) fail("a text with a colon and a space has to be put in quotes");
   return text;
 }
 
+const isOpen = (text) => ["()", "[]", "{}"].some(([open, close]) => text.split(open).length > text.split(close).length);
+
+// Refuses a comment that is none for the person who wrote it, because a part of the value would vanish with it.
+function checkComment(comment, before, fail) {
+  const color = comment.match(/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?![\w-])/i)?.[0];
+  if (color) fail(`${color} is a comment in YAML, not a color; put the whole value in quotes`);
+  if (comment.startsWith("#{")) fail("#{ starts a comment in YAML, not a reference; put the whole value in quotes");
+  if (isOpen(before)) fail(`"${before.slice(0, 40)}" is cut off by a comment inside a bracket; put the whole value in quotes`);
+}
+
 // A list or group on one line that begins at `start`, and where it ends.
-function oneLine(text, start, depth, line, fail) {
+function oneLine(text, start, depth, lines, line, fail) {
   const STOP = /:(?=[ ,[\]{}]|$)|[,[\]{}]| #/g;
   let i = start;
   const skip = () => {
@@ -74,10 +95,10 @@ function oneLine(text, start, depth, line, fail) {
     }
     STOP.lastIndex = i;
     const end = STOP.exec(text)?.index ?? text.length;
-    const value = text.slice(i, end).trimEnd();
+    const value = trimEnd(text.slice(i, end));
     if (!value && text[end] !== ":" && end < text.length) fail("a value is missing between two commas or brackets");
     if (value) plain(value, fail);
-    if (value.split("(").length !== value.split(")").length) fail(`"${value}" is cut at a comma; put a value with commas in quotes`);
+    if (isOpen(value)) fail(`"${value}" is cut at a comma; put a value with commas in quotes`);
     i = end;
     return { value };
   };
@@ -90,6 +111,7 @@ function oneLine(text, start, depth, line, fail) {
     if (level >= MOST_LEVELS) throw tooDeep(line);
     const isGroup = text[i] === "{";
     const [close, found] = isGroup ? ["}", new Map()] : ["]", []];
+    lines.set(found, line);
     i++;
     for (skip(); text[i] !== close; skip()) {
       if (i >= text.length) fail(`${close} is missing; a list or group in brackets has to end on its line`);
@@ -117,32 +139,41 @@ function nameOfRow(text, fail) {
   if (text[0] === '"' || text[0] === "'") {
     const { value, end } = quoted(text, 0, fail);
     const colon = end + text.slice(end).search(/[^ ]|$/);
-    return text[colon] === ":" && (text[colon + 1] ?? " ") === " " ? { name: value, rest: text.slice(colon + 1).trimStart() } : null;
+    return text[colon] === ":" && (text[colon + 1] ?? " ") === " " ? { name: value, rest: trimStart(text.slice(colon + 1)) } : null;
   }
   if (text[0] === "{" || text[0] === "[") return null;
   const colon = text.search(/:(?: |$)/);
   const comment = text.indexOf(" #");
   if (colon < 0 || (comment >= 0 && comment < colon)) return null;
   if (!colon) fail("a name is missing before the colon");
-  const name = plain(text.slice(0, colon).trimEnd(), fail);
+  const name = plain(trimEnd(text.slice(0, colon)), fail);
   if (name === "<<") fail("<< is not read; write the values out");
-  return { name, rest: text.slice(colon + 1).trimStart() };
+  return { name, rest: trimStart(text.slice(colon + 1)) };
 }
 
-// `lines` are the lines of the document, and `first` is the number of the first one in its file.
-export function readYaml(lines, first = 1) {
+const failIn = (line) => (message) => {
+  throw new ReadError(line, message);
+};
+
+// `written` are the lines of the document, and `first` is the number of the first one in its file. Answers with the tree
+// and the `lines` for lineIn.
+export function readYaml(written, first = 1) {
+  const lines = new Map();
   const rows = [];
   let hasStart = false;
-  lines.forEach((written, n) => {
+  written.forEach((full, n) => {
     const line = first + n;
-    const text = written.trim();
+    if (!full.trim()) return;
+    const indent = full.search(/[^ ]/);
+    if (full[indent] === "\t") throw new ReadError(line, "a tab stands at the beginning of this line; use spaces");
+    const text = trimEnd(full.slice(indent));
+    if (STRANGE.test(String.fromCodePoint(text.codePointAt(0)))) throw new ReadError(line, "an invisible sign or a special space, such as a no-break space, stands at the beginning of this line; use ordinary spaces");
+    if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})(?: +#|$)/i.test(text)) checkComment(text, "", failIn(line)); // A color in a line of its own.
     if (isNothing(text)) return;
-    const indent = written.search(/[^ ]/);
-    if (written[indent] === "\t") throw new ReadError(line, "a tab stands at the beginning of this line; use spaces");
     if (!indent && text[0] === "%") throw new ReadError(line, "a line that starts with % is not read; remove it");
     if (!indent && /^(?:---|\.\.\.)(?:\s|$)/.test(text)) {
       if (rows.length || hasStart || text[0] === ".") throw new ReadError(line, "only one document in a file is read; keep the first one, and put others in files of their own");
-      if (!isNothing(text.slice(3).trim())) throw new ReadError(line, "the values have to begin below the line with ---");
+      if (!isNothing(trimStart(text.slice(3)))) throw new ReadError(line, "the values have to begin below the line with ---");
       hasStart = true;
       return;
     }
@@ -151,31 +182,26 @@ export function readYaml(lines, first = 1) {
   if (!rows.length) throw new ReadError(first, "there are no values here");
 
   let at = 0;
-  const failIn = (line) => (message) => {
-    throw new ReadError(line, message);
-  };
-  // A color without quotes would vanish without a word.
-  const refuseColor = (comment, fail) => {
-    if (/^#(?:[0-9a-f]{3,4}){1,2}(?![^\s;,])/i.test(comment)) fail(`${comment.slice(0, 9).trim()} is a comment in YAML, not a color; put the whole value in quotes`);
-  };
   // What stands behind a colon or a dash, or below it.
   const valueOf = (rest, { line, indent }, depth, isList) => {
     const fail = failIn(line);
     at++;
     if (isNothing(rest)) {
-      refuseColor(rest, fail);
+      checkComment(rest, "", fail);
       const next = rows[at];
       return next && (next.indent > indent || (!isList && next.indent === indent && isItem(next.text))) ? block(depth + 1) : null;
     }
     const isQuoted = rest[0] === '"' || rest[0] === "'";
     if (!isQuoted && rest[0] !== "{" && rest[0] !== "[") {
       const comment = rest.indexOf(" #");
-      if (comment >= 0) refuseColor(rest.slice(comment + 1), fail);
-      return simple(plain((comment < 0 ? rest : rest.slice(0, comment)).trimEnd(), fail));
+      const text = trimEnd(comment < 0 ? rest : rest.slice(0, comment));
+      if (comment >= 0) checkComment(rest.slice(comment + 1), text, fail);
+      return simple(plain(text, fail));
     }
-    const { value, end } = isQuoted ? quoted(rest, 0, fail) : oneLine(rest, 0, depth + 1, line, fail);
-    const left = rest.slice(end);
-    if (!isNothing(left.trim()) || left[0] === "#") fail(`"${left.trim().slice(0, 40)}" follows after the end of the value; put the whole value in quotes`);
+    const { value, end } = isQuoted ? quoted(rest, 0, fail) : oneLine(rest, 0, depth + 1, lines, line, fail);
+    const left = rest.slice(end).replace(/^[ \t]+/, "");
+    if (!isNothing(left) || rest[end] === "#") fail(`"${left.slice(0, 40)}" follows after the end of the value; put the whole value in quotes`);
+    checkComment(left, "", fail);
     return value;
   };
   const block = (depth) => {
@@ -183,11 +209,14 @@ export function readYaml(lines, first = 1) {
     const { indent, text } = rows[at];
     const isList = isItem(text);
     const found = isList ? [] : new Map();
+    const own = isList ? [] : new Map();
+    lines.set(found, own);
     while (at < rows.length && rows[at].indent === indent && isItem(rows[at].text) === isList) {
       const row = rows[at];
       const fail = failIn(row.line);
       if (isList) {
-        const rest = row.text.slice(1).trimStart();
+        own.push(row.line);
+        const rest = trimStart(row.text.slice(1));
         if (isItem(rest) || (!isNothing(rest) && nameOfRow(rest, fail))) {
           rows[at] = { line: row.line, indent: indent + row.text.length - rest.length, text: rest }; // The rows below it continue this group.
           found.push(block(depth + 1));
@@ -197,11 +226,12 @@ export function readYaml(lines, first = 1) {
       const entry = nameOfRow(row.text, fail);
       if (!entry) fail('"name: value" is expected here, with a space after the colon; text over several lines is not read');
       if (found.has(entry.name)) fail(`"${entry.name}" is there twice in the same group; remove one`);
+      own.set(entry.name, row.line);
       found.set(entry.name, valueOf(entry.rest, row, depth, false));
     }
     return found;
   };
   const root = block(0);
   if (at < rows.length) throw new ReadError(rows[at].line, "this line does not fit the lines above it: its indentation belongs to no group, or it continues a value, which is not read");
-  return root;
+  return { root, lines };
 }

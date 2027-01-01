@@ -29,7 +29,7 @@ import { MOST_BYTES, TOO_LARGE, readValues, stepsOf, typeOfFile } from "./lib/re
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
-import { countKinds, inFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
+import { countKinds, inFull, passedInFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
 import { mayGenerate, themeFiles, themeProblems } from "./lib/theme.mjs";
 
@@ -146,11 +146,16 @@ const commands = {
       } catch (error) {
         return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
       }
+      if (!found.values.length) {
+        const message = `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
+        return { code: 1, output: { errors: [{ field: file, message }], ...(found.passedOver.length && { passedOver: sumPassedOver(found.passedOver) }) } };
+      }
       const steps = under === undefined ? [] : stepsOf(under);
       const isUnder = ({ path }) => steps.every((step, i) => path[i] === step);
       const values = found.values.filter(isUnder);
-      if (under !== undefined && !values.length) throw new UsageError(`Nothing in ${file} stands under ${under}. Run values without --under to see the groups`);
-      const passedOver = sumPassedOver(found.passedOver.filter(isUnder));
+      const passed = found.passedOver.filter(isUnder);
+      if (!values.length && !passed.length) throw new UsageError(`Nothing in ${file} stands under ${under}. Run values without --under to see the groups`);
+      const passedOver = under === undefined ? sumPassedOver(passed) : passedInFull(passed);
       return { code: 0, output: { file, count: values.length, kinds: countKinds(values), values: under === undefined ? sumUp(values) : inFull(values), ...(passedOver.length && { passedOver }) } };
     },
   },

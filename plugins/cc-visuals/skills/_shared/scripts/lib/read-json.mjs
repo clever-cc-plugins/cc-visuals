@@ -1,13 +1,15 @@
 // Reads JSON with comments and trailing commas as Maps, lists and simple values. JSON.parse would drop the first of
 // two entries with the same name without a word, and sort names that are numbers.
 
-import { MOST_LEVELS, ReadError, lineCounter, tooDeep } from "./read-errors.mjs";
+import { MOST_LEVELS, ReadError, exactNumber, lineCounter, tooDeep } from "./read-errors.mjs";
 
 const SPACE = /[ \t\n\r]*/y;
 const SCALAR = /(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)(?![\w.+-])/y;
 
+// Answers with the tree and the `lines` for lineIn.
 export function readJson(text) {
   const lineOf = lineCounter(text);
+  const lines = new Map();
   let i = 0;
   const fail = (message, at = i) => {
     throw new ReadError(lineOf(at), at >= text.length ? `the file ends too early: ${message}` : message);
@@ -37,10 +39,9 @@ export function readJson(text) {
   const scalar = () => {
     SCALAR.lastIndex = i;
     const word = SCALAR.exec(text)?.[0];
-    const value = word && JSON.parse(word);
-    if (word === undefined || value === Infinity || value === -Infinity) fail("a value is expected here: a text in double quotes, a number, true, false, null, a list or a group");
+    if (word === undefined) fail("a value is expected here: a text in double quotes, a number, true, false, null, a list or a group");
     i += word.length;
-    return value;
+    return /^[tfn]/.test(word) ? JSON.parse(word) : exactNumber(word);
   };
   const value = (depth) => {
     if (text[i] === '"') return string();
@@ -48,6 +49,8 @@ export function readJson(text) {
     if (depth === MOST_LEVELS) throw tooDeep(lineOf(i));
     const isGroup = text[i] === "{";
     const [close, found] = isGroup ? ["}", new Map()] : ["]", []];
+    const own = isGroup ? new Map() : [];
+    lines.set(found, own);
     i++;
     for (skip(); text[i] !== close; skip()) {
       if (isGroup) {
@@ -59,8 +62,12 @@ export function readJson(text) {
         if (text[i] !== ":") fail(`a colon is expected after "${name}"`);
         i++;
         skip();
+        own.set(name, lineOf(start));
         found.set(name, value(depth + 1));
-      } else found.push(value(depth + 1));
+      } else {
+        own.push(lineOf(i));
+        found.push(value(depth + 1));
+      }
       skip();
       if (text[i] === ",") i++;
       else if (text[i] !== close) fail(`a comma or ${close} is expected here`);
@@ -73,5 +80,5 @@ export function readJson(text) {
   const root = value(0);
   skip();
   if (i < text.length) fail("the file goes on after its end; it may hold one group or list only");
-  return root;
+  return { root, lines };
 }

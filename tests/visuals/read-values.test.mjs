@@ -23,8 +23,9 @@ test("the type of a file comes from its name", () => {
 });
 
 test("names keep dots inside a step apart, and can be taken apart again", () => {
-  for (const path of [["space", "1.5"], ["a\\", "b"], ["a\\.b"], [".md\\:x", "--a"], [""], ["a", "", "b"]]) assert.deepEqual(stepsOf(nameOf(path)), path);
+  for (const path of [["space", "1.5"], ["a\\", "b"], ["a\\.b"], [".md\\:x", "--a"], [""], ["a", "", "b"], ["--a-*", "{b,c}"]]) assert.deepEqual(stepsOf(nameOf(path)), path);
   assert.equal(nameOf(["space", "1.5"]), "space.1\\.5");
+  assert.equal(nameOf([":root, .x", "--c-*", "{a}"]), ":root\\, \\.x.--c-\\*.\\{a\\}");
 });
 
 // JSON
@@ -36,7 +37,7 @@ test("JSON: groups, numbers, null, comments and trailing commas", () => {
 });
 
 test("JSON: names of the language itself are names like any other", () => {
-  const text = '{ "__proto__": { "constructor": 1 }, "toString": { "value": { "__proto__": 2 }, "type": "color" }, "hasOwnProperty": { "value": 1, "type": "constructor" } }';
+  const text = '{ "__proto__": { "constructor": 1 }, "toString": { "value": { "__proto__": 2 }, "type": "border" }, "hasOwnProperty": { "value": 1, "type": "constructor" } }';
   const { values } = readValues(text, "json");
   assert.deepEqual(values.map(({ name }) => name), ["__proto__.constructor", "toString", "hasOwnProperty"]);
   assert.ok(Object.hasOwn(values[1].value, "__proto__"));
@@ -289,11 +290,145 @@ test("CSS: what a browser would skip without a word is an error with its line", 
     [":root {\n --a 1; }", /^line 2: /],
     ["\n--a: 1;", /^line 2: /],
     [":root { --a: url(x", /^line 1: /],
-    ["$a: 1;", /^line 1: /],
+    [".mixin();", /^line 1: /],
   ]);
 });
 
 // Limits
+
+// Review, round 1
+
+const passed = (text, type) => readValues(typeof text === "string" ? text : JSON.stringify(text), type ?? "json").passedOver.map(({ name, value }) => [name, value]);
+const kinds = (json) => one(json).map(({ name, kind }) => [name, kind]);
+
+test("YAML: nothing is cut off at a sign that only looks like a comment", () => {
+  refuses("yaml", [
+    "g: linear-gradient(#ffffff, #000000)", "f: drop-shadow(0 1px 2px #000000)", "f: #000000/50%", "f: 0 1px #{ink}", "f: #{ink}", "a: '#111111' #222222", "a: [1] #222222", "f: fit(1px #note", "a:\n  #112233", "- fit(1px # note)", "f: x {a # b}", "f: x [a # b]",
+  ].map((text) => [`x: 1\n${text}`.replace(/^x: 1\n-/, "- 1\n-"), /^line [23]: /]));
+  assert.deepEqual(flat("# add this\n#note\na: 'x' # note\nb: f(1) # (note\nc: a\u00a0#fff\nd: x # was #ffffff\ne: x #1234567\n", "yaml"), { a: "x", b: "f(1)", c: "a\u00a0#fff", d: "x", e: "x" });
+});
+
+test("YAML: only ordinary spaces are indentation", () => {
+  refuses("yaml", [
+    ["a:\n\u00a0\u00a0b: 1\nc: 2", /^line 2: .*space/],
+    ["a:\n  x:\n  \u00a0 b: 1", /^line 3: .*space/],
+    ["a:\n\u3000b: 1", /^line 2: .*space/],
+    ["a:\n\u200bb: 1", /^line 2: .*space/],
+    ["a: \tb", /^line 1: .*tab/],
+    ["- \u00a0b: 1", /^line 1: /],
+    ["a: \u00a01", /^line 1: /],
+    ["a\u00a0: 1", /^line 1: /],
+  ]);
+  assert.deepEqual(flat("a: 1 \t\n \t\nb: 2", "yaml"), { a: 1, b: 2 });
+});
+
+test("numbers that would change are kept as text", () => {
+  const text = '{ "a": 12345678901234567890, "b": 1e-400, "c": 0.30000001192092896, "d": 0.10000000000000001, "e": 1e999, "f": 1.50e3, "g": -0.0, "h": 12345678901234567 }';
+  assert.deepEqual(flat(text), { a: "12345678901234567890", b: "1e-400", c: 0.30000001192092896, d: 0.1, e: "1e999", f: 1500, g: -0, h: "12345678901234567" });
+  assert.deepEqual(flat("a: 12345678901234567890\nb: 1e-400\nc: 1.10", "yaml"), { a: "12345678901234567890", b: "1e-400", c: 1.1 });
+});
+
+test("CSS: a missing semicolon is an error with its line", () => {
+  refuses("css", [
+    [":root{ color: red\n --b: 2px; }", /^line 2: .*semicolon.*--b/],
+    [":root{ filter: x\n --b: 2; }", /^line 2: .*semicolon/],
+    [":root{ @apply x\n --b: 1; }", /^line 2: .*semicolon/],
+    [":root{ --a: 1px\n --b: 2px; }", /^line 2: .*semicolon/],
+    [":root{ --a: 1px --b: 2px; }", /^line 1: .*semicolon/],
+    [":root{ --a: f(1)/* x */--b: 2px; }", /^line 1: .*semicolon/],
+    [":root{ --a: 1px\n color: red; }", /^line 2: .*semicolon/],
+    [":root{ color: red\n --b: {a:b}; }", /^line 2: .*semicolon/],
+    [":root{ color: red\n .x{ --a: 1 } }", /^line 1: .*semicolon/],
+    [":root{ color:red\n .x{ --a: 1 } }", /^line 1: .*semicolon/],
+    [":root{ --a: 1px\n .x{ --b: 1 } }", /^line 2: .*semicolon/],
+    ["@import 'x'\n:root{ --a: 1 }", /^line 1: .*semicolon/],
+    ["@layer a, b\n:root{ --a: 1 }", /^line 1: .*semicolon/],
+    ["@brand: #ffffff\n:root{ --a: 1 }", /^line 1: /],
+    ["@colors: { main: #ffffff }", /^line 1: /],
+  ]);
+  assert.deepEqual(flat(":root{ --a: {\n --b: 2;\n c: d }; a:hover,\n b:focus { --c: 1 } :--x:hover { --d: 2 } --e:\n  1px\n  solid; }", "css"), { ":root.--a": "{ --b: 2; c: d }", ":root.a:hover\\, b:focus.--c": "1", ":root.:--x:hover.--d": "2", ":root.--e": "1px solid" });
+});
+
+test("CSS: ordinary rules are read in both brace styles", () => {
+  const atRules = [
+    "@page", "@page :first", "@page:first", "@page :left", "@page wide:right", "@layer base", "@layer a.b", "@layer", "@supports (display: grid) and (not (--x: 1))", "@supports selector(a:hover)", "@container (width>400px)", "@container card style(--x: 1)",
+    "@font-face", "@keyframes x", "@-webkit-keyframes x", "@property --x", "@scope (.a) to (.b:hover)", "@starting-style", "@theme", "@theme inline", "@utility tab-*", "@custom-variant dark", "@variant dark", "@media print", "@media screen and (min-width:600px)",
+    "@position-try --top", "@font-palette-values --x", "@counter-style x", "@view-transition", "@function --f(--x: 1)", '@plugin "x"',
+  ];
+  const selectors = ["a:hover", "a::before", "html:focus-within", "a :hover", "a:is(.x,\n  .y)", "a:hover,\n  b:focus", "a:hover, /* note */\n  b:focus", "a:hover\n  , b:focus", "a:hover /* note */", "a:is(.x\n  , .y)", "#--x:hover", ".w-\\[var\\(--x\\)\\]:before", ".--x:hover", "b .--x:hover", "b #--x:hover", ":root", "&:hover", "li:nth-child(2n + 1)"];
+  for (const brace of [" {", "{", "\n{", "\r\n\r\n  {", " /* note */\n{"]) {
+    for (const rule of atRules) {
+      assert.equal(readValues(`${rule}${brace} margin: 0; } :root{--a:1}`, "css").values.length, 1, rule + brace);
+      assert.equal(readValues(`${rule}${brace} a${brace} --a: 1 } }`, "css").values.length, 1, rule + brace);
+    }
+    for (const selector of selectors)
+      for (const [open, close] of [["", ""], ["@media print{ ", "}"], ["@layer x\n{\n", "}"], [".x{ color: red; ", "}"], [".x{ @media print{ ", "}}"]]) assert.equal(readValues(`${open}${selector}${brace} --a: 1 }${close}`, "css").values.length, 1, open + selector + brace);
+  }
+  assert.equal(readValues("@media print{ a:hover\n  .b { --a: 1 } }", "css").values.length, 1, "no declaration can stand here");
+  assert.deepEqual(passed("@page-width: 4px; a{--b:1}", "css"), [["@page-width", "4px"]]);
+  refuses("css", ["@utility x", "@theme", "@page"].map((rule) => [`${rule} { color:red\n &:hover { --a: 1 } }`, /^line 1: .*semicolon/]));
+  for (const rule of ["@media print", "@supports (a: b)", "@layer x", "@container (width > 1px)", "@scope (.a)", "@starting-style"]) assert.equal(readValues(`${rule} { a:hover\n .b { --a: 1 } }`, "css").values.length, 1, rule);
+  refuses("css", [[".x{ @media print{ color:red\n .b{ --a: 1 } } }", /^line 1: .*semicolon/], [".x{ color:red /* a */\n .b\n{ --a: 1 } }", /^line 1: .*semicolon/]]);
+});
+
+test("YAML: signs outside the basic plane, and brackets that only close", () => {
+  assert.deepEqual(flat("\u{1f3a8}: 1\nb:\n  \u{1f3a8}: \u{1f3a8}\n\ue001: \ue001\nc: step 1) go # note", "yaml"), { "\u{1f3a8}": 1, "b.\u{1f3a8}": "\u{1f3a8}", "\ue001": "\ue001", c: "step 1) go" });
+});
+
+test("CSS: what is skipped is reported", () => {
+  const { values, passedOver } = readValues('@import "x.css" screen;\n@brand: #ffffff;\n$ink : rgb(0,0,0);\n:root{ $in: 1; @apply p-4; --a: 1 }', "css");
+  assert.equal(values.length, 1);
+  assert.deepEqual(passedOver.map(({ name, value }) => [name, value]), [["@import", '"x.css" screen'], ["@brand", "#ffffff"], ["$ink", "rgb(0,0,0)"], [":root.$in", "1"], [":root.@apply", "p-4"]]);
+  assert.ok(passedOver.every(({ why }) => why));
+});
+
+test("CSS: one place has one name, however it is written", () => {
+  const names = (css) => readValues(css, "css").values.map(({ path }) => path.slice(0, -1).join(" | "));
+  assert.deepEqual(names(".a/**/.b{--x:1} .a .b{--x:2} :root,:host{--y:1} a>b{--x:1} @media/**/(prefers-color-scheme:dark){a{--x:1}} @PROPERTY --p{initial-value:1}"), [".a.b", ".a .b", ":root, :host", "a > b", "@media (prefers-color-scheme: dark) | a", "@PROPERTY --p"]);
+  assert.deepEqual(names(":root , :host{--y:1} a  >  b{--x:1} @media ( prefers-color-scheme : dark ){a{--x:1}}").slice(0, 2), [":root, :host", "a > b"]);
+  assert.deepEqual(flat(":root,:host{--y:1}\n:root, :host{--y:2}", "css"), { ":root\\, :host.--y": "2" });
+});
+
+test("a type that gives no kind stays visible", () => {
+  assert.deepEqual(passed({ hsv: { hue: 1, value: 50, type: "hsv" } }), [["hsv.type", "hsv"]]);
+  assert.deepEqual(passed({ a: { $type: "weird", $value: "1" }, b: { $type: "color", c: 1 }, d: { $type: "odd", e: { $value: 1 } } }), [["a.$type", "weird"], ["b.$type", "color"], ["d.$type", "odd"]]);
+  assert.deepEqual(passed({ a: { $type: "color", b: { $value: "#ffffff" } }, c: { value: 1, type: "spacing" } }), []);
+  assert.deepEqual(passed({ a: { type: "spacing", value: { phone: 4, desktop: 8 } } }), [["a.type", "spacing"]]);
+});
+
+test("the entries of a list of simple values name their list", () => {
+  assert.deepEqual(one({ "a.b": { stack: ["A", "serif"] }, mixed: [1, [2]], named: [{ name: "x", v: 1 }] }).map(({ name, list }) => [name, list]), [["a\\.b.stack.0", "a\\.b.stack"], ["a\\.b.stack.1", "a\\.b.stack"], ["mixed.0", undefined], ["mixed.1.0", "mixed.1"], ["named.x.v", undefined]]);
+  assert.deepEqual(one({ a: [], b: { value: [] } }), [{ path: ["a"], name: "a", value: [], kind: "text" }, { path: ["b"], name: "b", value: [], kind: "text" }]);
+  assert.deepEqual(readValues("- a\n- b\n", "yaml").values, [{ path: ["0"], name: "0", value: "a", kind: "text" }, { path: ["1"], name: "1", value: "b", kind: "text" }]);
+  assert.deepEqual(one([]), []);
+});
+
+test("an object is one value only in the shape of its type", () => {
+  const px = { value: 1, unit: "px" };
+  assert.deepEqual(kinds({ a: { $value: { light: "#ffffff", dark: "#000000" }, $description: "x" } }), [["a.$value.light", "color"], ["a.$value.dark", "color"]]);
+  assert.deepEqual(kinds({ a: { type: "color", value: { light: "#ffffff", dark: { colorSpace: "srgb", components: [0, 0, 0] } } } }), [["a.value.light", "color"], ["a.value.dark", "color"]]);
+  assert.deepEqual(kinds({ a: { $type: "shadow", $value: { light: { offsetX: px, offsetY: px, blur: px }, dark: [{ x: 0, y: 1, blur: 2 }] } } }), [["a.$value.light", "shadow"], ["a.$value.dark", "shadow"]]);
+  assert.deepEqual(kinds({ a: { $type: "shadow", $value: { offsetX: px, offsetY: 2, color: "#000000" } } }), [["a.$value.offsetX", "dimension"], ["a.$value.offsetY", "number"], ["a.$value.color", "color"]]);
+  assert.deepEqual(kinds({ a: { $type: "dimension", $value: { phone: px, wide: "4px" } } }), [["a.$value.phone", "dimension"], ["a.$value.wide", "dimension"]]);
+  assert.deepEqual(kinds({ a: { $type: "color", $value: px } }), [["a.$value.value", "number"], ["a.$value.unit", "text"]]);
+  assert.deepEqual(kinds({ a: { $type: "border", $value: { width: px, color: "#000000" } }, b: { $type: "gradient", $value: [{ color: "#000000", position: 0 }] } }), [["a", "text"], ["b", "text"]]);
+  assert.deepEqual(kinds({ a: { $type: "typography", $value: { fontSize: px, lineHeight: 1.5 } }, b: { $type: "fontFamily", $value: ["A"] }, c: { $type: "cubicBezier", $value: [0, -1, 1, 2] } }), [["a", "font"], ["b", "font"], ["c", "easing"]]);
+  assert.deepEqual(kinds({ a: { value: { components: { button: "#ffffff" }, other: { x: 1 } } }, b: { value: { fontSize: "4px", x: { y: 1 } } } }), [["a.value.components.button", "color"], ["a.value.other.x", "number"], ["b.value.fontSize", "dimension"], ["b.value.x.y", "number"]]);
+  assert.deepEqual(one({ a: { value: { day: 1 }, type: "spacing", usage: "Gap" } }), [{ path: ["a", "value", "day"], name: "a.value.day", value: 1, kind: "number", about: "Gap" }]);
+});
+
+test("looks that only seem to fit", () => {
+  assert.equal(kindOf([0, 4, 8, 16]), "text");
+  assert.equal(kindOf("#1234567"), "text");
+  assert.equal(kindOf("0 1px 2px #nothex"), "text");
+});
+
+test("the limits name a line, also that for what is passed over", () => {
+  assert.throws(() => readValues(`{"a":1,\n"b":[\n${Array(50_001).fill("1").join(",\n")}]}`, "json"), /^Error: line 50002: .*50,?000/);
+  assert.throws(() => readValues(`a: 1\n${"n".repeat(2001)}:\n  b: 1\n`, "yaml"), /^Error: line 3: .*2,?000/);
+  assert.throws(() => readValues(`a{--b:1}\n${"n".repeat(2001)}{--a:1}`, "css"), /^Error: line 2: .*2,?000/);
+  assert.throws(() => readValues(`a{${"--a:1;\n".repeat(50_002)}}`, "css"), /^Error: line 5000\d: .*50,?000/);
+});
 
 test("size, depth and number of values have limits", () => {
   const many = 50_001;
@@ -321,6 +456,24 @@ test("a long name above many values is refused, not repeated for each of them", 
   }
   assert.throws(() => readValues(JSON.stringify({ [long]: { $extensions: 1 } }), "json"), /2,?000/);
 });
+
+// Each of these took far longer than the limit while some function read the same text again for every sign or value.
+for (const [what, css] of [
+  ["a selector with many signs of a comment in quotes", `a{[x="${"/* ".repeat(130_000)}"]{--a:1}}`],
+  ["a value with many hyphens behind percent signs", `a{--a:${"%--".repeat(300_000)}}`],
+  ["a value with many hyphens behind brackets", `a{--a:${"[]--".repeat(250_000)}}`],
+  ["a selector with many hyphens behind commas", `a${",--".repeat(300_000)}{--a:1}`],
+  ["a long selector above many values", `${"n".repeat(1_000_000)}{${Array.from({ length: 40_000 }, (_, i) => `--a${i}:1`).join(";")}}`],
+])
+  test(`CSS: ${what} takes no long time`, () => {
+    const start = performance.now();
+    try {
+      readValues(css, "css");
+    } catch (error) {
+      assert.match(error.message, /^line 1: .*2,000/);
+    }
+    assert.ok(performance.now() - start < 8000, `${Math.round(performance.now() - start)} ms`);
+  });
 
 test("no file of 5 MB takes long", () => {
   // Half a megabyte is enough to show a pattern that runs in quadratic time.
@@ -351,6 +504,8 @@ test("no file of 5 MB takes long", () => {
     long("css", fill(part));
     long("css", `a{--a:${fill(part)}}`);
   }
+  const inner = `{${Array.from({ length: 37_000 }, (_, i) => `"a${i}":"${"x ".repeat(60)}"`).join(",")}}`;
+  long("json", `${'{"value":'.repeat(45)}${inner}${"}".repeat(45)}`, 15_000);
   // Many values of middle length, each of which is looked at.
   for (const part of ["1", " ", "{", "{a", "var(", "var( ", "x,", "'", "- "]) long("json", JSON.stringify(Array(200).fill(part.repeat(Math.floor(5000 / part.length)))));
 });
@@ -427,8 +582,15 @@ test("the command names what it cannot read", async () => {
   assert.match((await run([write("d.js", "")], 2)).stderr, /d\.js/);
   const chips = await run([named, "--under", "spacing.tokens.space-1\\.5"], 0);
   assert.deepEqual(chips.json.values, ['spacing.tokens.space-1\\.5: dimension = "6px" (Chips)']);
+  for (const [name, text] of [["e.css", "a{color:red}"], ["f.json", '{"a":{}}'], ["g.json", "[]"]]) assert.match((await run([write(name, text)], 1)).json.errors[0].message, /no values/);
+  assert.match((await run([write("i.css", '@import "x.css"; @ink: #000000;')], 1)).json.passedOver[0], /@import.*read that file/);
+  const many = write("h.json", JSON.stringify({ a: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`t${i}`, { $value: 1, $extensions: { i } }])) }));
+  const [short, full] = [await run([many], 0), await run([many, "--under", "a"], 0)];
+  assert.equal(short.json.passedOver.length, 21);
+  assert.match(short.json.passedOver[20], /30.*--under/);
+  assert.equal(full.json.passedOver.length, 30);
   const css = await run([join(fixtures, "theme.css")], 0);
   assert.equal((await run([join(fixtures, "theme.css"), "--under", ":root"], 0)).json.passedOver, undefined);
-  assert.equal(css.json.passedOver.length, 1);
-  assert.match(css.json.passedOver[0], /--radius-pot = "0\.5rem"/);
+  assert.equal(css.json.passedOver.length, 2);
+  assert.match(css.json.passedOver[1], /--radius-pot = "0\.5rem"/);
 });

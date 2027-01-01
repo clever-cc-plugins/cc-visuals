@@ -19,4 +19,27 @@ export function lineCounter(text) {
   };
 }
 
+// Digits and exponent of a number as it is written, so that 1.50 and 15e-1 are the same.
+function digitsOf(text) {
+  const match = text.length < 400 && text.match(/^[-+]?(\d*)\.?(\d*)(?:e([-+]?\d+))?$/i);
+  if (!match) return null;
+  const all = (match[1] + match[2]).replace(/^0+/, "");
+  const digits = all.replace(/0+$/, "");
+  return { digits, exponent: digits && Number(match[3] ?? 0) - match[2].length + all.length - digits.length };
+}
+
+// The number, or the text itself if it has more digits than JavaScript keeps.
+export function exactNumber(text) {
+  const written = digitsOf(text);
+  const number = Number(text);
+  const kept = written && digitsOf(number.toPrecision(Math.min(Math.max(written.digits.length, 1), 17)));
+  return kept?.digits === written?.digits && kept?.exponent === written?.exponent && kept ? number : text;
+}
+
+// The lines of what a tree holds: for each Map its names, for each list its entries, or one line for all of them.
+export const lineIn = (lines, container, key) => {
+  const own = lines.get(container);
+  return typeof own === "number" ? own : own instanceof Map ? own.get(key) : own[key];
+};
+
 export const tooDeep = (line) => new ReadError(line, `this is nested more than ${MOST_LEVELS} levels deep`);

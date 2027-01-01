@@ -121,8 +121,11 @@ export function sumUp(values) {
 
 const MOST_PASSED_OVER = 20;
 
+const passedLine = ({ name, value, why }, show) => `${name} = ${show(value)}: ${why}`;
+
 // What stands in the file but is no value of its own, with its reason.
+export const passedInFull = (entries) => entries.map((entry) => passedLine(entry, JSON.stringify));
 export function sumPassedOver(entries) {
-  const lines = entries.slice(0, MOST_PASSED_OVER).map(({ name, value, why }) => `${name} = ${short(value)}: ${why}`);
-  return entries.length > MOST_PASSED_OVER ? [...lines, `and ${entries.length - MOST_PASSED_OVER} more like these`] : lines;
+  const lines = entries.slice(0, MOST_PASSED_OVER).map((entry) => passedLine(entry, short));
+  return entries.length > MOST_PASSED_OVER ? [...lines, `${MOST_PASSED_OVER} of ${entries.length} are shown; --under <path> shows all that stand below a path`] : lines;
 }

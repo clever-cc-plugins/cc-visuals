@@ -5,10 +5,19 @@
 import { MOST_LEVELS, ReadError, lineCounter, tooDeep } from "./read-errors.mjs";
 
 const PART = /\s+|[\w\x80-\uffff-]+\(?|\\[^]|[^]/y; // `url(` has to be one part.
-const PROPERTY = /--(?:[^\s:;{}()"'\\/]|\\[^])*/y;
+const PROPERTY = /--(?:[^\s:;,{}()[\]%>+~"'\\/]|\\[^])*/y; // It ends before every sign behind which another one can begin, so that no text is read twice.
 const CLOSES = { "(": ")", "[": "]", "{": "}" };
 
-// Answers with a list of { path, value, isImportant, line }, in the order of the file.
+const DECLARATION = /[*_]?[a-z-][\w-]*\s*:/iy;
+const WORD_END = /[\w\x80-\uffff-]$/;
+const WORD_START = /^[\w\x80-\uffff(-]/;
+const MEDIA = /@(?:media|container)\b/iy;
+const VARIABLE = /^((?:\$|@(?!page[ :]))[\w-]+) ?:/i; // Of Less or Sass. `@page :first` is CSS.
+const HOLDS_RULES = /^@(?:media|supports|layer|container|scope|starting-style)(?![\w-])/i; // Outside of a style rule they hold no declarations.
+const WITHOUT_BLOCK = /^@(?:import|charset|namespace|apply|config|source|reference|tailwind|use|forward)(?![\w-])|^@plugin (?:"[^"]*"|'[^']*') ./i;
+
+// Answers with the custom properties as `found`, each { path, value, isImportant, line }, in the order of the file, and with
+// the statements that are `skipped`, each { path, value, why, line }.
 export function readCss(css) {
   const lineOf = lineCounter(css);
   const fail = (at, message) => {
@@ -40,22 +49,49 @@ export function readCss(css) {
     }
   };
   const blocks = []; // The open ones, { place, start }.
-  // The text from `start` to the sign that ends it outside of all brackets, without comments and with single spaces.
-  const readTo = (start, ends) => {
+  // The text from `start` to the sign that ends it outside of all brackets, without comments and with single spaces. A
+  // selector or at-rule gets the same spaces however it is written, so that one place has one name. `firstLine` is the
+  // text before the first line break if it seems complete and more text follows in the next line.
+  const readTo = (start, ends, { isValue = false } = {}) => {
     const open = [];
     const parts = [];
-    let isSpaced = false;
+    let [isSpaced, isCut, hasBreak] = [false, false, false]; // By white space, by a comment, and by a new line anywhere before.
+    MEDIA.lastIndex = start;
+    const [isRule, isMedia] = [css[start] === "@", MEDIA.test(css)];
     const put = (part) => {
-      if (isSpaced && parts.length) parts.push(" ");
-      isSpaced = false;
+      const last = parts.at(-1);
+      const isNeeded = isCut && (isValue || (WORD_END.test(last) && WORD_START.test(part))); // A comment parts two words, but not .a and .b.
+      const isCombinator = !isValue && !isRule && !open.length && /^[>+~]$/.test(part);
+      const isTight = !isValue && (part === "," || (isMedia && (part === ":" || part === ")" || last === "(")));
+      if (last !== undefined && !isTight && (isSpaced || isNeeded || isCombinator)) parts.push(" ");
+      [isSpaced, isCut] = [isCombinator || (!isValue && (part === "," || (isMedia && part === ":"))), false];
       parts.push(part);
     };
+    // Where a declaration begins although the one before it has not ended.
+    const checkEnd = (at) => {
+      if (open.length || !parts.length) return;
+      PROPERTY.lastIndex = at;
+      const isApart = isSpaced || isCut || (/[)\]}"'%]/.test(parts.at(-1).at(-1)) && parts.at(-1)[0] !== "\\"); // Unlike in .--x and \(--x.
+      const name = isApart && css.startsWith("--", at) && PROPERTY.exec(css)[0];
+      if (name && css[skip(at + name.length)] === ":") fail(at, `a semicolon is missing before ${name}`);
+      if (!isValue || !hasBreak) return;
+      DECLARATION.lastIndex = at;
+      const next = isNewLine && DECLARATION.exec(css)?.[0];
+      if (next || css[at] === "{") fail(at, `a semicolon is missing before ${next || "this {"}`);
+    };
+    let isNewLine = false;
+    let firstLine;
     for (let i = start; i < css.length; ) {
-      if (!open.length && ends.includes(css[i])) return { text: parts.join(""), end: i };
+      if (!open.length && ends.includes(css[i])) return { text: parts.join(""), end: i, firstLine };
       if (css.startsWith("/*", i)) {
         i = behindComment(i);
-        isSpaced = true;
+        isCut = true;
         continue;
+      }
+      if (!/\s/.test(css[i])) {
+        checkEnd(i);
+        if (isNewLine) firstLine ??= open.length || css[i] === "," || /[,>+~]$/.test(parts.at(-1)) ? "" : parts.join("");
+        isNewLine = false;
       }
       if (css[i] === '"' || css[i] === "'") {
         const end = behindString(i);
@@ -69,6 +105,7 @@ export function readCss(css) {
       i += part.length;
       if (/^\s/.test(part)) {
         isSpaced = true;
+        if (part.includes("\n")) isNewLine = hasBreak = parts.length > 0;
         continue;
       }
       if (/^url\($/i.test(part) && !/["']/.test(css[skipSpace(css, i)])) {
@@ -89,7 +126,7 @@ export function readCss(css) {
     return open.length ? fail(open.at(-1).from, "this bracket is never closed") : { text: parts.join(""), end: css.length };
   };
 
-  const found = [];
+  const [found, skipped] = [[], []];
   let i = 0;
   const closeBlock = () => {
     if (!blocks.length) fail(i, "this } closes nothing");
@@ -100,10 +137,13 @@ export function readCss(css) {
     i = skip(i);
     if (i >= css.length) break;
     const start = i;
-    const inProperty = () => blocks.at(-1)?.place.startsWith("@property ");
-    const put = (name, text) => {
+    const pathTo = (name) => [...blocks.map(({ place }) => place), name];
+    // Reads the value behind the colon.
+    const take = (name, colon) => {
+      const { text, end } = readTo(colon + 1, ";}", { isValue: true });
       const value = text.replace(/ ?! ?important$/i, "");
-      found.push({ path: [...blocks.map(({ place }) => place), name], value, isImportant: value !== text, line: lineOf(start) });
+      found.push({ path: pathTo(name), value, isImportant: value !== text, line: lineOf(start) });
+      i = end;
     };
     if (css.startsWith("//", i)) fail(i, "// starts no comment in CSS, so a browser skips what follows; write /* */");
     PROPERTY.lastIndex = i;
@@ -111,27 +151,40 @@ export function readCss(css) {
     const colon = name && skip(i + name.length);
     if (name && css[colon] === ":") {
       if (!blocks.length) fail(i, `${name} stands outside of any rule; put it in :root { }`);
-      const { text, end } = readTo(colon + 1, ";}");
-      put(name, text);
-      i = end;
+      take(name, colon);
     } else {
-      const { text, end } = readTo(i, ";{}");
+      const { text, end, firstLine } = readTo(i, ";{}");
       i = end;
       if (css[i] === "{") {
         if (blocks.length >= MOST_LEVELS) throw tooDeep(lineOf(i));
+        if (VARIABLE.test(text)) fail(start, `${text.slice(0, 40)} opens no rule of CSS; end it with a semicolon, or write its values as custom properties`);
+        if (lacksSemicolon(text, blocks.some(({ place }) => !HOLDS_RULES.test(place)) ? firstLine : "")) fail(start, `a semicolon is missing in "${text.slice(0, 60)}", or a selector has to be written on one line`);
         blocks.push({ place: text, start });
         i++;
         continue;
       }
+      const variable = text.match(VARIABLE);
       const isDeclaration = blocks.length && /^[*_]?[a-z-][\w-]* ?:/i.test(text);
-      if (text && text[0] !== "@" && !isDeclaration) fail(start, `"${text.slice(0, 40)}" is neither a rule nor "name: value"`);
-      if (inProperty() && /^initial-value ?:/i.test(text)) put("initial-value", text.slice(text.indexOf(":") + 1).trim()); // Also a value of a custom property.
+      if (text && text[0] !== "@" && !variable && !isDeclaration) fail(start, `"${text.slice(0, 40)}" is neither a rule nor "name: value"`);
+      if (isDeclaration && /^@property /i.test(blocks.at(-1).place) && /^initial-value ?:/i.test(text)) take("initial-value", css.indexOf(":", start)); // Also a value of a custom property.
+      else if (variable || text[0] === "@") {
+        const written = css.slice(start, end);
+        const name = variable?.[1] ?? text.match(/^@[\w-]*/)[0];
+        skipped.push({ path: pathTo(name), value: written.slice(variable ? written.indexOf(":") + 1 : name.length).trim(), why: variable ? "variables of Less and Sass are not read; write it as a custom property" : name === "@import" ? "other files are not followed; read that file as well" : "only custom properties are read, and this statement holds none", line: lineOf(start) });
+      }
     }
     if (css[i] === ";") i++;
     else if (css[i] === "}") closeBlock();
   }
   if (blocks.length) fail(blocks.at(-1).start, "this block is never closed");
-  return found;
+  return { found, skipped };
+}
+
+// Whether the text before a { is a statement that should have ended before. Where declarations can stand, `color:red` can
+// be the line above a selector. It looks like `a:hover`, so what counts is that the text goes on after this line.
+function lacksSemicolon(text, firstLine = "") {
+  const isLayers = /^@layer /i.test(text) && text.slice(7).split(",").some((name) => name.trim().includes(" "));
+  return WITHOUT_BLOCK.test(text) || isLayers || /^[*_]?[a-z-][\w-]* ?: /i.test(text) || /^[*_]?[a-z-][\w-]* ?:(?!:)/i.test(firstLine);
 }
 
 function skipSpace(css, i) {

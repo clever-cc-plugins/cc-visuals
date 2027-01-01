@@ -4,8 +4,8 @@ import { extname } from "node:path";
 import { readCss } from "./read-css.mjs";
 import { readJson } from "./read-json.mjs";
 import { readYaml } from "./read-yaml.mjs";
-import { ReadError } from "./read-errors.mjs";
-import { kindOf } from "./value-kind.mjs";
+import { ReadError, lineIn } from "./read-errors.mjs";
+import { hasShape, isKnownType, kindOf } from "./value-kind.mjs";
 
 export { kindOf };
 
@@ -22,12 +22,9 @@ export function typeOfFile(path) {
   return type;
 }
 
-// A name is the path with dots between the steps. A dot inside a step gets a backslash, and so does a backslash, so that
-// each name stands for one path only.
-export function nameOf(path) {
-  if (path.reduce((sum, step) => sum + step.length, 0) > LONGEST_NAME) throw new Error(`the name that begins with "${path.join(".").slice(0, 60)}" is longer than ${LONGEST_NAME.toLocaleString("en")} signs, and no longer ones are read; shorten it, or take it out`);
-  return path.map((step) => step.replace(/[\\.]/g, "\\$&")).join(".");
-}
+// A name is the path with dots between the steps. A dot inside a step gets a backslash, and so do a backslash and the
+// signs that a pattern of a mapping uses, so that each name stands for one path only and can be copied into a mapping.
+export const nameOf = (path) => path.map((step) => step.replace(/[\\.*{},]/g, "\\$&")).join(".");
 export function stepsOf(name) {
   const steps = [""];
   for (let i = 0; i < name.length; i++) {
@@ -44,13 +41,20 @@ const plain = (node) => (Array.isArray(node) ? node.map(plain) : node instanceof
 function collector() {
   const values = [];
   const passedOver = [];
+  const checkName = (path, line) => {
+    if (path.reduce((sum, step) => sum + step.length, 0) > LONGEST_NAME) throw new ReadError(line, `the name that begins with "${path.join(".").slice(0, 60)}" is longer than ${LONGEST_NAME.toLocaleString("en")} signs, and no longer ones are read; shorten it, or take it out`);
+  };
+  const into = (list, what, { path, line, ...entry }) => {
+    if (list.length === MOST_VALUES) throw new ReadError(line, `the file has more than ${MOST_VALUES.toLocaleString("en")} ${what}, and no more are read; split it, or take out what does not belong to the design`);
+    checkName(path, line);
+    list.push({ path, name: nameOf(path), ...entry });
+  };
   return {
     values,
     passedOver,
-    add(path, value, { type, about } = {}) {
-      if (values.length === MOST_VALUES) throw new Error(`the file has more than ${MOST_VALUES.toLocaleString("en")} values, and no more are read; split it, or take out what does not belong to the design`);
-      values.push({ path, name: nameOf(path), value, kind: kindOf(value, type), ...(about && { about }) });
-    },
+    checkName,
+    add: (path, value, { type, about, list, line }) => into(values, "values", { path, line, value, kind: kindOf(value, type), ...(about && { about }), ...(list && { list }) }),
+    pass: (path, value, why, line) => into(passedOver, "entries that are no values", { path, line, value, why }),
   };
 }
 
@@ -65,37 +69,46 @@ function addressOf(list) {
 
 const ABOUT = ["$description", "description", "usage", "comment"];
 
-// The key under which a group holds its one value, if it is a token of the standard or of the older form. An object
-// without a type and without a known look, such as { "day": …, "night": … }, holds several values.
-function valueKey(group) {
-  if (group.has("$value")) return "$value";
-  if (!group.has("value")) return null;
-  const value = group.get("value");
-  const isWhole = !isContainer(value) || [group.get("$type"), group.get("type")].some((type) => typeof type === "string") || (Array.isArray(value) && !value.some(isContainer)) || (value instanceof Map && !value.size) || kindOf(plain(value)) !== "text";
-  return isWhole ? "value" : null;
-}
+const MEASURES = ["dimension", "duration"];
+
+// Whether the value of a token is one value. An object or list has to have the shape of its type, or it holds several,
+// such as one for each mode. Types whose shape is not known here stay whole, and so does what is empty.
+const isWhole = (value, type) => !isContainer(value) || !(value.size ?? value.length) || (type !== undefined && !isKnownType(type)) || hasShape(value, type);
 
 // Everything in the tree becomes a value, except for what is read as part of one or as its address:
 // - the name or id of a list entry, if it is a step of the path and the entry holds anything else;
-// - `$type` as text, and `type` as text beside a value: it gives the kind. Elsewhere `type` is a value like any other;
+// - `$type` as text, and `type` as text beside a value, if it gives a kind. Otherwise it is listed in `passedOver`;
 // - the descriptions beside a value: they are its `about`. Empty ones say nothing;
 // - `unit` as text beside a number: it becomes part of the value;
 // - `$extensions`: what it means is known to one program only. It is listed in `passedOver`.
-// An empty group or list holds no value, unless it is the value of a token.
-function flatten(root) {
-  const { values, passedOver, add } = collector();
-  const walk = (node, path, { type: inherited, about: given, address } = {}) => {
-    if (!isContainer(node)) return add(path, node, { about: given });
+// An empty list is one value. An empty group holds none, unless it is the value of a token.
+function flatten({ root, lines }) {
+  const { values, passedOver, add, pass } = collector();
+  // `type` is { name, isUsed } and comes from the token or a group above it. `isPart` says that the node belongs to the
+  // value of a token that was split: then it may have the shape of the type, or that of another one.
+  const walk = (node, path, { type, about: given, line, address, list, isPart } = {}) => {
+    if (!isContainer(node)) return add(path, node, { about: given, list, line });
+    const addWhole = (at, value, typed, about, where) => {
+      const isGiven = typed && isKnownType(typed.name);
+      if (isGiven) typed.isUsed = true;
+      add(at, plain(value), { type: isGiven ? typed.name : undefined, about, line: where });
+    };
+    if (isPart === "check" && type && isKnownType(type.name) && hasShape(node, type.name)) return addWhole(path, node, type, given, line);
+    if (isPart === "check" && hasShape(node)) return addWhole(path, node, undefined, given, line);
+    const below = isPart && "check";
     if (Array.isArray(node)) {
+      if (!node.length && path.length) return add(path, [], { about: given, line });
       const field = addressOf(node);
+      const own = path.length && !node.some(isContainer) ? nameOf(path) : undefined;
       return node.forEach((entry, i) => {
         const at = [...path, String(field ? entry.get(field) : i)];
         const before = values.length;
-        walk(entry, at, { type: inherited, about: given, address: field });
-        if (field && values.length === before) add([...at, field], entry.get(field), { about: given }); // The name is all it holds.
+        walk(entry, at, { type, about: given, line: lineIn(lines, node, i), address: field, list: own, isPart: below });
+        if (field && values.length === before) add([...at, field], entry.get(field), { about: given, line: lineIn(lines, node, i) }); // The name is all it holds.
       });
     }
     const group = new Map(node);
+    const lineOf = (key) => lineIn(lines, node, key);
     const take = (key) => {
       const value = group.get(key);
       group.delete(key);
@@ -103,22 +116,25 @@ function flatten(root) {
     };
     const isText = (key) => typeof group.get(key) === "string";
     if (address) take(address);
-    const key = path.length ? valueKey(group) : null;
-    if (group.has("$extensions")) passedOver.push({ path: [...path, "$extensions"], name: nameOf([...path, "$extensions"]), value: plain(take("$extensions")), why: "only the program that wrote it knows what it means" });
-    const ownType = isText("$type") ? take("$type") : undefined;
-    const texts = key || (path.length && group.has("value")) ? ABOUT.filter(isText) : [];
-    const about = [...texts.map(take), given].filter((text) => text?.trim()).join("\n");
-    const type = ownType ?? (key && isText("type") ? take("type") : inherited);
+    const key = path.length && isPart !== "split" ? ["$value", "value"].find((name) => group.has(name)) : undefined;
+    if (group.has("$extensions")) pass([...path, "$extensions"], plain(take("$extensions")), "only the program that wrote it knows what it means", lineOf("$extensions"));
+    const typeIn = (name) => (isText(name) ? { key: name, name: take(name), isUsed: false } : undefined);
+    const ofGroup = typeIn("$type");
+    const ownType = ofGroup ?? (key && typeIn("type"));
+    const current = ownType ?? type;
     if (key) {
-      if (group.get("type") === type) take("type");
-      const value = plain(take(key));
-      add(path, key === "value" && typeof value === "number" && isText("unit") ? { value, unit: take("unit") } : value, { type, about });
-    } else if (texts.length) {
+      if (group.get("type") === current?.name) take("type");
+      const texts = ABOUT.filter(isText);
+      const about = [...texts.map(take), given].filter((text) => text?.trim()).join("\n");
+      const value = take(key);
       const before = values.length;
-      walk(take("value"), [...path, "value"], { type, about });
-      if (values.length === before) for (const name of texts) add([...path, name], node.get(name), { about: given }); // There was nothing to describe.
+      if (key === "value" && typeof value === "number" && isText("unit") && (!current || !isKnownType(current.name) || MEASURES.includes(kindOf(value, current.name)))) addWhole(path, new Map([["value", value], ["unit", take("unit")]]), current, about, lineOf(key));
+      else if (isWhole(value, current?.name)) addWhole(path, value, current, about, lineOf(key));
+      else walk(value, [...path, key], { type: current, about, line: lineOf(key), isPart: "split" });
+      if (values.length === before) for (const name of texts) add([...path, name], node.get(name), { about: given, line: lineOf(name) }); // There was nothing to describe.
     }
-    for (const [name, child] of group) walk(child, [...path, name], { type: key ? (ownType ?? inherited) : type, about: given });
+    for (const [name, child] of group) walk(child, [...path, name], { type: key ? (ofGroup ?? type) : current, about: given, line: lineOf(name), isPart: below });
+    if (ownType && !ownType.isUsed) pass([...path, ownType.key], ownType.name, "this type is not known or fits no value here, so the kind follows from the look", lineOf(ownType.key));
   };
   walk(root, []);
   return { values, passedOver };
@@ -126,16 +142,19 @@ function flatten(root) {
 
 // In CSS the later of two values in the same place counts, unless only the earlier one is important.
 function fromCss(text) {
-  const { values, passedOver, add } = collector();
+  const { values, passedOver, checkName, add, pass } = collector();
   const last = new Map();
-  for (const entry of readCss(text)) {
-    const name = nameOf(entry.path);
+  const { found, skipped } = readCss(text);
+  for (const { path, value, why, line } of skipped) pass(path, value, why, line);
+  for (const entry of found) {
+    checkName(entry.path, entry.line); // Before the name is built for each value.
+    const name = JSON.stringify(entry.path);
     const earlier = last.get(name);
     const isWeaker = earlier?.isImportant && !entry.isImportant;
-    if (earlier) passedOver.push({ path: entry.path, name, value: (isWeaker ? entry : earlier).value, why: isWeaker ? `line ${earlier.line} sets the same with !important` : `line ${entry.line} sets it again` });
+    if (earlier) pass(entry.path, (isWeaker ? entry : earlier).value, isWeaker ? `line ${earlier.line} sets the same with !important` : `line ${entry.line} sets it again`, entry.line);
     if (!isWeaker) last.set(name, entry);
   }
-  for (const { path, value } of last.values()) add(path, value);
+  for (const { path, value, line } of last.values()) add(path, value, { line });
   return { values, passedOver };
 }
 
@@ -145,8 +164,10 @@ function headOf(lines) {
   return lines.slice(1, end);
 }
 
-// `type` comes from typeOfFile. The answer has the `values`, each { path, name, value, kind, about? }, and as
-// `passedOver` { path, name, value, why } what stands in the file but is none of them. An error names the line.
+// `type` comes from typeOfFile. The answer has the `values`, each { path, name, value, kind, about?, list? }, and as
+// `passedOver` { path, name, value, why } what stands in the file but is none of them. `list` is the name of the list, for
+// the entries of one that holds simple values only. An error names the line. `kind` follows the type of a token: whether
+// its value is a reference or a calculation, kindOf(value) says without a type.
 export function readValues(text, type) {
   if (Buffer.byteLength(text) > MOST_BYTES) throw new Error(TOO_LARGE);
   const clean = text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
