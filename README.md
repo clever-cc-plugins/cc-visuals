@@ -39,8 +39,8 @@ Posts and graphics can be in any language. Numbers in a visual have to come from
 - **Claude Code** (CLI or IDE extension)
 - **Node.js 22 or later**
 - **A one-time download:** two small npm packages and a headless browser of about 300 MB in your home directory. The packages are `playwright-core`, which controls the browser, and `axe-core`, which checks website pages for accessibility. If Chrome or Edge is installed, the plugin can use that instead of the browser. It asks before it downloads anything. If you installed an earlier version, `design-system` asks once more, because `axe-core` is new.
-- **For PDF documents:** [uv](https://docs.astral.sh/uv/) and the system library Pango, which you install yourself, and about 90 MB of Python packages, which the plugin loads after asking. If [veraPDF](https://verapdf.org/) is installed, every PDF is also checked against the accessibility standard PDF/UA.
-- **For design systems, optional:** a network connection, if you want to try open fonts from the Google Fonts repository. The plugin asks before it fetches any. With uv and the same Python packages, but without Pango, it also makes the fonts for your website smaller. Without them the website gets the original font files.
+- **For PDF documents, and for taking over a brand manual in PDF:** [uv](https://docs.astral.sh/uv/) and the system library Pango, which you install yourself, and about 90 MB of Python packages, which the plugin loads after asking. If [veraPDF](https://verapdf.org/) is installed, every PDF is also checked against the accessibility standard PDF/UA.
+- **For design systems, optional:** a network connection, if you want to try open fonts from the Google Fonts repository. The plugin asks before it fetches any. A brand manual in PDF needs the programs of the line above. With uv and the same Python packages, but without Pango, it also makes the fonts for your website smaller. Without them the website gets the original font files.
 - **Operating system:** tested on Linux. Rendering also ran on a server without a screen and without administrator rights. macOS and Windows should work, but nobody has tested them yet.
 
 ---
@@ -98,7 +98,7 @@ Ask for a website and it designs the home page, a content page, and a page with 
 /cc-visuals:design-system Take over our corporate design from brand-manual.pdf and tokens.json
 ```
 
-It reads a manual page by page, as text and as pictures, and keeps a table of every statement it finds: on which page it stands, and where it went. A check makes sure that no page is missing and that the colors match. From JSON, YAML, and CSS files it takes over the values you need, and lists what it left out and why. Where your sources contradict each other, it asks you. When a new version of the file comes out, run it again: you see what is new, changed, or gone before anything changes.
+It reads a manual page by page, as text and as pictures, and keeps a table of every statement it finds: on which page it stands, and where it went. A check makes sure that no page is missing and that the color codes it can read match; the others are compared by eye. From JSON, YAML, and CSS files it takes over the values you need, and lists what it left out and why. Where your sources contradict each other, it asks you. When a new version of the file comes out, run it again: you see what is new, changed, or gone before anything changes.
 
 **To prepare your design for posts, graphics, and documents,** set up the design kit. After a design system, this is the next step:
 
