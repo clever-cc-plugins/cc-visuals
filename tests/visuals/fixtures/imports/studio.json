@@ -1,0 +1,14 @@
+{
+  "global": {
+    "ink": { "value": "#1b2430", "type": "color", "description": "Text" },
+    "accent": { "value": "{global.ink}", "type": "color" },
+    "gap": { "value": "12", "type": "spacing" },
+    "wide-gap": { "value": "{global.gap} * 2", "type": "spacing" },
+    "card": {
+      "value": { "x": "0", "y": "2", "blur": "6", "spread": "0", "color": "#1b243033", "type": "dropShadow" },
+      "type": "boxShadow",
+      "$extensions": { "example.studio": { "id": "a1" } }
+    },
+    "heading": { "value": { "fontFamily": "Dock Sans", "fontWeight": "Bold", "fontSize": "28" }, "type": "typography" }
+  }
+}

@@ -24,7 +24,7 @@ const NO_OPTION = /^--(?:auto$|_|(?:role|color|status|palette|chart|font|size|me
 const PROJECT_FILES = new Set(["CLAUDE.md", "HANDOVER.md", "basis.md", "briefing.md", "design-system.md", "document.md", "import.md", "kit.md", "material.md", "overview.md", "plan.md", "post.md", "review.md", "text.md"]);
 
 // Single words of the formats that differ from a command by one letter.
-const NO_COMMAND = new Set(["color", "documents", "fonts", "graphics", "icon", "now"]);
+const NO_COMMAND = new Set(["color", "documents", "fonts", "graphics", "icon", "now", "value"]);
 const SHELL = /^(?:rm|git) /;
 
 // At most one letter added, left out or replaced.

@@ -1,0 +1,23 @@
+@import "tailwindcss";
+
+/* An invented theme with a dark mode. */
+@theme {
+  --color-*: initial;
+  --color-clay-500: oklch(0.6 0.12 40);
+  --color-clay-900: #2c1810;
+  --font-body: "Kiln Text", sans-serif;
+  --spacing: 0.25rem;
+  --radius-pot: 0.5rem;
+  --radius-pot: 0.75rem;
+}
+
+:root {
+  --page: var(--color-clay-500);
+  --gutter: calc(var(--spacing) * 6);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: var(--color-clay-900);
+  }
+}

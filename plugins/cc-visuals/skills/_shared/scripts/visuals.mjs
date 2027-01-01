@@ -1,8 +1,9 @@
 #!/usr/bin/env node
+import { isUtf8 } from "node:buffer";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { isInside } from "./lib/assets.mjs";
+import { isInside, readRegular } from "./lib/assets.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
@@ -24,9 +25,11 @@ import { pageFiles } from "./lib/page-files.mjs";
 import { checkPages } from "./lib/pages.mjs";
 import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
+import { MOST_BYTES, TOO_LARGE, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
+import { countKinds, inFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
 import { mayGenerate, themeFiles, themeProblems } from "./lib/theme.mjs";
 
@@ -39,6 +42,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   setup --documents [--install-documents]
   setup --pages [--install-library] [--data <dir>]
   import-tokens <tokens.json of a Claude design system> --out <file>
+  values <file.json, .yaml, .css or .md> [--under <path>]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
@@ -120,6 +124,34 @@ const commands = {
         throw error.code === "EEXIST" ? new UsageError(`${values.out} already exists`) : error;
       }
       return { code: 0, output: { file: values.out, ignored } };
+    },
+  },
+  values: {
+    positionals: 1,
+    options: { under: { type: "string" } },
+    async run({ values: { under }, positionals: [file] }) {
+      if (!statSync(file, { throwIfNoEntry: false })?.isFile()) throw new UsageError(`${file} does not exist or is no file`);
+      let type;
+      try {
+        type = typeOfFile(file);
+      } catch (error) {
+        throw new UsageError(error.message);
+      }
+      let found;
+      try {
+        const { data, isTooLarge } = readRegular(file, MOST_BYTES);
+        if (isTooLarge) throw new Error(TOO_LARGE);
+        if (!isUtf8(data)) throw new Error("the file is not in UTF-8; save it in this encoding");
+        found = readValues(data.toString("utf8"), type);
+      } catch (error) {
+        return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
+      }
+      const steps = under === undefined ? [] : stepsOf(under);
+      const isUnder = ({ path }) => steps.every((step, i) => path[i] === step);
+      const values = found.values.filter(isUnder);
+      if (under !== undefined && !values.length) throw new UsageError(`Nothing in ${file} stands under ${under}. Run values without --under to see the groups`);
+      const passedOver = sumPassedOver(found.passedOver.filter(isUnder));
+      return { code: 0, output: { file, count: values.length, kinds: countKinds(values), values: under === undefined ? sumUp(values) : inFull(values), ...(passedOver.length && { passedOver }) } };
     },
   },
   validate: {

@@ -1,0 +1,20 @@
+{
+  "name": "Mill",
+  "color": {
+    "themes": [{ "id": "plain", "label": "Plain" }],
+    "tokens": [
+      { "name": "flour", "value": "#faf7f0", "usage": "The page" },
+      { "name": "rye", "value": "#3b2f26", "usage": "Text" },
+      { "name": "crust", "value": { "plain": "#a8642a", "dark": "#d99a5b" }, "usage": "Accent" }
+    ]
+  },
+  "spacing": { "tokens": [{ "name": "space-1", "value": "4px" }, { "name": "space-1.5", "value": "6px", "usage": "Chips" }] },
+  "shadow": { "tokens": [{ "name": "lift", "value": "0 4px 12px rgba(59, 47, 38, 0.18)", "usage": "Cards" }] },
+  "type": {
+    "families": { "text": "\"Mill Text\", Georgia, serif" },
+    "styles": [
+      { "name": "Body", "fontSize": "17px", "lineHeight": 1.6, "usage": "Long text" },
+      { "name": "Title", "fontSize": "calc(2rem + 1vw)", "lineHeight": 1.1, "usage": "One per page" }
+    ]
+  }
+}
