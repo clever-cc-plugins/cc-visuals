@@ -660,6 +660,8 @@ async function main([name, ...args]) {
     throw new UsageError(error.message);
   }
   if (command.positionals !== Infinity && parsed.positionals.length !== (command.positionals ?? 0)) throw new UsageError(`${name} needs ${command.positionals} path(s)`);
+  const { project } = parsed.values;
+  if (project !== undefined && !statSync(project, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`--project ${project} is no folder; give the folder of the project`);
   return command.run(parsed);
 }
 

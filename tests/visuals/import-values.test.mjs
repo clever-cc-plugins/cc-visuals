@@ -457,7 +457,7 @@ test("references in an easing keep their capital letters", () => {
 });
 
 test("sizes that cannot be meant are open", () => {
-  staysOpen("leading.a", [[24, /unit/], ["24", /unit/], [-1, /negative/], ["-50%", /negative/]]);
+  staysOpen("leading.a", [[24, /^(?!.*"unit").*pixels cannot be taken over/], ["24", /^(?!.*"unit").*pixels cannot be taken over/], [115, /percent.*"unit": "%".*pixels cannot be taken over/], [-1, /negative/], ["-50%", /negative/]]);
   for (const to of ["size.web.a.phone", "radius.a"]) staysOpen(to, [["-4px", /negative/], [-4, /negative/, { unit: "px" }]]);
   staysOpen("measure.a", [[-5, /negative/]]);
   assert.deepEqual(valueOf("space.a", "-4px"), px(-4));
@@ -577,6 +577,21 @@ test("refer can name the color, which has to be taken and have the same value", 
   assert.match(main([["area", "role.main.light.area", { refer: "color.odd" }], ["odd", "color.odd"]], json, [["**"]]).open.find(({ from }) => from === "main:area").reason, /color\.odd.*open/);
   for (const refer of ["chalk", "chart.a", "", 5]) assert.ok(referTo(refer).problems.some(({ field }) => field === "take[0].refer"), String(refer));
   assert.match(referTo(true).open[0].reason, /"refer": "color\.snow"/);
+});
+
+test("a value that a wide line cannot settle gets a line of its own", () => {
+  const ownLine = /give this value a line of its own, and take it out of the line with \*/;
+  const json = { mode: { area: "#ffffff" }, snow: "#fff", chalk: "#ffffff" };
+  const palette = [["snow", "color.snow"], ["chalk", "color.chalk"]];
+  const reasonFor = (from, to) => main([[from, to, { refer: true }], ...palette], json).open[0].reason;
+  assert.match(reasonFor("mode.*", "role.main.light.$1"), ownLine);
+  assert.match(reasonFor("mode.*", "role.main.light.$1"), /"refer": "color\.snow"/);
+  assert.doesNotMatch(reasonFor("mode.area", "role.main.light.area"), ownLine);
+  const wanted = (...lines) => main(lines, json, [["**"]]).problems.find(({ message }) => message.includes("is wanted by")).message;
+  assert.match(wanted(["mode.*", "color.$1"], ["mode.area", "color.area"]), ownLine);
+  assert.doesNotMatch(wanted(["mode.*", "color.$1"], ["mode.area", "color.area"]), /name of its own/);
+  assert.match(wanted(["mode.*", "color.$1"], ["snow", "color.area"]), /name of its own.*line of its own/);
+  assert.doesNotMatch(wanted(["chalk", "color.a"], ["snow", "color.a"]), ownLine);
 });
 
 test("a reference may leave out the name of its set, and is then listed", () => {
@@ -738,6 +753,16 @@ test("import-values reads and writes inside the project only", async () => {
     assert.match(stderr, message);
   }
   assert.deepEqual(readdirSync(elsewhere), ["v.json"]);
+});
+
+test("a project folder that does not exist is a wrong call for every command", async () => {
+  const p = project();
+  for (const args of [["import-values", p.mapping, "--out", p.out], ["check-import", "import.md", "--system", p.file], ["validate", "--system", p.file], ["validate", "--kit", p.root], ["theme", "--system", p.file, "--out", p.root]])
+    for (const folder of [join(p.root, "nowhere"), p.file]) {
+      const { code, stderr } = await runCli([...args, "--project", folder]);
+      assert.equal(code, 2, args[0]);
+      assert.match(stderr, /^--project .* is no folder.*\n\nUsage/, args[0]);
+    }
 });
 
 test("import-values names what is wrong with its files", async () => {

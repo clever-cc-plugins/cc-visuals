@@ -9,7 +9,8 @@ export class Reason extends Error {}
 
 export const LONGEST = 5000; // Of a text, and of all that the references in one value lead to.
 const MOST_PARTS = 100; // Names of fonts, or layers of a shadow.
-const MOST_LINE_HEIGHT = 5; // Above it, a number without a unit is meant in pixels or percent.
+const MOST_LINE_HEIGHT = 5; // Above it, a number without a unit is meant in pixels or percent,
+const LEAST_PERCENT = 80; // and below this one hardly in percent.
 // Only the beginning of a long value is read, because many lines and references can lead to it.
 function beginOf(value, level = 0) {
   if (typeof value === "string") return value.slice(0, 100);
@@ -60,7 +61,7 @@ function number(value, { unit }) {
 function leading(value, { unit }) {
   const found = measure(value, unit) ?? no(value, "is no line height as a number or percentage");
   if (found.unit && found.unit !== "%") no(value, `is in ${found.unit}, but a line height is a multiple of the type size here`);
-  if (!found.unit && found.number > MOST_LINE_HEIGHT) no(value, 'is too much for a multiple of the type size; if the file means percent or pixels, say so with "unit"');
+  if (!found.unit && found.number > MOST_LINE_HEIGHT) no(value, `is too much for a multiple of the type size${found.number < LEAST_PERCENT ? "" : '; if the file means percent, add "unit": "%" to the line'}; a height in pixels cannot be taken over, so leave it out with this reason`);
   return plain("number", found.unit ? share(found.number) : found.number);
 }
 

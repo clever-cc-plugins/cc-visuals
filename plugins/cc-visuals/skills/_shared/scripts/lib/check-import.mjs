@@ -29,7 +29,12 @@ const isFilled = (text) => /[\p{L}\p{N}]/u.test(text.replace(HIDDEN, " "));
 // in a row.
 const SIX = "[0-9a-f]{6}";
 const BETWEEN = String.raw`[^\p{L}\p{N}]{1,5}`;
-const CODES = new RegExp(String.raw`(?<![\p{L}\p{N}&#])(?:#[0-9a-f]{3,9}|hex(?:[ -]\p{L}{1,12})?(?:${BETWEEN})?${SIX}(?:${BETWEEN}${SIX})*|rgb[:\s]*\d{1,3}(?:[\s,/.]{1,5}\d{1,3}){2}|(?:rgb|hsl|oklab|oklch)a?\s?\([^()]*\))(?![\p{L}\p{N}]|[.,]\d)`, "giu");
+// Three whole numbers, such as 1 / 2 / 3, or each behind its letter, such as R 1 G 2 B 3.
+const COUNT = String.raw`\d{1,3}`;
+const PLAIN = String.raw`${COUNT}(?:[\s,/.|–-]{1,5}${COUNT}){2}`;
+const LETTERS = ["r", "g", "b"].map((letter) => String.raw`${letter}[:=\s]{0,3}${COUNT}`).join(String.raw`[\s,;/.|–-]{0,5}`);
+const WHOLE = new RegExp(String.raw`^(?:s?rgb[:\s]*(?:\(\s*)?)?(?:${PLAIN}|${LETTERS})\s*\)?$`, "i");
+const CODES = new RegExp(String.raw`(?<![\p{L}\p{N}&#])(?:#[0-9a-f]{3,9}|hex(?:[ -]\p{L}{1,12})?(?:${BETWEEN})?${SIX}(?:${BETWEEN}${SIX})*|(?:(?:s?rgb[:\s]*)?${LETTERS}|(?<!color\(\s?)s?rgb[:\s]*${PLAIN})(?!\s?%)|(?:s?rgb|hsl|oklab|oklch)a?\s?\([^()]*\))(?![\p{L}\p{N}]|[.,]\d)`, "giu");
 const codesIn = (text) =>
   (text.match(CODES) ?? []).flatMap((code) => {
     if (!/^hex/i.test(code)) return [code];
@@ -37,12 +42,15 @@ const codesIn = (text) =>
     return [first, ...more.filter((each) => !/^[a-z]+$/.test(each))]; // "facade" is a word.
   });
 
+// Whether a text speaks of HEX or RGB without a code of that kind that could be read. `answers` are [code, answer].
+const isUnread = (text, answers) =>
+  [[/(?<!\p{L})hex(?!ag)/iu, /^(?:#|hex|[0-9a-f]{6}$)/i], [/rgb/i, /^s?r/i]].some(([word, kind]) => word.test(text) && !answers.some(([code, answer]) => answer !== null && kind.test(code)));
+
 // Whether a token with the value `css` has the color of a code. Null if the code is none that can be compared. Digits
 // and whole numbers are exact, all other numbers are usually printed rounded.
 function isSameColor(code, css) {
   if (/^#(?:.{5}|.{7}|.{9})$/.test(code)) return false; // A digit is missing or too many.
-  const [red, ...others] = /^rgb[:\s]*\d/i.test(code) ? code.match(/\d+/g) : [];
-  const final = parseColor(red ? `rgb(${[red, ...others]})` : /^(?:hex|[0-9a-f]{6}$)/i.test(code) ? `#${code.slice(-6)}` : code.replace(/\s(?=\()/, ""));
+  const final = parseColor(WHOLE.test(code) ? `rgb(${code.match(/\d+/g)})` : /^(?:hex|[0-9a-f]{6}$)/i.test(code) ? `#${code.slice(-6)}` : code.replace(/^s(?=rgb)|\s(?=\()/gi, ""));
   if (!final || /^okl[^(]*\(\s*[\d.]+%?[\s,].*%/i.test(code)) return null; // Only the first number keeps its decimals when it is in percent.
   const given = cssOf({ type: "color", final });
   const isExact = final.colorSpace === "srgb" && !code.includes("%");
@@ -265,14 +273,14 @@ export function checkImport(markdown, system) {
     index: (field) => isInIndex(system.index, field) || `The index has no value in the field "${field}". Name it as in logos.main or fonts[0]. A name with a dot in it cannot be given; name the group above it.`,
   };
 
-  const uncompared = { count: 0, rows: [] }; // Rows with the token of a color, but without a code that could be compared.
+  const uncompared = { count: 0, rows: [] }; // Rows with the token of a color in which not every kind of code could be compared.
   const compareColors = (label, path, statement, source) => {
     const token = system.tokens.get(path);
     if (token?.type !== "color") return;
     const answers = codesIn(statement).map((code) => [code, isSameColor(code, token.css)]);
-    if (answers.every(([, answer]) => answer === null) && ++uncompared.count <= MOST_SHOWN) uncompared.rows.push(label);
+    if ((answers.every(([, answer]) => answer === null) || isUnread(statement, answers)) && ++uncompared.count <= MOST_SHOWN) uncompared.rows.push(label);
     const others = answers.filter(([, answer]) => answer === false).map(([code]) => code);
-    if (others.length) add("color-differs", label, `The statement (${source.slice(0, 60)}) gives ${others.slice(0, 5).join(", ")}, but ${path} is ${token.css}. Read the page again and correct what is wrong. A code that belongs to another color gets a row of its own, with the token of that color or with "rules: <section>". If both codes are meant for this color, the user decides which one counts: the other one gets a row of its own, with the place "question" or "not taken over: <the decision>".`);
+    if (others.length) add("color-differs", label, `The statement (${source.slice(0, 60)}) gives ${others.slice(0, 5).join(", ")}, but ${path} is ${token.css}. Read the page again and correct what is wrong. A code that belongs to another color gets a row of its own, with the token of that color or with "rules: <section>". If both codes are meant for this color, the user decides which one counts: the other one gets a row of its own, with the place "question" or "not taken over: <the decision>".${others.some((code) => /^#\d+$/.test(code)) ? " If a number with # is no color, such as the number of an order, write it without #." : ""}`);
   };
 
   const places = Object.fromEntries(KINDS.map((kind) => [kind, 0]));

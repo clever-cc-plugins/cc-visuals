@@ -188,6 +188,40 @@ describe("the color codes of an import", () => {
     assert.deepEqual(codes("Amber #E39A2 or #E39A2D0"), [["color-differs", "#E39A2, #E39A2D0"]]); // A digit too few or too many.
   });
 
+  test("RGB with a letter before each number, with - or | between them and as sRGB is read, also beside a right HEX code", () => {
+    for (const spell of [
+      (r, g, b) => `R ${r} G ${g} B ${b}`,
+      (r, g, b) => `R: ${r}, G: ${g}, B: ${b}`,
+      (r, g, b) => `R${r}/G${g}/B${b}`,
+      (r, g, b) => `r=${r} g=${g} b=${b}`,
+      (r, g, b) => `R ${r} \\| G ${g} \\| B ${b}`,
+      (r, g, b) => `RGB: R ${r} / G ${g} / B ${b}`,
+      (r, g, b) => `RGB (R ${r}, G ${g}, B ${b})`,
+      (r, g, b) => `sRGB ${r}/${g}/${b}`,
+      (r, g, b) => `sRGB (${r}, ${g}, ${b})`,
+      (r, g, b) => `RGB ${r}-${g}-${b}`,
+      (r, g, b) => `RGB ${r} – ${g} – ${b}`,
+      (r, g, b) => `rgb: ${r}\\|${g}\\|${b}`,
+      (r, g, b) => `RGB (${r}/${g}/${b})`,
+      (r, g, b) => `RGB ${r} / ${g} / ${b}`,
+    ]) {
+      const [right, wrong] = [spell(227, 154, 45), spell(99, 99, 99)];
+      const { findings, uncompared } = check(row(AMBER, "book 1", `Amber #E39A2D, ${right}.`));
+      assert.deepEqual([findings, uncompared.count], [[], 0], right);
+      assert.deepEqual(codes(`Amber #E39A2D, ${wrong}.`).map(([code]) => code), ["color-differs"], wrong);
+    }
+  });
+
+  test("numbers that are no RGB code are not taken for one", () => {
+    for (const none of ["C 80 M 20 Y 30 K 10", "C80/M20/Y30/K10", "CMYK 80-20-30-10", "RAL 3005, RAL 300 50 20", "Pantone 99-99 C", "99-99-99", "since 2026-12-01", "RGB 2026-12-01", "99 | 99 | 99".replaceAll("|", "\\|"), "24 x 36 x 48 mm", "class B 4, then R 5", "R 5 and B 4", "B 99 G 99 R 99", "R 0.1 G 0.2 B 0.3", "R 12 % G 35 % B 40 %", "R 12 G 35 B 40 %", "R 99 G 99 B 1999", "FR 99 G 99 B 99", "color(srgb 1 0 0)"]) assert.deepEqual(codes(`Amber #E39A2D, ${none}`), [], none);
+  });
+
+  test("a number with # can be told from a color", () => {
+    assert.match(check(row(AMBER, "book 1", "Amber, order #3005")).findings[0].detail, /is no color.*without #/);
+    assert.doesNotMatch(check(row(AMBER, "book 1", "Amber #1F5A66")).findings[0].detail, /without #/);
+    assert.deepEqual(codes("Amber #E39A2D, order 3005"), []);
+  });
+
   test("a code that is printed with rounded numbers is the same color, and whole numbers and digits are exact", () => {
     const { project, file } = copySystem("quarry", { "design-system/own.tokens.json": (json) => Object.assign(json.color.amber.$value, { components: [0.1216, 0.3529, 0.4], hex: "#1f5a66" }) });
     return loadSystem(file, project).then(({ system: blue }) => {
@@ -200,6 +234,9 @@ describe("the color codes of an import", () => {
   test("rows of a color in which no code was compared are counted and named", () => {
     const { findings, uncompared } = check([row(AMBER), row(AMBER, "book 1", "Amber CMYK 8 / 44 / 90 / 0"), row(AMBER, "book 1", "HEX E39A2D"), row("question"), row("rules: Color")]);
     assert.deepEqual([findings, uncompared], [[], { count: 2, rows: ["row 1 (line 11)", "row 1 (line 12)"] }]);
+    const isCounted = (statement) => check(row(AMBER, "book 1", statement)).uncompared.count === 1;
+    for (const unread of ["#E39A2D, RGB 12 % / 35 % / 40 %", "#E39A2D, RGB 0.89 / 0.6 / 0.18", "#E39A2D, RGB values: see the chart", "#E39A2D, sRGB unknown", "RGB 227/154/45, HEX see the chart", "RGB 227/154/45, Hexcode E39A2E", "#E39A2D, RGB(227, 154)"]) assert.ok(isCounted(unread), unread);
+    for (const read of ["HEX #E39A2D, RGB 227/154/45", "RGB and HEX: R 227 G 154 B 45, #E39A2D", "#E39A2D in a hexagon", "#E39A2D, CMYK 8 / 44 / 90 / 0"]) assert.ok(!isCounted(read), read);
     const many = check(Array(60).fill(row(AMBER))).uncompared;
     assert.deepEqual([many.count, many.rows.length], [60, 50]);
   });

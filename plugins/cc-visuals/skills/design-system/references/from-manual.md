@@ -46,7 +46,7 @@ Read all pages again in the same portions, text and picture, with the table besi
 3. **Index:** each document under `sources`, named as in the table, with its date; the order of validity in `precedence`; fonts and logos.
 4. **Rules** go into `design-system.md` in the wording of the manual, each under its section and with its source. Translate only if the project's documents have another language. Measures in mm and pt stay there in words.
 5. Settle section 6 as far as the seven roles of each mode need it.
-6. Run `validate --system <index> --project <root>` until it has no errors, then `check-import design-system/import.md --system <index> --project <root>`. Read a page it misses again, and write a missing rule into the system. A color that differs is a slip, a contradiction, or the code of another color, which gets a row of its own. `uncompared` lists rows with a color but no code it could read: compare these by eye. Of rules it sees only headings: look whether each really stands there.
+6. Run `validate --system <index> --project <root>` until it has no errors, then `check-import design-system/import.md --system <index> --project <root>`. Read a page it misses again, and write a missing rule into the system. A color that differs is a slip, a contradiction, or the code of another color, which gets a row of its own. `uncompared` lists rows of colors without a code, or with an unreadable one: compare them yourself. Of rules it sees only headings: look whether each really stands there.
 
 ## 6. Contradictions and gaps
 

@@ -16,6 +16,9 @@ const MOST_TOKENS = 50_000;
 const MOST_REFERENCES = 50; // In a row.
 const MOST_SIGNS = 20_000_000; // In all tokens together.
 
+const isExact = ({ exact }) => exact !== undefined; // A line without a wildcard.
+const OWN_LINE = "give this value a line of its own, and take it out of the line with *";
+
 const MUST_REFER = ["role", "print"];
 
 // The values of all files in one list. A list of simple values stands before its entries as a value of its own. `members`
@@ -202,11 +205,11 @@ function settler(items, sources, unread) {
   };
 
   let palette;
-  const sameInPalette = (key) => {
+  const sameInPalette = (key, line) => {
     palette ??= Map.groupBy(items.filter(({ group }) => group === "color").filter((item) => settle(item).reason === undefined), (item) => settle(item).key);
     const names = [...new Set((palette.get(key) ?? []).map(({ target }) => target))];
     if (names.length === 1) return `{${names[0]}}`;
-    throw new Reason(names.length ? `${names.join(" and ")} have this value; name the one that is meant in the line, such as "refer": "${names[0]}"` : 'no color under "color" has this value; take it there as well, or leave it out');
+    throw new Reason(names.length ? `${names.join(" and ")} have this value; ${isExact(line) ? "" : `${OWN_LINE}; `}name the one that is meant in the line, such as "refer": "${names[0]}"` : 'no color under "color" has this value; take it there as well, or leave it out');
   };
   // The color that the line names, if it has the same value.
   const named = (target, key) => {
@@ -231,7 +234,7 @@ function settler(items, sources, unread) {
           const isLinked = typeof result.value === "string";
           if (isLinked || !(refer || MUST_REFER.includes(group))) return { ...result, key };
           if (!refer) throw new Reason(`a token under "${group}" always refers to a color; add "refer": true to the line to look for it in the palette`);
-          return { ...result, key, value: sameInPalette(key) };
+          return { ...result, key, value: sameInPalette(key, item.line) };
         }),
       );
     return results.get(item);
@@ -244,7 +247,11 @@ function checkTargets(items, fail) {
   const byTarget = Map.groupBy(items, ({ target }) => target);
   const groups = new Map();
   for (const [target, wanted] of byTarget) {
-    if (wanted.length > 1) fail(target, `is wanted by ${wanted.slice(0, 5).map(({ source, line }) => `${source.from} (${line.at})`).join(" and ")}${wanted.length > 5 ? " and more" : ""}; give each a name of its own`);
+    if (wanted.length > 1) {
+      const isWide = wanted.some(({ line }) => !isExact(line));
+      const advice = [(!isWide || wanted.some(({ source }) => source !== wanted[0].source)) && "give each a name of its own", isWide && OWN_LINE].filter(Boolean).join("; ");
+      fail(target, `is wanted by ${wanted.slice(0, 5).map(({ source, line }) => `${source.from} (${line.at})`).join(" and ")}${wanted.length > 5 ? " and more" : ""}; ${advice}`);
+    }
     for (let end = target.lastIndexOf("."); end > 0; end = target.lastIndexOf(".", end - 1)) if (!groups.has(target.slice(0, end))) groups.set(target.slice(0, end), target);
   }
   const both = [...byTarget.keys()].filter((target) => groups.has(target));
@@ -284,7 +291,6 @@ export function importValues(mapping, read) {
   const used = new Map(); // From a value to the first line that uses it.
 
   // What a line of `leave` names without a wildcard goes before every line of `take` with one.
-  const isExact = ({ exact }) => exact !== undefined;
   const byPath = Map.groupBy([...take, ...leave].some(isExact) ? sources : [], ({ file, path }) => keyOf([file, ...path]));
   const exactMatches = ({ exact }) => (byPath.get(keyOf(exact)) ?? []).map((source) => ({ source, parts: [] }));
   const allMatches = (line, among = sources) => (isExact(line) ? exactMatches(line) : matchesOf(line, among)); // Not kept, because many lines can fit many values.
