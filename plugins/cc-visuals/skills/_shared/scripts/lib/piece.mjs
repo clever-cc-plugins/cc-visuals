@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { readRegular } from "./assets.mjs";
 import { isInside } from "./kit.mjs";
 
 // A language code as in "de" or "pt-BR". Whether the language is widely known does not matter.
@@ -51,9 +52,10 @@ export async function loadPiece(pieceDir, kit) {
     if (!isText(page.alt)) fail(`${at}.alt`, "describe what the page shows");
     const file = isText(page.centre) ? resolve(dir, page.centre) : null;
     try {
-      if (file && isInside(dir, file) && isInside(realpathSync(dir), realpathSync(file))) return { kicker: "", source: "", ...page, centreHtml: readFileSync(file, "utf8") };
+      const { data } = file && isInside(dir, file) && isInside(realpathSync(dir), realpathSync(file)) ? readRegular(file) : {};
+      if (data) return { kicker: "", source: "", ...page, centreHtml: data.toString("utf8") };
     } catch {
-      // Not there, or a folder.
+      // Not there, or not readable.
     }
     fail(`${at}.centre`, "must name a file inside the piece");
     return null;
