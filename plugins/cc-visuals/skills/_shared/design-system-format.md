@@ -327,7 +327,7 @@ What is wrong in `exceptions.json` or in a mapping is an error with its place. T
 `audit --system <design-system.json> --project <project root>` checks a system that loads, and compares the project with it. It changes nothing. The answer has up to three parts besides `version` and the `warnings` of `validate`:
 
 - **`system`:** the findings of the table below.
-- **`exceptions`:** the findings of the table under "Exceptions", and for each copy whether it is `equal` and how many of its values are `known`, that is, were compared.
+- **`exceptions`:** the findings of the table under "Exceptions", those that block first, and for each copy whether it is `equal` and how many of its values are `known`, that is, were compared.
 - **`work`:** colors and font families in the text files of the project that the system does not have. Each has the number of places (`count`) and `files`, and the first `places`; a color also has the `folders` with most places, the `nearest` color of the system with the distance, and `written` if it stands there in another form than `hex`. These are no findings: what they mean has to be judged. Transparent forms of a color of the system count as known. `skipped` names what could not be searched, or is ignored by Git, and why. `leftOut` names what is no finished work: the folder of the system, its token files and rules documents, files with an entry in `exceptions.json`, and every folder with a `kit.json`. If the system lies in the root of the project, only its index, its register of exceptions, its token files and its rules are left out there, and of a kit in the root only `kit.json`. `notSearched` says what the search cannot read.
 
 Options:

@@ -35,7 +35,12 @@ export function auditSystem(system, exceptions, { parts = PARTS, within = [] } =
     const work = checkWork(system, { files, accepted: exceptions.values });
     return { ...work, skipped: [...skipped, ...work.skipped], leftOut: skip.map(shownIn(system.root)).sort(), notSearched: NOT_SEARCHED };
   };
-  const checks = { system: () => ({ findings: checkSystem(system, exceptions) }), exceptions: () => checkExceptions(system, exceptions), work: auditWork };
+  // Across all copies, what blocks comes first, so that no list of warnings hides it.
+  const auditExceptions = () => {
+    const { findings, copies } = checkExceptions(system, exceptions);
+    return { findings: findings.toSorted((a, b) => (b.severity === "block") - (a.severity === "block")), copies };
+  };
+  const checks = { system: () => ({ findings: checkSystem(system, exceptions) }), exceptions: auditExceptions, work: auditWork };
   return { version: system.version, warnings: system.warnings, ...Object.fromEntries(PARTS.filter((part) => parts.includes(part)).map((part) => [part, checks[part]()])) };
 }
 
@@ -46,7 +51,7 @@ function shortFindings(findings) {
   return [...Map.groupBy(findings, ({ code }) => code).values()].flatMap((same) => {
     const rest = same.length - MOST_SHOWN;
     const { code, severity } = same[0];
-    return [...same.slice(0, MOST_SHOWN).map(({ tokens, ...finding }) => finding), ...(rest > 0 ? [{ code, severity, page: 0, text: "", detail: `${rest.toLocaleString("en")} more findings of this kind. --out <file.json> writes all of them into a file.` }] : [])];
+    return [...same.slice(0, MOST_SHOWN).map(({ tokens, ...finding }) => finding), ...(rest > 0 ? [{ code, severity, page: 0, text: "", detail: `${rest.toLocaleString("en")} more entries of this kind. --out <file.json> writes all of them into a file.` }] : [])];
   });
 }
 
@@ -63,7 +68,7 @@ export function shorten({ system, exceptions, work, ...rest }) {
   return {
     ...rest,
     ...(system && { system: { findings: shortFindings(system.findings) } }),
-    ...(exceptions && { exceptions: { findings: exceptions.findings, ...cut(exceptions.copies, "copies", "moreCopies") } }),
+    ...(exceptions && { exceptions: { findings: shortFindings(exceptions.findings), ...cut(exceptions.copies, "copies", "moreCopies") } }),
     ...(work && { work: { ...cut(colors, "colors", "more"), ...cut(fonts, "fonts", "moreFonts"), searched: work.searched, ...cut(work.skipped, "skipped", "moreSkipped"), ...cut(work.leftOut, "leftOut", "moreLeftOut"), notSearched: work.notSearched } }),
   };
 }

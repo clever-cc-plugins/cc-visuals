@@ -267,6 +267,23 @@ test("a color in the answer says where it is and, if it differs, how it is writt
   assert.deepEqual([spread.json.work.colors[0].places, spread.json.work.colors[0].folders], [["a/a.css:1", "b/a.css:1"], ["a (1)", "b (1)", "c (1)"]]);
 });
 
+test("what blocks comes first across all copies, and is never cut for a warning", async () => {
+  const names = Array.from({ length: 60 }, (_, i) => `pdf/a${String(i).padStart(2, "0")}.css`);
+  const entry = (file, code) => ({ file: `../${file}`, kind: "copy", colors: { [code]: "color.river" }, why: "The PDF tool reads only this file" });
+  const exceptions = { files: [...names.map((file) => entry(file, "#1d4b5c")), entry("pdf/last.css", "#1d4b60")] };
+  const files = { ...Object.fromEntries(names.map((file) => [file, "p { color: #1d4b5c; background: #ff0000 }"])), "pdf/last.css": "p { color: #1d4b60 }", "design-system/exceptions.json": exceptions };
+  const project = ferry({ files });
+  const out = join(project.project, "design-system/full.json");
+  const { code, json } = await audit(project, "--only", "exceptions", "--out", out);
+  const { findings } = json.exceptions;
+  assert.equal(code, 1);
+  assert.deepEqual([findings[0].code, findings.length], ["copy-differs", 52]);
+  assert.match(findings.at(-1).detail, /^10 more/);
+  assert.match(findings[1].text, /a00\.css/);
+  const full = JSON.parse(readFileSync(out, "utf8")).exceptions.findings;
+  assert.deepEqual([full[0].code, full.length], ["copy-differs", 61]);
+});
+
 test("long lists are cut with the number of the rest, and --out has everything", async () => {
   const hex = (i) => `#${(0x100000 + i * 4099).toString(16)}`;
   const many = Array.from({ length: 60 }, (_, i) => hex(i));
