@@ -39,7 +39,7 @@ Show the sheet with both tables, and ask for one yes to all, with exceptions by 
 
 Take this order, so that the project works at every moment, and note each step that is done.
 
-1. **The sheet:** record the yes, as step 5 of `../../design-system/SKILL.md` says.
+1. **The sheet:** if it has changed since the user saw it, for example by repairs of the same round, make it again. Once they have said yes to the sheet as it is now, record it: `page <sheet.html> --system <index> --project <root> --sheet --approve --screens <folder of the system>/overview/screens`. If their yes came before the repairs, show the new picture when you deliver, ask, and record it then.
 2. **The result of today:** for each command of the project that reads one of these files, such as a build or a test, name it, say what it does, and run it after one yes for all. Keep the result outside the project.
 3. **End each import whose original no longer counts,** because it goes or stays only as a copy, by "Ending an import" in `../../_shared/import-format.md`. An import whose original is kept elsewhere goes on, and that file stays untouched, with its old values.
 4. **Bring the copies into line.** Correct with small edits what `audit --only exceptions` names as `copy-differs`, and give each entry its real reason in the place of "not decided yet". Repeat until nothing blocks.
