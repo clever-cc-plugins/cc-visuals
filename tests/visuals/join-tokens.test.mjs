@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadSystem } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/system.mjs";
@@ -62,7 +62,7 @@ test("a value with deviates takes the place of the old one, and references that 
     ["own.tokens.json", { color: { $type: "color", river: color("#103040", deviates("Too light in print")), brand: { $value: "{color.river}" }, link: { $value: "{color.brand}" } } }],
   ]);
   const { answer, joined, system } = await joinAndCompare(setup, ["system.tokens.json", "own.tokens.json"]);
-  assert.deepEqual(answer, { file: setup.at("joined.tokens.json"), tokens: system.tokens.size, replaces: ["system.tokens.json", "own.tokens.json"], deviations: ["color.river: Too light in print"] });
+  assert.deepEqual(answer, { file: setup.at("joined.tokens.json"), tokens: system.tokens.size, replaces: ["system.tokens.json", "own.tokens.json"], deviations: ["color.river: Too light in print"], notes: [] });
   assert.equal(system.tokens.get("color.link").css, "#103040");
   assert.deepEqual(joined.color.river, color("#103040"));
   assert.deepEqual(joined.color.link, { $value: "{color.brand}", $type: "color" });
@@ -93,18 +93,104 @@ test("what a token and a group say is kept, and each token has its own type", as
   const more = { origin: "given", print: { cmyk: [1, 2, 3, 4], source: "chart" } };
   const setup = ferryWith([
     ["system.tokens.json"],
-    ["given.tokens.json", { space: { $type: "dimension", $description: "Steps", $deprecated: "Use size", $extensions: { other: 1 }, a: { $value: { value: 1, unit: "px" }, $description: "Small" }, b: { ...px(2), $deprecated: false } }, color: { moss: color("#3d7a2f", own(more)) } }],
+    ["given.tokens.json", { space: { $type: "dimension", $description: "Steps", $comment: "By hand", $deprecated: "Use size", $extensions: { other: 1 }, a: { $value: { value: 1, unit: "px" }, $description: "Small" }, b: { ...px(2), $deprecated: false } }, color: { moss: color("#3d7a2f", own(more)) } }],
     ["own.tokens.json", { space: { $description: "Our steps", c: px(3) }, color: { moss: color("#3d7a20", { $extensions: { other: { x: 1 }, "cc-visuals": { ...more, deviates: "Too pale" } } }) } }],
   ]);
-  const { joined } = await joinAndCompare(setup, ["given.tokens.json", "own.tokens.json"]);
+  const { answer, joined } = await joinAndCompare(setup, ["given.tokens.json", "own.tokens.json"]);
+  assert.deepEqual(answer.notes, [{ file: "given.tokens.json", name: "space", what: "$description", text: "Steps" }], "print and origin stand in both files");
   assert.deepEqual(joined.color.moss.$extensions, { other: { x: 1 }, "cc-visuals": more });
   assert.deepEqual(joined.space, {
     $description: "Our steps",
+    $comment: "By hand",
     $extensions: { other: 1 },
     a: { $value: { value: 1, unit: "px" }, $description: "Small", $type: "dimension", $deprecated: "Use size" },
     b: { ...px(2), $deprecated: false },
     c: px(3),
   });
+});
+
+// The notes as short lines: file, name, what and text.
+const lines = ({ notes }) => notes.map(({ file, name, what, text }) => `${file[0]} ${name} ${what}: ${text}`);
+
+test("what a replaced token said is named in the output", async () => {
+  const setup = ferryWith([
+    ["system.tokens.json"],
+    ["a.json", { space: { $deprecated: "Use size", x: px(1, { $description: "Only for headlines", $comment: "c", $extensions: { tool: { id: 7 }, "cc-visuals": { origin: "given", print: { cmyk: [1, 2, 3, 4] } } } }) } }],
+    ["b.json", { space: { x: px(2, deviates("Ours")) } }],
+  ]);
+  const { answer, joined } = await joinAndCompare(setup, ["a.json", "b.json"]);
+  assert.deepEqual(joined.space.x, px(2));
+  assert.deepEqual(lines(answer), ["a space.x $deprecated: Use size", "a space.x $description: Only for headlines", "a space.x $comment: c", 'a space.x $extensions.tool: {"id":7}', 'a space.x print: {"cmyk":[1,2,3,4]}', "a space.x origin: given"]);
+});
+
+test("a reason in the middle of a chain is named, whether the last one keeps its mark or not", async () => {
+  const files = [["system.tokens.json"], ["a.json", { space: { x: px(1) } }], ["b.json", { space: { x: px(2, deviates("B reason")) } }], ["c.json", { space: { x: px(3, deviates("C reason")) } }]];
+  const all = await joinAndCompare(ferryWith(files), ["a.json", "b.json", "c.json"]);
+  assert.deepEqual([all.answer.deviations, lines(all.answer)], [["space.x: C reason"], ["b space.x deviates: B reason"]]);
+  const two = await joinAndCompare(ferryWith(files), ["b.json", "c.json"]);
+  assert.deepEqual([two.answer.deviations, lines(two.answer)], [[], ["b space.x deviates: B reason"]]);
+});
+
+test("what groups and files say is joined by key, and what gives way is named", async () => {
+  const setup = ferryWith([
+    ["system.tokens.json"],
+    ["a.json", { $description: "A file", $schema: "s", space: { $description: "A text", $extensions: { x: 1, both: 1, "cc-visuals": { old: 1, same: 2 } }, x: px(1) }, empty: { $comment: "No tokens", $deprecated: "Gone", deep: { $description: "Nor here" } } }],
+    ["b.json", { $description: "B file", space: { $description: "B text", $extensions: { y: 1, both: 2, "cc-visuals": { same: 2 } }, y: px(2, { meta: { $description: "Inside" }, list: [] }) } }],
+  ]);
+  const { answer, joined } = await joinAndCompare(setup, ["a.json", "b.json"]);
+  assert.deepEqual(joined.space.$extensions, { x: 1, y: 1, both: 2, "cc-visuals": { same: 2 } });
+  assert.deepEqual([joined.$description, joined.$schema], ["B file", "s"]);
+  assert.deepEqual(lines(answer), [
+    "a the whole file $description: A file",
+    "a space $description: A text",
+    "a space $extensions.both: 1",
+    "a space old: 1",
+    "a empty $deprecated: Gone",
+    "a empty $comment: No tokens",
+    "a empty.deep $description: Nor here",
+    'b space.y meta: {"$description":"Inside"}',
+    "b space.y list: []",
+  ]);
+});
+
+test("what stands beside an entry that a later file writes out is named too", async () => {
+  const setup = ferryWith([["system.tokens.json"], ["a.json", { space: { old: { value: "3px", type: "dimension", comment: "For cards" }, form: { $ref: "#/x", $description: "For rows" } } }], ["b.json", { space: { old: px(3), form: px(4) } }]]);
+  const { answer } = await joinAndCompare(setup, ["a.json", "b.json"]);
+  assert.deepEqual(lines(answer), ["a space.old comment: For cards", "a space.form $description: For rows"]);
+});
+
+test("long notes are shortened, and of many the rest is counted, with the origin last", async () => {
+  const names = Array.from({ length: 40 }, (_, i) => `n${i}`);
+  const space = (make) => ({ space: Object.fromEntries(names.map((name) => [name, make(name)])) });
+  const setup = ferryWith([["system.tokens.json"], ["a.json", space(() => px(1, { $description: "é😀".repeat(200), ...own({ origin: "given" }) }))], ["b.json", space(() => px(2, deviates("Ours")))]]);
+  const { answer } = await joinAndCompare(setup, ["a.json", "b.json"]);
+  assert.deepEqual([answer.notes.length, answer.moreNotes], [50, 30]);
+  assert.equal(answer.notes[0].text, `${"é😀".repeat(100)}…`);
+  assert.deepEqual(answer.notes.map(({ what }) => what), [...Array(40).fill("$description"), ...Array(10).fill("origin")]);
+});
+
+// The steps of "Ending an import" for an original that stays as a copy, because a tool reads it.
+test("an original that stays as a copy blocks no audit after the steps", async () => {
+  for (const take of [[{ from: "*", to: "color.$1" }], [{ from: "moss", to: "color.moss" }, { from: "clay", to: "color.clay" }]]) {
+    const setup = ferryWith([["system.tokens.json"], ["given.tokens.json", { color: { moss: color("#3d7a2f"), clay: color("#9a5b3c") } }], ["own.tokens.json", { color: { moss: color("#223311", deviates("Too pale in print")) } }]]);
+    const { project, file, at } = setup;
+    mkdirSync(join(project, "brand"));
+    writeFileSync(join(project, "brand/brand.json"), JSON.stringify({ moss: "#3d7a2f", clay: "#9a5b3c" }));
+    const mapping = { files: { main: "../brand/brand.json" }, take };
+    writeFileSync(at("import.json"), JSON.stringify(mapping));
+    writeFileSync(at("exceptions.json"), JSON.stringify({ files: [{ file: "../brand/brand.json", kind: "copy", compare: "import.json", why: "The chart tool reads it" }] }));
+    const audit = async () => {
+      const { code, json, stderr } = await runCli(["audit", "--system", file, "--project", project, "--only", "exceptions"]);
+      assert.ok(json, stderr);
+      return [code, json.exceptions.findings.map((finding) => `${finding.code} ${finding.text}`)];
+    };
+    assert.deepEqual(await audit(), [0, ["copy-deviates brand/brand.json: moss"]], "this names the values for leave");
+    await joinAndCompare(setup, ["given.tokens.json", "own.tokens.json"]);
+    assert.equal((await audit())[0], 1);
+    writeFileSync(at("import.json"), JSON.stringify({ ...mapping, take: take.filter(({ from }) => from !== "moss"), leave: [{ from: "moss", why: "Too pale in print; the chart tool keeps the old one" }] }));
+    for (const name of ["given.tokens.json", "own.tokens.json"]) rmSync(at(name));
+    assert.deepEqual(await audit(), [0, []]);
+  }
 });
 
 test("names such as __proto__ are names like any other", async () => {
@@ -167,7 +253,8 @@ test("the new file needs a free place in the project", async () => {
   const outside = tempDir();
   symlinkSync(outside, setup.at("out"));
   mkdirSync(setup.at("folder.json"));
-  for (const [out, message] of [["own.tokens.json", /already exists/], ["folder.json", /already exists/], ["new.txt", /\.json/], ["new.generated.json", /record/], ["none/new.json", /no folder/], ["../../new.json", /outside/], ["out/new.json", /outside/]]) await refused(setup, files, 2, message, out);
+  writeFileSync(setup.at("old.generated.json"), "{}");
+  for (const [out, message] of [["own.tokens.json", /already exists/], ["folder.json", /already exists/], ["new.txt", /\.json/], ["new.generated.json", /record/], ["old.json", /old\.generated\.json/], ["none/new.json", /no folder/], ["../../new.json", /outside/], ["out/new.json", /outside/]]) await refused(setup, files, 2, message, out);
   assert.deepEqual(filesIn(outside), []);
   symlinkSync(join(setup.project, "nowhere.json"), setup.at("link.json"));
   const link = await setup.run(files, "link.json");

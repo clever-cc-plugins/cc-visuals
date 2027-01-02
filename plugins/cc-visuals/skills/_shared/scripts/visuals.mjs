@@ -317,6 +317,8 @@ const commands = {
       if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
       if (isRecord(out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the new file another name`);
       if (lstatSync(out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
+      const record = recordOf(basename(out));
+      if (lstatSync(join(folder, record), { throwIfNoEntry: false })) throw new UsageError(`${record} lies there already, so the new file would pass for the result of an import; give it another name`);
       if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
       const { system, errors } = await loadSystem(values.system, values.project);
       if (!system) return { code: 1, output: { errors } };
@@ -327,14 +329,14 @@ const commands = {
       const joined = parts.slice(first, parts.findLastIndex(({ path }) => given.has(path)) + 1);
       const between = joined.filter(({ path }) => !given.has(path));
       if (between.length) throw new UsageError(`The index reads ${between.map(({ file }) => file).join(", ")} between these files; join it as well, or join only files that follow each other`);
-      const { errors: refused, text, tokens, deviations } = joinTokens(system, parts, first, joined.length);
+      const { errors: refused, text, tokens, deviations, notes } = joinTokens(system, parts, first, joined.length);
       if (refused) return { code: 1, output: { errors: refused } };
       try {
         writeFileSync(out, text, { flag: "wx" });
       } catch (error) {
         throw error.syscall ? new UsageError(`${values.out} cannot be written: ${error.message}`) : error;
       }
-      return { code: 0, output: { file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations } };
+      return { code: 0, output: { file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations, notes: notes.slice(0, MOST_SHOWN), ...(notes.length > MOST_SHOWN && { moreNotes: notes.length - MOST_SHOWN }) } };
     },
   },
   validate: {

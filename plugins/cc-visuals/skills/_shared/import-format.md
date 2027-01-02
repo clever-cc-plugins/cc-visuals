@@ -55,27 +55,33 @@ The record lies beside the result: `given.tokens.json` has `given.tokens.generat
 
 ## Ending an import
 
-An import ends when its original is replaced: from now on the system itself is changed, and no new version comes in. As long as somebody else keeps the original up to date, the import stays. `join-tokens` makes one token file of the imported file and the project's own:
+An import ends when its original no longer counts: it goes, or stays only as a copy because a tool reads it. From now on the system itself is changed, and no new version comes in. As long as somebody else keeps the original up to date, the import stays. `join-tokens` makes one token file of the imported file and the project's own:
 
 `join-tokens <imported file> <own file> --system <design-system.json> --out <new file.json> --project <project root>`
 
-It takes two or more token files that follow each other in the index, and reads them in the order of the index. A token with `deviates` takes the place of the old one and loses this mark. The mark stays if a token file before the joined ones has the name too. Before the tool writes, it puts the new file in the place of the old ones and compares every token: value, type and reference have to be the same. The output has the number of `tokens`, the files that the new one `replaces`, and under `deviations` each token that lost the mark, with its reason. Where two files describe the same group, the later text counts.
+It takes two or more token files that follow each other in the index, and reads them in the order of the index. A token with `deviates` takes the place of the old one and loses this mark. The mark stays if a token file before the joined ones has the name too. Before the tool writes, it puts the new file in the place of the old ones and compares every token: value, type and reference have to be the same. The output has:
+
+- the number of `tokens`, and the files that the new one `replaces`
+- `deviations`: each token that lost the mark, with its reason
+- `notes`: what an old file says and the new one does not, each with `file`, `name` of the token or group, `what` and the beginning of its `text`. This is what a replaced token said (`$description`, `print`, `origin`, other `$extensions`), the reason of a `deviates` that was itself replaced, the text of a group where a later file has another one, and what stands where nobody reads it. `moreNotes` counts those after the first 50; look for them in the old files
 
 The tool changes neither the index nor an old file. Do this by hand, in this order:
 
-1. **Decisions:** write the reasons from `deviations` into the rules, if they are not there yet.
+1. **Notes and decisions:** go through `notes`, and keep what still counts: in the new file, or as a rule. A print value or a description of the old value is often wrong for the new one, so ask. Write the reasons from `deviations` into the rules, if they are not there yet.
 2. **Index:** one entry with the new file takes the place of those under `replaces`. Its `source` names the project's own source, or is left out.
-3. **`sources`:** the entry of the original stays and says where the values once came from. Only `"copy": true` goes, if the copy in the project is deleted.
+3. **`sources`:** the entry of the original stays and says where the values once came from. Only `"copy": true` goes.
 4. **Validate:** run `validate --system`. If there is an error, repair it, or put the index back, before anything is deleted.
-5. **Mapping, record and old files:** delete the mapping, unless `compare` in `exceptions.json` names it, then `*.generated.json`, then the old token files. First search the project for their names: a kit or a script may read such a file itself. Delete only what the user has agreed to.
-6. Run `validate --system` once more.
+5. **If the original stays as a copy,** it needs an entry in `exceptions.json`, and the mapping stays as its `compare`. A value that differs on purpose was a warning, `copy-deviates`, and is now `copy-differs`, which blocks. Do not correct it: give it a line under `leave` with the reason, and take away a line of `take` that names exactly this value. If the entry has `colors`, move the code from there to `values`, with this file under `in`.
+6. **Who reads the old token files?** Search the project for their names. A kit with such a file under `tokens` gets the new one, by `/cc-visuals:visuals-onboarding`. Its values can change, because those with `deviates` count now: show the user which, and run `validate --kit`. A kit without `system` reads this one file alone. If the new file refers to tokens of a file that was not joined, such a kit needs the system instead. As long as anybody reads an old file, it stays.
+7. **Mapping, record and old files:** delete the mapping, unless a `compare` names it, then `*.generated.json`, then the old token files. Delete only what the user has agreed to, and what Git has without open changes; the user deletes the rest.
+8. Run `validate --system` once more, and `audit --only exceptions` if there is an `exceptions.json`. Nothing may block.
 
 The tool refuses, and writes nothing, if:
 
 - a file is not in the index, or the index reads another one between the files
 - a file has entries that nobody can read, such as `$ref`, and no later file writes them out. They would be lost, so the output names them
 - the system has an error, or a token would change
-- the new file exists already, lies outside the project, or has the name of a record
+- the new file exists already, lies outside the project, has the name of a record, or a record with its name lies beside it
 
 ## The table of a manual
 
