@@ -290,16 +290,17 @@ export function mappingProblems(mapping) {
 // are references that leave out the first step of a name, each { from, reference, to, isDoubtful }: doubtful if several
 // sets have the name.
 export function importValues(mapping, read) {
-  const { values, ...result } = applyMapping(mapping, read);
+  const { values, unnamed, ...result } = applyMapping(mapping, read);
   return result;
 }
 
 // The final values of a file that stays as a copy, each { from, to, css, final }, to compare them with a system. Here several
 // sources may have one target, and `refer` means nothing. `open` and `problems` as in importValues, and `to` of an open value
-// lists the tokens that its lines name.
+// lists the tokens that its lines name. `passedOver` is what the reader found besides and no line of `leave` names, each
+// { from, path, value }, without the style sheets that the mapping names as well.
 export function valuesFor(mapping, read) {
-  const { values, open, problems } = applyMapping(mapping, read, { isComparison: true });
-  return { values, open, problems };
+  const { values, open, problems, unnamed } = applyMapping(mapping, read, { isComparison: true });
+  return { values, open, problems, passedOver: unnamed };
 }
 
 function applyMapping(mapping, read, { isComparison = false } = {}) {
@@ -388,12 +389,14 @@ function applyMapping(mapping, read, { isComparison = false } = {}) {
   if (!made.length && !isComparison) fail("take", "nothing would be taken over");
   if (isComparison && !take.length && !problems.length) fail("take", "at least one line is required");
 
+  const others = isComparison ? [...read].flatMap(([file, { passedOver }]) => passedOver.filter((entry) => !imports.get(entry)?.isRead).map((entry) => ({ file, path: entry.path, from: `${file}:${entry.name}`, value: entry.value }))) : [];
+  const unnamed = others.filter((entry) => !leave.some((line) => line.match(entry)));
   const hinted = new Set();
   const isPending = (source) => (reasons.has(source) && !hinted.has(source)) || source.members.some((single) => !used.has(single));
   let pending = sources.filter(isPending); // What a line can still change, so that many wide lines stay quick.
   const left = leaving.map(({ line, values }) => {
     const matches = allMatches(line, pending);
-    if (!matches.length && !(isExact(line) ? exactMatches(line).length : sources.some(line.match))) fail(`${line.at}.from`, `"${line.from}" fits nothing in the files`);
+    if (!matches.length && !(isExact(line) ? exactMatches(line).length : sources.some(line.match)) && !others.some(line.match)) fail(`${line.at}.from`, `"${line.from}" fits nothing in the files`);
     for (const { source } of matches)
       for (const single of source.members) {
         if (used.has(single)) continue;
@@ -417,7 +420,7 @@ function applyMapping(mapping, read, { isComparison = false } = {}) {
     return { from: `${file}:${entry.name}`, value: entry.value, why: isRead && condition ? `the values of this file were read without its condition ${condition}` : entry.why };
   }));
   const count = { taken: new Set(made.flatMap(({ source }) => source.members).filter((single) => !isOpen.has(single))).size, left: left.reduce((sum, line) => sum + line.count, 0), open: isOpen.size };
-  return { tokens, values, count, taken, left, open, problems, resolved: [...resolved.values()], passedOver };
+  return { tokens, values, unnamed, count, taken, left, open, problems, resolved: [...resolved.values()], passedOver };
 }
 
 // A color as its hex code, if that says all of it, so that another notation is no change.

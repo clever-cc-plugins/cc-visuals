@@ -136,11 +136,13 @@ function* declarationsIn({ text, code, regions }, extension, fits, pattern = DEC
 }
 
 const isNamed = (word) => NAMED.has(word.toLowerCase()) && !/^(?:black|white)$/i.test(word); // These two are written everywhere without a thought.
+const isAnyName = (word) => NAMED.has(word.toLowerCase());
+const VARIABLE = /(?<![\w$@-])(?:--|[$@])[\w-]{1,60}\s{0,9}:\s{0,9}([a-z]{3,20})(?=\s{0,9}(?:[;}!]|$))/gi; // With one word as its value.
 const WORDS = /"[^"]*"|'[^']*'|\burl\([^)]*\)|(?<![\w$@#.%&/-])[a-z]{3,20}(?![\w(.-])/gi; // Texts and addresses are found as a whole, so that no word in them counts.
 const PAINT = /(?<![\w-])(?:fill|stroke|stop-color|flood-color|lighting-color)\s{0,9}=\s{0,9}\\?["']\s{0,9}([a-z]{3,20})\s{0,9}\\?["']/gi;
 
-function* namedColors(divided, extension) {
-  const { text, regions } = divided;
+function* namedColors(divided, extension, isNamed) {
+  const { text, code, regions } = divided;
   const regionAt = regionFinder(regions);
   const isPaint = (property) => kindsOf(property).includes("color") || /^(?:stop|flood|lighting)-color$/.test(property);
   for (const { value, index, isCss, stop } of declarationsIn(divided, extension, isPaint)) {
@@ -148,6 +150,8 @@ function* namedColors(divided, extension) {
     for (const { 0: word, index: at } of value.matchAll(WORDS)) if (isNamed(word)) yield { text: word, hex: NAMED.get(word.toLowerCase()), index: index + at };
   }
   for (const { 0: whole, 1: word, index } of text.matchAll(PAINT)) if (isNamed(word) && regionAt(index).kind !== "comment") yield { text: word, hex: NAMED.get(word.toLowerCase()), index: index + whole.length };
+  if (isNamed !== isAnyName) return;
+  for (const { 0: whole, 1: word, index } of code.matchAll(VARIABLE)) if (isNamed(word) && ["css", "style"].includes(regionAt(index).kind)) yield { text: word, hex: NAMED.get(word.toLowerCase()), index: index + whole.length };
 }
 
 const withLines = (text, found) => {
@@ -155,11 +159,47 @@ const withLines = (text, found) => {
   return found.sort((a, b) => a.index - b.index).map(({ index, ...entry }) => ({ ...entry, line: lineOf(index) }));
 };
 
+// Where a color begins in a notation that may say nothing exact: another space, or one that is calculated from variables.
+// Outside of CSS the same names are functions of a script, so there the inside has to look like a color as well.
+const INSIDE = String.raw`\s*(?:[-+.\d]|none\b|from\b|calc\(|var\(|[$#]?\{)`;
+const CALL = /(?<![\w$.-])(?:(?:rgb|hsl)a?|oklab|oklch|lab|lch|hwb|color|color-mix|device-cmyk)\(/gi;
+const CALL_IN_TEXT = new RegExp(String.raw`(?<![\w$.-])(?:(?:(?:rgb|hsl)a?|oklab|oklch|lab|lch|hwb|device-cmyk)\((?=${INSIDE})|color\((?=\s*(?:from|srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz)\b)|color-mix\((?=\s*in\b))`, "gi");
+const LONGEST_CALL = 300;
+function callAt(text, index) {
+  let depth = 0;
+  for (let i = text.indexOf("(", index); i < Math.min(text.length, index + LONGEST_CALL); i++) {
+    depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
+    if (!depth) return text.slice(index, i + 1).replace(/\s+/g, " ");
+  }
+  return undefined;
+}
+// Whether a text is one color in a notation that cannot be compared, such as lab(50% 40 59).
+export function isUnreadColor(text) {
+  const color = text.trim().replace(/\s+/g, " ");
+  return [...color.matchAll(CALL_IN_TEXT)][0]?.index === 0 && callAt(color, 0) === color && !parseColor(color);
+}
+function* unreadColors({ text, code, regions }) {
+  const regionAt = regionFinder(regions);
+  for (const [pattern, isForCss] of [[CALL, true], [CALL_IN_TEXT, false]]) {
+    let end = 0; // What stands inside of a color that is named already is a part of it.
+    for (const { index } of code.matchAll(pattern)) {
+      const { kind } = regionAt(index);
+      if (index < end || kind === "comment" || (kind === "css" || kind === "style") !== isForCss) continue;
+      const call = callAt(text, index) ?? text.slice(index, index + 60);
+      if (parseColor(call)) continue;
+      end = index + call.length;
+      yield { text: call, hex: undefined, index };
+    }
+  }
+}
+
 // The color as `hexOf` gives it, or nothing if it is fully transparent, because that paints nothing.
 const paintedHex = (text) => (parseColor(text.replace(/\s+/g, " "))?.alpha === 0 ? undefined : hexOf(text));
 
 // All colors that are written in a text, each { text, hex, line }. `extension` is that of the file, in small letters.
-export function colorsIn(content, extension) {
+// With `all`, for a copy in which nothing may be overlooked, also white and black by name, names as the value of a variable,
+// and colors that cannot be read, without a `hex`.
+export function colorsIn(content, extension, { all = false } = {}) {
   const divided = divide(content, extension);
   const { text, bare, regions } = divided;
   const [regionAt, isSelector, read] = [regionFinder(regions), selectorFinder(bare, extension), remembered(paintedHex)];
@@ -173,7 +213,8 @@ export function colorsIn(content, extension) {
     const hex = read(call);
     if (hex) found.push({ text: call.replace(/\s+/g, " "), hex, index });
   }
-  for (const color of namedColors(divided, extension)) found.push(color);
+  for (const color of namedColors(divided, extension, all ? isAnyName : isNamed)) found.push(color);
+  if (all) for (const color of unreadColors(divided)) found.push(color);
   return withLines(text, found);
 }
 

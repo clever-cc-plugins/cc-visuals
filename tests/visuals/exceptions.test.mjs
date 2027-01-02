@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkWork } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-work.mjs";
-import { checkExceptions, readExceptions } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/exceptions.mjs";
+import { checkExceptions } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-exceptions.mjs";
+import { readExceptions } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/exceptions.mjs";
 import { valuesFor } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/import-values.mjs";
 import { readValues } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/read-values.mjs";
 import { loadSystem } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/system.mjs";
@@ -92,14 +93,16 @@ test("whatever is wrong in the register is named with its place", async () => {
     [{ files: [{ ...file, kind: "copy", colors: [] }] }, "files[0].colors", /at least one/],
     [{ files: [{ ...file, kind: "copy", colors: { "#12345": "color.river" } }] }, "files[0].colors.#12345", /color/],
     [{ files: [{ ...file, kind: "copy", colors: { "#123456": 5 } }] }, "files[0].colors.#123456", /token/],
-    [{ files: [{ ...file, kind: "copy", compare: "none.json" }] }, "files[0].compare", /does not exist/],
     [{ files: [{ ...file, file: 5 }] }, "files[0].file", /path/],
     [{ files: [{ ...file, file: "../pdf" }] }, "files[0].file", /folder/],
     [{ files: [{ ...file, file: "../../x.css" }] }, "files[0].file", /outside/],
     [{ files: [file, { ...file, file: "./../a.css" }] }, "files[1].file", /twice/],
     [{ values: [{ ...value, value: 5 }] }, "values[0].value", /color or/],
     [{ values: [{ ...value, value: "#12345" }] }, "values[0].value", /color/],
-    [{ values: [{ ...value, value: "lab(1 2 3)" }] }, "values[0].value", /color/],
+    [{ values: [{ ...value, value: "lab(1 2 3" }] }, "values[0].value", /color/],
+    [{ files: [{ ...file, file: "/a.css" }] }, "files[0].file", /absolute/],
+    [{ files: [{ ...file, kind: "copy", compare: "/m.json" }] }, "files[0].compare", /absolute/],
+    [{ values: [{ ...value, in: ["/icons/**"] }] }, "values[0].in[0]", /absolute/],
     [{ values: [{ ...value, value: "Lora, serif" }] }, "values[0].value", /one/],
     [{ values: [{ ...value, in: [] }] }, "values[0].in", /at least one/],
     [{ values: [{ ...value, in: "../a.css" }] }, "values[0].in", /list/],
@@ -121,8 +124,6 @@ test("whatever is wrong in a mapping is an error of the register", async () => {
   const good = mapping([[":root.--a", "color.river"]]);
   const line = good.take[0];
   for (const [json, message] of [
-    ["{ not json", /line 1/],
-    [[], /object/],
     [{ ...good, files: undefined }, /files.*at least one/],
     [{ ...good, take: [] }, /take.*at least one/],
     [{ ...good, take: undefined }, /take.*at least one/],
@@ -133,6 +134,8 @@ test("whatever is wrong in a mapping is an error of the register", async () => {
     [{ ...good, leave: [{ from: "**" }] }, /leave\[0\]\.why.*reason/],
     [{ ...good, files: { main: "../other.css" } }, /does not name.*pdf\/base\.css/],
     [{ ...good, files: { main: "../pdf/base.css", b: "../../b.css" } }, /files\.b.*outside/],
+    [{ ...good, files: { main: "../pdf/base.css", b: "/b.css" } }, /files\.b.*absolute/],
+    [{ ...good, files: { main: "../pdf/base.css", b: 5 } }, /files\.b.*path is required/],
     [{ ...good, files: { main: "../pdf/base.css", b: "../b.js" } }, /files\.b.*\.css/],
     [{ ...good, files: { main: "../pdf/base.css", "a:b": "../b.css" } }, /files\.a:b.*letters/],
   ]) {
@@ -197,7 +200,7 @@ test("a copy that agrees has no finding, in whatever notation", async () => {
   const css = ":root { --a: #1D4B5C; --b: rgb(29 75 92); --c: hsl(196 52% 24%); --d: #1d4b5cff; --font: bitter, serif; --gap: .5rem; --none: 0rem; --w: bold; --lead: 160% } .dark { --a: var(--paper) } html { --paper: rgba(251, 249, 243, 1) }";
   const result = await compared(css, [[":root.{--a,--b,--c,--d}", "color.river"], [":root.--a", "role.main.light.accent", { refer: true }], ["\\.dark.--a", "role.main.light.on-accent"], ["html.--paper", "color.paper"], [":root.--font", "font.body"], [":root.--gap", "space.s"], [":root.--none", "radius.box"], [":root.--w", "weight.title"], [":root.--lead", "leading.body"]]);
   assert.deepEqual(result.findings, []);
-  assert.deepEqual(result.copies, [{ file: "pdf/base.css", equal: true, known: 12 }]);
+  assert.deepEqual(result.copies, [{ file: "pdf/base.css", equal: true, known: 11 }]);
 });
 
 test("times are the same in s and ms", async () => {
@@ -243,7 +246,6 @@ test("what no line covers, what cannot be read and what is missing keeps a copy 
     [":root { --a: #1d4b5c }", [river], ["x"], /compare-pdf\.json: leave\[0\]\.from/, /nothing/],
     [":root { --a: #1d4b5c } p { color: #e63946 } b { color: #e63946 }", [river], [], /^pdf\/base\.css:1$/, /#e63946/],
     [":root { --a: #1d4b5c; --a: }", [river], [], /--a/, /./],
-    [":root { --a: #1d4b5c", [river], [], /^pdf\/base\.css$/, /line 1/],
   ]) {
     const result = await compared(css, take, leave);
     only(result, "copy-uncovered", "warn", text, detail);
@@ -252,7 +254,7 @@ test("what no line covers, what cannot be read and what is missing keeps a copy 
 });
 
 test("what the mapping leaves out, what the system has and what is accepted needs no line", async () => {
-  const files = { "pdf/base.css": ":root { --a: #1d4b5c; --x: #abcdef } p { color: #abcdef; background: #fbf9f3; fill: #e63946 }", "design-system/compare-pdf.json": mapping([[":root.--a", "color.river"]], [":root.--x"]) };
+  const files = { "pdf/base.css": ":root { --a: #1d4b5c; --x: #abcdef } p { color: var(--x); background: #fbf9f3; fill: #e63946 }", "design-system/compare-pdf.json": mapping([[":root.--a", "color.river"]], [":root.--x"]) };
   const result = await check({ ...copy({ compare: "compare-pdf.json" }), values: [{ value: "#e63946", in: ["../pdf/*"], why }] }, files);
   assert.deepEqual([result.findings, result.copies[0].equal], [[], true]);
 });
@@ -274,6 +276,79 @@ test("a copy in which nothing is compared is not equal", async () => {
   const result = await check({ files: ["a.json", "b.json"].map((file) => ({ file: `../${file}`, kind: "copy", compare: "both.json", why })) }, files);
   only(result, "copy-uncovered", "warn", /^b\.json$/, /nothing in this file/i);
   assert.deepEqual(result.copies, [{ file: "a.json", equal: true, known: 1 }, { file: "b.json", equal: false, known: 0 }]);
+});
+
+test("what the reader passes over is named if it looks like a value", async () => {
+  const json = (extensions) => ({ a: { $type: "color", $value: "#1d4b5c", $extensions: extensions } });
+  const run = (content, { file = "c.json", leave, values } = {}) => check({ files: [{ file: `../${file}`, kind: "copy", compare: "m.json", why }], values }, { [file]: content, "design-system/m.json": { files: { main: `../${file}` }, take: [{ from: "a", to: "color.river" }], leave } });
+  for (const mode of ["#ff0000", "red", "12px", "{b.night}", { value: 4, unit: "px" }, { deep: [{ x: "rgb(1 2 3)" }] }, "lab(50% 40 59)"]) {
+    const result = await run(json({ mode: { dark: mode } }));
+    only(result, "copy-uncovered", "warn", /^c\.json: a\.\$extensions$/, /leave/);
+    assert.equal(result.copies[0].equal, false);
+  }
+  only(await run('a:\n  $type: color\n  $value: "#1d4b5c"\n  $extensions:\n    mode:\n      dark: "#ff0000"\n', { file: "c.yaml" }), "copy-uncovered", "warn", /\$extensions/, /#ff0000/);
+  assert.deepEqual((await run(json({ tool: { id: "a1", order: 3, hidden: false } }))).findings, []);
+  assert.deepEqual((await run(json({ mode: { dark: "#ff0000" } }), { leave: [{ from: "a.$extensions", why: "The night mode of the app" }] })).findings, []);
+  assert.deepEqual((await run(json({ mode: { dark: "#ff0000" } }), { values: [{ value: "#ff0000", in: ["../c.json"], why }] })).findings.filter(({ code }) => code !== "exception-gone"), []);
+});
+
+test("an import of a style sheet that the mapping does not name is no equal copy", async () => {
+  const css = '@import "x.css"; :root { --a: #1d4b5c }';
+  only(await compared(css, [[":root.--a", "color.river"]]), "copy-uncovered", "warn", /base\.css: @import/, /x\.css/);
+  assert.deepEqual((await compared(css, [[":root.--a", "color.river"]], ["@import"])).findings, []);
+  const both = { files: { main: "../pdf/base.css", x: "../pdf/x.css" }, take: [{ from: "main:**", to: "color.river" }, { from: "x:**", to: "color.river" }] };
+  assert.deepEqual((await check(copy({ compare: "m.json" }), { "pdf/base.css": css, "pdf/x.css": ":root { --b: #1d4b5c }", "design-system/m.json": both })).findings, []);
+  assert.deepEqual((await compared(":root { --a: #ff0000; --a: #1d4b5c }", [["**", "color.river"]])).findings, [], "the later one counts");
+});
+
+test("leave covers its own declaration, not its color elsewhere", async () => {
+  const run = (rule) => compared(`:root{--a:#1d4b5c;--x:#ff0000}\n${rule}`, [[":root.--a", "color.river"]], [":root.--x"]);
+  only(await run("p{color:#ff0000}"), "copy-uncovered", "warn", /^pdf\/base\.css:2$/, /#ff0000/);
+  assert.deepEqual((await run("p{color:var(--x)}")).findings, []);
+});
+
+test("white and black by name, and colors that cannot be compared", async () => {
+  const river = { "#1d4b5c": "color.river" };
+  const white = await colored("a{color:#1d4b5c;background:white}\nb{color:black}", river);
+  assert.deepEqual(white.findings.map(({ code, text }) => [code, text]), [["copy-uncovered", "pdf/base.css:1"], ["copy-uncovered", "pdf/base.css:2"]]);
+  assert.equal(white.copies[0].equal, false);
+  only(await colored("a{color:#1d4b5c} :root{--bg:white}", river), "copy-uncovered", "warn", /:1/, /white/);
+  const rest = ["lab(50% 40 59.5)", "lch(50% 40 59)", "hwb(194 12% 50%)", "color(display-p3 1 0 0)", "color-mix(in srgb, var(--a) 50%, transparent)", "rgb(from var(--a) r g b)"];
+  for (const color of rest) {
+    only(await colored(`a{color:#1d4b5c;background:${color}}`, river), "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /notation cannot be compared/);
+    only(await compared(`:root{--a:#1d4b5c} a{background:${color}}`, [["**", "color.river"]]), "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /notation cannot be compared/);
+  }
+  const values = [{ value: "LAB(50%  40 59.5)", in: ["../pdf/**"], why }];
+  assert.deepEqual((await colored("a{color:#1d4b5c;background:lab(50% 40 59.5)}", river, { values })).findings, []);
+  only(await colored('c = "#1d4b5c"; d = "lab(50% 40 59.5)"', river, { file: "a.js" }), "copy-uncovered", "warn", /a\.js:1/, /cannot be compared/);
+  assert.deepEqual((await colored('c = "#1d4b5c"; d = lab(x); e = color(d); f = rgb(r, g, b)', river, { file: "a.js" })).findings, [], "calls of a script");
+  assert.deepEqual((await colored("a{color:#1d4b5c;background:rgb(0 0 0 / 0);fill:transparent}", river)).findings, [], "nothing is painted");
+});
+
+test("rounding is no excuse for another color", async () => {
+  only(await colored("a{color:hsl(299 99% 37%)}", { "hsl(299 99% 37%)": "color.river" }, { tokens: river("#b301bc") }), "copy-differs", "block", /:1/, /#b301bc/);
+  const wide = { tokens: river("#00fa9d") };
+  assert.deepEqual((await compared(":root{--a:oklch(0.87 0.2 157)}", [["**", "color.river"]], undefined, wide)).findings, [], "0.5 apart, which is the limit that the document names");
+  only(await compared(":root{--a:hsl(299 99% 37%)}", [["**", "color.river"]], undefined, { tokens: river("#b301bc") }), "copy-differs", "block", /--a/, /#b301bc/);
+  const shadow = { tokens: (json) => (json.shadow = { low: { $type: "shadow", $value: { color: "{color.river}", offsetX: { value: 0, unit: "px" }, offsetY: { value: 1, unit: "px" }, blur: { value: 2, unit: "px" }, spread: { value: 0, unit: "px" } } } }) };
+  assert.deepEqual((await compared(":root{--a:0 1px 2px 0 hsl(196 52% 24%)}", [["**", "shadow.low"]], undefined, shadow)).findings, []);
+  assert.deepEqual(codes(await compared(":root{--a:0 1px 2px 0 hsl(196 52% 29%)}", [["**", "shadow.low"]], undefined, shadow)), ["copy-differs"]);
+});
+
+test("fonts in a copy are checked like its colors", async () => {
+  const css = "a { color: #1d4b5c; font-family: Lora, 'Bitter', serif }";
+  for (const run of [(values) => colored(css, { "#1d4b5c": "color.river" }, { values }), (values) => check({ ...copy({ compare: "m.json" }), values }, { "pdf/base.css": `:root { --a: #1d4b5c } ${css}`, "design-system/m.json": mapping([["**", "color.river"]]) })]) {
+    const result = await run();
+    only(result, "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /Lora/);
+    assert.equal(result.copies[0].equal, false);
+    assert.deepEqual((await run([{ value: "lora", in: ["../pdf/*"], why }])).findings, []);
+  }
+});
+
+test("a value that two lines name is reported once", async () => {
+  const result = await compared(":root { --a: #1d4b5c; --b: #000000 }", [[":root.--*", "color.river"], [":root.--b", "color.river"]]);
+  only(result, "copy-differs", "block", /--b/, /#000000/);
+  assert.equal(result.copies[0].known, 2);
 });
 
 // Copies by their codes
@@ -299,6 +374,12 @@ test("colors: what stands in neither list, and a code that is gone", async () =>
   assert.deepEqual((await colored("a { color: #1d4b5c; fill: #e63946 }", colors, { values })).findings, []);
 });
 
+test("colors: an old code in a comment", async () => {
+  only(await colored("/* was #1d4b5d */ a { color: #1d4b5c }", { "#1d4b5d": "color.river" }), "copy-uncovered", "warn", /colors\.#1d4b5d/, /#1d4b5c.*instead/);
+  only(await colored("/* was #1d4b5c */ a { color: #22282a }", { "#1d4b5c": "color.river", "#22282a": "color.ink" }), "copy-uncovered", "warn", /colors\.#1d4b5c/, /no longer/);
+  assert.deepEqual((await colored("/* was #123456 */ a { color: #1d4b5c }", { "#1d4b5c": "color.river" })).findings, []);
+});
+
 test("colors: a token that is missing or no color", async () => {
   for (const token of ["color.nowhere", "__proto__", "font.body"]) only(await colored("a { color: #1d4b5c }", { "#1d4b5c": token }), "copy-unknown-token", "block", /colors\.#1d4b5c/, new RegExp(token.replace(".", "\\.")));
 });
@@ -309,10 +390,24 @@ test("colors: codes in places where the search for colors does not look are stil
   assert.deepEqual(codes(await colored("const c = ['#ffffab']", { "#fff": "color.paper" }, { file: "a.js" })), ["copy-uncovered", "copy-uncovered"]);
 });
 
-test("a copy that cannot be read is not equal", async () => {
+test("what cannot be read blocks: a copy, its mapping, another file of the mapping", async () => {
+  only(await compared(":root { --a: #1d4b5c", [["**", "color.river"]]), "copy-unchecked", "block", /^pdf\/base\.css$/, /line 1/);
+  for (const [json, detail] of [["{ not json", /line 1/], ["[]", /object/], [undefined, /does not exist/]]) {
+    const result = await check(copy({ compare: "m.json" }), { "pdf/base.css": "a {}", ...(json && { "design-system/m.json": json }) });
+    only(result, "copy-unchecked", "block", /^design-system\/m\.json$/, detail);
+    assert.deepEqual(result.copies, [{ file: "pdf/base.css", equal: false, known: 0 }]);
+  }
+  for (const other of [{}, { "b.css": ":root {" }]) {
+    const result = await check(copy({ compare: "m.json" }), { "pdf/base.css": ":root { --a: #1d4b5c }", "design-system/m.json": { files: { a: "../pdf/base.css", b: "../b.css" }, take: [{ from: "a:**", to: "color.river" }, { from: "b:**", to: "color.river" }] }, ...other });
+    only(result, "copy-unchecked", "block", /^b\.css$/, /does not exist|line 1/);
+    assert.equal(result.copies[0].equal, false);
+  }
+});
+
+test("a copy that is binary or too large blocks", async () => {
   for (const content of [Buffer.from([0xff, 0xfe, 0x00]), "x".repeat(5 * 1024 * 1024 + 1)]) {
     const result = await colored(content, { "#1d4b5c": "color.river" });
-    only(result, "copy-uncovered", "warn", /^pdf\/base\.css$/, /UTF-8|5 MB/);
+    only(result, "copy-unchecked", "block", /^pdf\/base\.css$/, /UTF-8|5 MB/);
     assert.deepEqual(result.copies, [{ file: "pdf/base.css", equal: false, known: 0 }]);
   }
 });
@@ -353,8 +448,8 @@ const ownTokens = { color: { river: { $type: "color", $value: { colorSpace: "srg
 test("a source that is a copy as well deviates only where the system does so on purpose", async () => {
   const source = { a: "#1d4b5c", b: "#1d4b5c", c: "#22282a" };
   const take = [{ from: "a", to: "color.river" }, { from: "b", to: "role.main.light.accent" }, { from: "c", to: "color.ink" }];
-  const run = (values, { name = "import.json", compare = "compare.json" } = {}) => check({ files: [{ file: "../brand.json", kind: "copy", compare, why }] }, { "brand.json": values, "design-system/own.tokens.json": ownTokens, [`design-system/${name}`]: { files: { main: "../brand.json" }, take }, [`design-system/${compare}`]: { files: { main: "../brand.json" }, take } }, { index: deviating });
-  for (const options of [{}, { compare: "import.json" }, { name: "chart.json" }]) {
+  const run = (values, { name = "import.json", compare = "compare.json", source: from } = {}) => check({ files: [{ file: "../brand.json", kind: "copy", compare, why }] }, { "brand.json": values, "design-system/own.tokens.json": ownTokens, [`design-system/${name}`]: { source: from, files: { main: "../brand.json" }, take }, ...(compare !== name && { [`design-system/${compare}`]: { files: { main: "../brand.json" }, take } }) }, { index: (json) => (deviating(json), (json.sources = { chart: { what: "Color chart" } })) });
+  for (const options of [{}, { compare: "import.json" }, { name: "chart.json", source: "chart" }]) {
     const result = await run(source, options);
     assert.deepEqual(result.findings.map(({ code, severity, text }) => [code, severity, text]), [["copy-deviates", "warn", "brand.json: a"], ["copy-deviates", "warn", "brand.json: b"]]);
     assert.match(result.findings[0].detail, /#1d4b5c.*color\.river.*#000000/);
@@ -362,6 +457,7 @@ test("a source that is a copy as well deviates only where the system does so on 
   }
   assert.deepEqual(codes(await run({ ...source, a: "#123456", b: "#000000" })), ["copy-differs"], "a third value is no deviation");
   assert.deepEqual(codes(await run({ ...source, c: "#222222" })), ["copy-deviates", "copy-deviates", "copy-differs"]);
+  for (const from of [undefined, "nobody", "constructor"]) assert.deepEqual(codes(await run(source, { name: "chart.json", source: from })), ["copy-differs", "copy-differs"], "a mapping with another name and no source is no import");
   const alone = await run(source, { name: "compare.json" });
   assert.deepEqual(codes(alone), ["copy-differs", "copy-differs"], "a mapping that only compares makes no source");
 });
@@ -370,6 +466,29 @@ test("an import keeps its file a source, whatever its mapping is called, also if
   const run = (source) => check({ files: [{ file: "../brand.json", kind: "copy", compare: "import-chart.json", why }] }, { "brand.json": { a: "#1d4b5c" }, "design-system/own.tokens.json": ownTokens, "design-system/import-chart.json": { source, files: { main: "../brand.json" }, take: [{ from: "a", to: "color.river" }] } }, { index: (json) => (deviating(json), (json.sources = { chart: { what: "Color chart" } })) });
   assert.deepEqual(codes(await run("chart")), ["copy-deviates"]);
   assert.deepEqual(codes(await run("constructor")), ["copy-differs"]);
+});
+
+test("only an import that takes this very value excuses it", async () => {
+  const css = { "pdf/base.css": ":root { --a: #1d4b5c; --s: 0.5rem }", "design-system/own.tokens.json": ownTokens, "design-system/compare-pdf.json": mapping([[":root.--a", "color.river"], [":root.--s", "space.s"]]) };
+  const run = (name, json) => check(copy({ compare: "compare-pdf.json" }), { ...css, [`design-system/${name}`]: json }, { index: deviating });
+  assert.deepEqual(codes(await run("import.json", mapping([[":root.--s", "space.s"]], [":root.--a"]))), ["copy-differs"], "left out by the import");
+  assert.deepEqual(codes(await run("import.json", mapping([[":root.--a", "color.ink"], [":root.--s", "space.s"]]))), ["copy-differs"], "taken to another token");
+  assert.deepEqual(codes(await run("import.json", mapping([[":root.--*", "color.river"]]))), ["copy-deviates"]);
+  const broken = await run("import.json", "{ not json");
+  assert.deepEqual(codes(broken), ["copy-unchecked", "copy-differs"]);
+  assert.match(broken.findings[0].text, /import\.json/);
+  assert.deepEqual(codes(await run("import.json", { ...mapping([[":root.--a", "color.river"]]), files: { main: null } })), ["copy-unchecked", "copy-differs"], "a file that is no path");
+  // A mapping from before the entry was changed to "colors" stays in the folder.
+  const old = (name) => check(copy({ colors: { "#1d4b5c": "color.river" } }), { "pdf/base.css": "a { color: #1d4b5c } :root { --a: #1d4b5c }", "design-system/own.tokens.json": ownTokens, [`design-system/${name}`]: mapping([[":root.--a", "color.river"]]) }, { index: deviating });
+  assert.deepEqual(codes(await old("m-old.json")), ["copy-differs"]);
+  assert.deepEqual(codes(await old("import.json")), ["copy-deviates"]);
+});
+
+test("a token file excuses only a token that it holds", async () => {
+  const index = (json) => (json.tokens = ["system", "own", "more"].map((name) => ({ file: `${name}.tokens.json` })));
+  const more = { color: { extra: { $type: "color", $value: "#1d4b5c" } } };
+  const result = await check({ files: [{ file: "more.tokens.json", kind: "copy", colors: { "#1d4b5c": "color.river" }, why }] }, { "design-system/own.tokens.json": ownTokens, "design-system/more.tokens.json": more }, { index });
+  assert.ok(codes(result).includes("copy-differs"), JSON.stringify(result.findings));
 });
 
 test("a token file is read as the system reads it", async () => {

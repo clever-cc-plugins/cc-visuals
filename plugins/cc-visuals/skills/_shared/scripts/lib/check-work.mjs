@@ -11,7 +11,7 @@ import { MOST_BYTES } from "./read-values.mjs";
 const MOST_PLACES = 5;
 const MOST_FOLDERS = 5;
 
-const keyOf = (family) => family.trim().replace(/\s+/g, " ").toLowerCase();
+export const keyOf = (family) => family.trim().replace(/\s+/g, " ").toLowerCase();
 
 // The text of a file, or why it is not searched.
 function read(root, file) {
@@ -29,7 +29,7 @@ function read(root, file) {
 
 // The colors of all tokens as a Map from their six digits to a name. A token with a value of its own names a color better
 // than one that refers to it, and one in use better than a deprecated one.
-function knownColors(tokens) {
+export function knownColors(tokens) {
   const rank = ({ type, refersTo, deprecated }) => (type === "color" ? 0 : 4) + (deprecated ? 2 : 0) + (refersTo ? 1 : 0);
   const known = new Map();
   for (const [name, token] of [...tokens].filter(([, { type }]) => type === "color" || type === "shadow").sort(([, a], [, b]) => rank(a) - rank(b)))
@@ -37,7 +37,7 @@ function knownColors(tokens) {
   return known;
 }
 
-const knownFonts = ({ fonts, tokens }) =>
+export const knownFonts = ({ fonts, tokens }) =>
   new Set([...fonts.map(({ family }) => family), ...[...tokens.values()].flatMap(({ type, css }) => (type === "fontFamily" || type === "typography" ? familyNames(css, type === "typography") : []))].map(keyOf));
 
 // As `distance` measures it, but each color is converted only once.

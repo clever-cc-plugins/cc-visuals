@@ -21,13 +21,14 @@ import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { lookOf } from "./lib/look.mjs";
+import { noValuesIn, readMapping, readMappingFiles } from "./lib/mapping-files.mjs";
 import { measureColors } from "./lib/measure-colors.mjs";
 import { approvePages, comparePages, picturesOf, readApproval, realPlace, sameNames } from "./lib/page-approval.mjs";
 import { pageFiles } from "./lib/page-files.mjs";
 import { checkPages } from "./lib/pages.mjs";
 import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { EXTENSIONS, kindOf, readForeign, readJsonTree, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
+import { kindOf, readForeign, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
@@ -86,40 +87,6 @@ function writableFolder(out) {
   } catch {
     throw new UsageError(`${folder} is not a folder that can be written to, so ${out} cannot be used`);
   }
-}
-
-const noValuesIn = (type) => `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
-
-const readMapping = (file) => {
-  const mapping = readJsonTree(readForeign(file));
-  if (!isObject(mapping)) throw new Error("must be an object");
-  return mapping;
-};
-
-// The values in the files that a mapping names, as a Map, or the errors.
-function readSources(mapping, file, project) {
-  const errors = [];
-  const fail = (field, message) => void errors.push({ field, message });
-  const files = isObject(mapping.files) ? Object.entries(mapping.files) : [];
-  if (!files.length) fail("files", 'at least one file is required, such as { "main": "tokens.json" }');
-  const tools = pathTools(dirname(resolve(file)), realpathSync(project), fail);
-  const read = new Map();
-  const inputs = [file];
-  for (const [name, path] of files) {
-    const field = `files.${name}`;
-    if (!/^[\w-]+$/.test(name)) fail(field, "a name of a file here uses letters, digits, hyphens and underscores");
-    const target = tools.file(field, path, EXTENSIONS);
-    if (!target) continue;
-    inputs.push(target);
-    try {
-      const found = readValues(readForeign(target), typeOfFile(target));
-      if (!found.values.length) throw new Error(noValuesIn(typeOfFile(target)));
-      read.set(name, found);
-    } catch (error) {
-      fail(field, `${path}: ${error.message}`);
-    }
-  }
-  return { read, errors, inputs };
 }
 
 // Writes the result of an import with a record beside it, which tells an edit by hand from a new version of the original.
@@ -291,7 +258,7 @@ const commands = {
       } catch (error) {
         return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
       }
-      const { read, errors, inputs } = readSources(mapping, file, root);
+      const { read, errors, inputs } = readMappingFiles(mapping, file, root);
       checkInputs(inputs);
       if (errors.length) return { code: 1, output: { errors } };
       const result = importValues(mapping, read);

@@ -11,7 +11,7 @@ const LONGEST_CODE = 500; // Of an attribute in braces.
 export const QUOTE = "\ue000"; // Stands for a quote that is written as &quot; or &#x27;, which ends no attribute.
 const ENTITY = /&(?:quot|apos|#0{0,5}3[49]|#x0{0,5}2[27]);/gi;
 
-const blank = (text) => text.replace(/[^\n]/g, " ");
+export const blank = (text) => text.replace(/[^\n]/g, " ");
 function blanked(text, holes) {
   const parts = [];
   let last = 0;
@@ -44,6 +44,12 @@ function endOfTag(text, start, open) {
     }
   }
   return text.length;
+}
+
+// The same text without the words of its comments, on the same lines. Comments of scripts are not known.
+export function withoutComments(content, extension) {
+  const { text, regions } = divide(content, extension);
+  return blanked(text, regions.filter(({ kind }) => kind === "comment"));
 }
 
 // Gives the `text` with plain quotes, its `regions`, and two forms of it in which parts of the CSS are blank: in `code` the
