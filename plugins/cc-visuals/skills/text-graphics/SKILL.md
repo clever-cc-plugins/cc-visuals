@@ -53,6 +53,8 @@ Options of `graphic`: `--text` names the text whose numbers may be used, once pe
 
 The graphics folder is `graphics/` next to the text, unless the preferences say otherwise. If it already serves another text, use a folder in it with the name of your text.
 
+Many website generators read every Markdown file below their content folder. They would publish `plan.md` as a page or stop with an error. If the text lies in such a folder, look whether the project leaves `plan.md` or the graphics folder out of its pages. If it does not, offer to add that exception, for pages only: the images the text links to must still be published. Or use a folder outside the content from which the website publishes images, usually the one the project already has for them, and link to them the way the project does. With `--auto`, use such a folder and name it at delivery. A graphics folder that already exists stays where it is; if the exception is missing there, name that at delivery.
+
 ## Step 2: Choose and plan
 
 Go through the text as "Finding the passages" describes. If no passage passes, say so with the reason, change nothing and stop: that is a full result. When the user asked for a certain graphic, make the best true one and mention doubts at delivery.
