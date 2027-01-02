@@ -259,6 +259,64 @@ The files are read together, in the order of `tokens`. A copy of an original sta
 
 How values are taken over from a JSON, YAML or CSS file, and statements from a manual, stands in `import-format.md`.
 
+## Exceptions
+
+Some files that hold values of the system have to stay beside it, because a tool needs exactly this file. Some colors and fonts in the project are right although the system does not have them. `exceptions.json` beside the index records both, each with its reason. Kits and the website theme never read it, and a system without exceptions has no such file. All names here are examples:
+
+`design-system/exceptions.json`:
+
+```json
+{
+  "files": [
+    {
+      "file": "../templates/pdf/base.css",
+      "kind": "copy",
+      "compare": "compare-pdf.json",
+      "why": "The PDF tool reads only this file",
+      "asOf": "2026-04-02"
+    },
+    {
+      "file": "../scripts/chart.py",
+      "kind": "copy",
+      "colors": { "#1a1a26": "color.ink", "#f29933": "color.signal" },
+      "why": "The script draws without a style sheet"
+    },
+    {
+      "file": "../templates/letter.dotx",
+      "kind": "unread",
+      "why": "Letters are written in Word",
+      "asOf": "2026-04-02"
+    }
+  ],
+  "values": [
+    {
+      "value": "#1b1b1b",
+      "in": ["../icons/partner/**"],
+      "why": "Logo colors of a partner"
+    }
+  ]
+}
+```
+
+- All paths start at the folder of the index and stay in the project. `why` is required. `asOf` is the day on which somebody last looked at the entry. Other fields are errors, and so is a file with two entries.
+- **`copy`:** the values in the file have to be those of the system. Exactly one of two fields says which value belongs to which token.
+- **`compare`** names a mapping as in `import-format.md`, for JSON, YAML, the head of a Markdown file and custom properties in CSS. It is only read, nothing is made with it, so several values may have the same token under `to`, and `refer` has no effect. As in an import, every value needs a line under `take` or, with a reason, under `leave`. The mapping has to name the file of the entry under `files`, and can serve several entries. In CSS and Markdown, colors where no mapping reaches, such as `color: #1a1a26` in a rule, have to be colors of the system or accepted under `values`.
+- **`colors`** gives each color code and its token, for ordinary style sheets and scripts. Every color in the file has to stand here or be accepted under `values`, also one that the system has: otherwise nobody would notice when its token changes. Transparency is not compared. Colors are found as in finished work: a code of three digits in a script is not noticed unless it is listed here, and fonts and sizes are not compared.
+- Another notation is no difference: `#1A1A26` and `rgb(26 26 38)`, `0.2s` and `200ms`. The numbers of `hsl()`, `oklab()` and `oklch()` may be rounded.
+- **`unread`:** a file that the tool cannot compare, such as an Office template. It is only named.
+- **`values`:** a color in any notation, or one font family, that is accepted at the places under `in`, and nowhere else. `*` stands for a part of one step, and `**` for any number of steps. A folder needs `/**` behind it.
+
+What is wrong in `exceptions.json` or in a mapping is an error with its place. The comparison gives these findings; the first two block. A copy counts as equal only if it has none of them.
+
+| Code                 | Meaning                                                                                                                                                                                             | What to do                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy-differs`       | a value of a copy is not the one of its token; `detail` has both                                                                                                                                    | correct the file. With `colors`, write the new code there as well. If the file is right, the system changes, after a yes                     |
+| `copy-unknown-token` | the mapping or `colors` names a token that the system does not have, or under `colors` one that is no color                                                                                         | correct the name; if the token was renamed, take the new one                                                                                 |
+| `copy-uncovered`     | something in a copy is not compared: a value without a line or one that cannot be read, a color that is not listed, a line or a code of `colors` that fits nothing any more, or the file as a whole | add a line, or `leave` with the reason; add the color to `colors` or `values`; take out what is gone. What cannot be read is compared by eye |
+| `copy-deviates`      | the file is also a source: a token file of the index, or named by the mapping of an import. It still has the value that the system replaces with `deviates`                                         | leave the file as it is. Find out who still reads the old value there, and tell the user, or let them read the system                        |
+| `exception-gone`     | the file of an entry is gone, a place under `in` fits no file, or an accepted value stands nowhere at its places                                                                                    | take out the entry or the place, or correct the path. If `detail` names files that could not be searched, look there first                   |
+| `exception-unread`   | all files of the kind `unread`, with their dates                                                                                                                                                    | look at each, or at a picture of it, and write the date into `asOf`                                                                          |
+
 ## Roles
 
 Kit and website use the same names, and the tokens under `role` are the only place that assigns them. Every mode of every world needs the first seven.
