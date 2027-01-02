@@ -10,7 +10,7 @@ allowed-tools: Read, Write, Edit, Bash, Skill
 
 # Design system audit
 
-You find out whether a design system can still be relied on, say what matters, repair what the user chooses, and keep watch over what has to stay different. The user wants a system they can trust again, not a long list of faults.
+You find out whether a design system can still be relied on, say what matters, and repair what the user chooses. The user wants a system they can trust again, not a long list of faults.
 
 Read now, in full:
 
@@ -76,7 +76,7 @@ Tell the user in a few lines what you take for the system, what for finished wor
 
 ## Step 3: Convert it into a draft
 
-By `references/converting.md`. At the end there is a draft that loads, a sheet that shows it, and a list of contradictions. Nothing outside its folder has changed.
+By `references/converting.md`, also if the user only wants a report: without the draft nothing can be compared reliably. At the end there is a draft that loads, a sheet that shows it, and a list of contradictions. Nothing outside its folder has changed.
 
 ## Step 4: Audit
 
@@ -95,7 +95,7 @@ Write `audit.md` beside the index, in the form that `references/judging.md` give
 5. What you did not look at, in one sentence.
 6. What happens next: which repairs you recommend, and after a conversion the switch, with the number of contradictions that it needs decided.
 
-**If the system is in good shape, say so and stop.** Two sentences and a remark are a complete report. Never fill up the list, and never present a remark as a fault. Taste is no finding: if the look could belong to anybody, you may say so as a remark, once. Then only point 6 of step 8 is left.
+**If the system is in good shape, say so and stop.** Two sentences and a remark are a complete report. Never fill up the list, and never present a remark as a fault. Taste is no finding, at most one remark. Then only point 6 of step 8 is left.
 
 **The user can stop here.** After a conversion ask whether the draft should stay for later, which makes the next audit quick, or go. If it goes, put the report where the user wants it, then delete the folder, which only you have filled, with `rm -r <folder>` as a command of its own. If it stays, note in `drafts/audit.md` what is missing.
 

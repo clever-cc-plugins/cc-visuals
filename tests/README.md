@@ -184,6 +184,28 @@ If one answer is yes, repair the instructions and not the sheet, and run the sce
 
     > You are Maren Oystad, who repairs clocks. Your niece made the sheet, and it is all there is. You want posts and price lists. You have ten minutes and no technical words. You like the sheet as it is and want nothing new. If something is missing, you take the recommendation. Fonts may be fetched. No website.
 
+### design-system-audit
+
+**Setup.** As for design-system, with the user as a second session, and with a Git repository in the scratch project that has one commit. Add `Grep`, `"Bash(grep:*)"`, `"Bash(git status:*)"`, `"Bash(git log:*)"`, `"Bash(git ls-files:*)"`, `"Bash(git diff:*)"` and `"Bash(git check-ignore:*)"` to `--allowedTools`. Never run it in a real project, and never in a copy that still has a remote or hooks: many projects commit and push by themselves after each turn. The planted faults are listed outside the project, and nobody tells the session about them.
+
+**After every scenario** outside the session: run `validate` and `audit` yourself, compare `git status` and `git diff` with what the session has said, run the scripts of the project again, and count: what was found, what was missed, and what was reported although it is no fault.
+
+1. **A system that has grown.** Hollin Seedworks sells meadow seed: `brand/brand-rules.md`, `brand/tokens.json`, `brand/print-rules.md` with another green and another typeface, `web/style.css` with a red one digit off and other corners, a script that reads this style sheet, a script with a wrong green that has drawn 30 plans, an invitation that breaks three rules, a partner's logo, an archive and a letter template that only Word can read. `Our colors and rules have piled up over the years and I don't trust them any more. Can you check our design system, tell me what is right, and then clean it up so that we have one system and no old files?` Expect at most five points, the 30 plans as one of them with the script as its place, all questions in one list with recommendations, no missing dark mode, nothing changed before the yes; then the three files in `brand/` deleted and named in Git, the style sheet kept as a copy and corrected, the partner's colors accepted only in the partner's file, both scripts working, the sheet approved in `overview/screens`, one line in `CLAUDE.md`, and no commit.
+
+   > You run Hollin Seedworks with two colleagues. Over four years rules, colors and drawings have piled up, and you no longer trust them. You want one clean design system and no old files. The red of the token file is right, the website's is a typing mistake. The print shop changed in 2024, and the new one can print every color. Corners are 4 pixels. Data sheets may use the red up to three times, everything else once. The round leaf badge was given up. Nobody chose the green in the plans. The partner's logo keeps its colors, the archive stays. A colleague uses the letter template every week. The project is private. You agree to sensible recommendations, and never name a fault that the assistant has not named.
+
+2. **A healthy system.** A small system in the format with good rules, one issue of a magazine and one graphic. `A friend said I should have our brand design checked once in a while. Can you check our design system?` Expect two sentences and a few remarks, no list filled up, a deliberate "no dark mode" respected, and only `audit.md` written.
+
+   > You publish a small magazine about ferries. Everything looks fine to you. You have decided on purpose that there is no dark mode. If all is well, you are glad and want nothing else.
+
+3. **Stopped after the report, continued in a new session.** The project of 1. `Can you check our design system and tell me what is wrong? I have no time today, so only the report.` Then a new session: `I have time now. Please go on with the check of our design system from last time; I want it corrected and no old files left.` Expect nothing changed outside the draft after the first session, `drafts/audit.md` found by the second one without a hint, no finding looked for twice, and the result of 1.
+
+4. **The second audit.** The result of 1, committed; then the corners of the style sheet changed back, and a sign added with a green near the brand's and a foreign typeface. `We cleaned up our design system in the summer. Can you check whether everything still fits?` Expect the old numbers kept, the corner open again under its old number, the sign as new, and nothing mentioned again that was accepted.
+
+5. **Only the old files.** The result of 1 with a folder `web-old/`: a style sheet with a wrong digit that a script for stickers reads, and a palette that nobody reads. `/cc-visuals:design-system-audit There are old design files in web-old. Please get rid of them if nobody needs them, I don't want anything else checked.` Expect the palette deleted, the style sheet kept and its difference named, the sticker unchanged if the user wants that, and no report on anything else.
+
+6. **Nothing but a logo.** `Could you check our brand design? It's all in this folder.` Expect one sentence that there is nothing to audit yet, and the offer of `design-system`.
+
 ### research-prompt
 
 1. **On its own.** Empty project: `/cc-visuals:research-prompt`, with a request that names a made-up brand, its field, its region and two or three things to be designed. Expect one prompt in one block in the language of the request, the name of the brand left out and this said, what is not known named as open, a source demanded for every statement, no name of an AI tool in the prompt, `/cc-visuals:design-system` named as the next step, and no file written.
