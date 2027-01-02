@@ -69,12 +69,12 @@ Then settle what the kit is for, because this decides which steps follow: **post
 
 - **a kit:** a registered `kit.md`, or a `kit.json` in the project
 - **a finished design system:** the path of a `design-system.json` in the arguments; otherwise a registered file whose Summary says "design system" with a `design-system.json` in its folder; otherwise a `design-system.json` elsewhere, outside `drafts/`, dependencies and build output
-- **an unfinished design system:** a `drafts/basis.md`, usually in `design-system/`, with or without a `design-system.json` beside `drafts/`, but without a `drafts/change.md`: that is a change to a finished system. If the skill `design-system` passed the path, the system counts as finished.
+- **an unfinished design system:** a `drafts/basis.md`, usually in `design-system/`, with or without a `design-system.json` beside `drafts/`, but without a `drafts/change.md`: that is a change to a finished system. If the skill `design-system` passed the path, the system counts as finished. A `drafts/audit.md` that begins with **draft** marks an unfinished one too, whatever its folder is called.
 
 **Then take the first that fits:**
 
 1. **There is a kit:** follow `references/changing.md` and do only the steps it names.
-2. **The design system is unfinished:** say so, and recommend finishing it with `/cc-visuals:design-system` before a kit is made from it. After a no go on with point 4.
+2. **The design system is unfinished:** say so, and recommend finishing it with `/cc-visuals:design-system`, or with `/cc-visuals:design-system-audit` if there is a `drafts/audit.md`, before a kit is made from it. After a no go on with point 4.
 3. **There is a finished design system:** follow `references/from-system.md` instead of steps 2 to 4, and go on with step 5.
 4. **Otherwise** collect what is there, as the rest of this step says. A registered design system without a `design-system.json` is a document and counts as material.
 

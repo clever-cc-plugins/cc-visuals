@@ -15,6 +15,8 @@ Read this before step 4. The tool counts and compares; here is what only reading
 | `copy-uncovered`, `copy-unchecked`           | not compared. Complete the entry, or say in the report that it is open                                                                                                                                                     |
 | a color or a font in `work`                  | by `finished-work.md`                                                                                                                                                                                                      |
 
+For all others the table in `../../_shared/design-system-format.md` says what to do. For `exception-unread`: a new date in `asOf` only after somebody has really looked.
+
 ## 2. What you read and look at
 
 Read every rules document in full, also those in other folders and those for a single kind of output.
@@ -26,6 +28,7 @@ Read every rules document in full, also those in other folders and those for a s
 5. **Open points and derived values:** since when, who has to answer, and does anything depend on it?
 6. **Facts that must be there for use:** fonts with files or a named source, licences, logo variants for the grounds that are used, print values if something is printed.
 7. **The overview sheet,** looked at as a whole: does it belong together? Do colors with the same task look the same? Is text readable where it stands?
+8. **What is made from the system.** Run `validate --kit <folder> --project <root>` for each kit that refers to it; `look-changed` means that it was approved with other values. For the overview sheet and website pages compare as "Approving pages and noticing changes" in `../../_shared/web-pages.md` says. Say what is older than the system. Repair nothing here.
 
 Write down for each finding what you have seen and where: file, section, line or picture. If you can't name a place, it is no finding.
 
@@ -66,5 +69,5 @@ Looked at: 2 rules documents, 1 token file, 1 style sheet, 214 text files, 8 pie
 
 - **States:** `open`, `repaired` with the date, `accepted:` with the reason, `asked:` with the name.
 - **The next audit** keeps the numbers. Look at each old finding again: what is gone becomes `repaired`, what has come back is open again under its old number, and what is new gets the next free number. What is accepted stays accepted as long as its reason holds, and is not mentioned in the conversation. Tell the user first what is solved and what is new.
-- There is one file. Replace its first paragraph, and keep the rows; Git has the older versions.
+- There is one file. Replace its first two paragraphs, and keep the rows; Git has the older versions.
 - Accepted colors, fonts and files also stand in `exceptions.json`, because the tool reads only that. Everything else that was accepted stands here alone.

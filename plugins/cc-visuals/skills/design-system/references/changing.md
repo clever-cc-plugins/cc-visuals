@@ -21,7 +21,7 @@ Read index, token files and `design-system.md`, and make a list first.
 - **Rules** in `design-system.md` that name the color, its relatives or its proportion.
 - **Files that contain the old color:** logo, favicon, icons, pictures, frames and templates of a kit, and what the user made elsewhere, such as Office templates. Search text files, SVG included, for the old value, look at the pictures, and name each file. You don't recolor a logo.
 
-**A typeface:** get or name the files by "Fonts" in the SKILL.md. Look again at every size, weight and line height, and at special characters. A wordmark in the old typeface is a question for the user.
+**A typeface:** get or name the files by "Fonts" in the SKILL.md. Look again at sizes, weights, line heights and special characters. A wordmark in the old typeface is a question for the user.
 
 **A shape or an arrangement:** its rules, and every page and frame that shows it.
 
@@ -54,7 +54,7 @@ Each answer names the pictures under `pictures`, `approved` and `now`. Put each 
 
 **If its arrangement changes,** copy the sheet to `design-system/overview/next.html`, change the copy, run `page design-system/overview/next.html … --sheet`, and put the approved picture in `overview/screens/` and the new one in `overview/preview/` next to each other with `side-by-side`. Do the same for a website page, with a copy in `pages/` and `--package`. The check creates `pages/preview/`: list that too if it was not there before, otherwise only the new pictures in it.
 
-Tell the user briefly what changes, old and new, what follows from it, what stays, and what you cannot change, such as the logo or print values. Ask for one yes to all. For other wishes change the copies and show again. After a no, ask whether a finished table should wait for later, with the list. Otherwise delete as in step 4 of the next section, and clean up by step 8 of the SKILL.md.
+Tell the user briefly what changes, old and new, what follows from it, what stays, which copies change, and what you cannot change, such as the logo or print values. Ask for one yes to all. For other wishes change the copies and show again. After a no, ask whether a finished table should wait for later, with the list. Otherwise delete as in step 4 of the next section, and clean up by step 8 of the SKILL.md.
 
 ## 4. After the yes
 
