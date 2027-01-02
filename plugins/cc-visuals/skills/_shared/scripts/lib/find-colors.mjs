@@ -162,7 +162,10 @@ const withLines = (text, found) => {
 // Where a color begins in a notation that may say nothing exact: another space, or one that is calculated from variables.
 // Outside of CSS the same names are functions of a script, so there the inside has to look like a color as well.
 const INSIDE = String.raw`\s*(?:[-+.\d]|none\b|from\b|calc\(|var\(|[$#]?\{)`;
-const CALL = /(?<![\w$.-])(?:(?:rgb|hsl)a?|oklab|oklch|lab|lch|hwb|color|color-mix|device-cmyk)\(/gi;
+// Functions of Sass and Less that make another color, with or without the name of a module.
+const CHANGING = String.raw`(?:[\w-]{1,40}\.)?(?:darken|lighten|mix|(?:de)?saturate|gr[ae]yscale|complement|invert|spin|tint|shade|contrast|multiply|screen|overlay|softlight|hardlight|difference|exclusion|negation|average|adjust-hue|(?:adjust|scale|change|tint|shade|shift)-color)|[\w-]{1,40}\.(?:adjust|scale|change|hwb)`;
+const CALL = new RegExp(String.raw`(?<![\w$@.-])(?:(?:rgb|hsl)a?|oklab|oklch|lab|lch|hwb|color|color-mix|contrast-color|device-cmyk|${CHANGING})\(`, "gi");
+const ALSO_FILTER = /^(?:saturate|grayscale|invert|contrast)\(/i; // CSS has filters with these names.
 const CALL_IN_TEXT = new RegExp(String.raw`(?<![\w$.-])(?:(?:(?:rgb|hsl)a?|oklab|oklch|lab|lch|hwb|device-cmyk)\((?=${INSIDE})|color\((?=\s*(?:from|srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz)\b)|color-mix\((?=\s*in\b))`, "gi");
 const LONGEST_CALL = 300;
 function callAt(text, index) {
@@ -172,6 +175,35 @@ function callAt(text, index) {
     if (!depth) return text.slice(index, i + 1).replace(/\s+/g, " ");
   }
   return undefined;
+}
+// The parts of a text between signs that stand in no brackets.
+function split(text, sign) {
+  const parts = [""];
+  let depth = 0;
+  for (const char of text) {
+    depth += char === "(" ? 1 : char === ")" ? -1 : 0;
+    if (!depth && sign.test(char)) parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+// What a call does to a color. "same" is a look-up such as color("gray-0"), or a mere change of transparency, which is not
+// compared: then only what stands in the call counts. A code is its color if only its transparency is open. Otherwise nothing.
+function sourceOf(call) {
+  const name = call.slice(0, call.indexOf("(")).toLowerCase();
+  const inside = call.slice(name.length + 1, -1).trim();
+  const list = split(inside, /,/);
+  if (name === "color" && !/^(?:[a-z][\w-]*|--[\w-]+)\s/i.test(inside)) return "same";
+  if (/(?:^|\.)(?:adjust|scale|change)(?:-color)?$/.test(name)) return list.length > 1 && list.slice(1).every((part) => /^\$alpha\s*:/.test(part)) ? "same" : undefined;
+  if (name === "color-mix") return list.length === 3 && list.slice(1).some((part) => /^transparent(?:\s+[\d.]+%)?$/i.test(part)) ? "same" : undefined;
+  if (!/^(?:(?:rgb|hsl)a?|oklab|oklch|lab|lch|hwb|color)$/.test(name)) return undefined;
+  if (list.length === 2) return "same"; // A color and its transparency.
+  const color = list.length === 4 ? list.slice(0, 3).join(", ") : list.length === 1 ? split(inside, /\//)[0] : inside;
+  const words = split(color ?? "", /\s/);
+  const channels = name === "color" ? /^(?:rgb|xyz)$/i : new RegExp(`^${name.replace(/^ok|(?<=rgb|hsl)a$/g, "")}$`, "i");
+  if (words.length === 1 && list.length === 1) return "same"; // A variable with all parts.
+  if (words[0]?.toLowerCase() === "from") return channels.test(words.slice(name === "color" ? 3 : 2).join("")) ? "same" : undefined;
+  return hexOf(`${name}(${color})`);
 }
 // Whether a text that is meant as a color is one in a notation that cannot be compared, such as lab(50% 40 59). It takes
 // everything that colorsIn gives without a `hex`.
@@ -186,10 +218,15 @@ function* unreadColors({ text, code, regions }) {
     for (const { index } of code.matchAll(pattern)) {
       const { kind } = regionAt(index);
       if (index < end || kind === "comment" || (kind === "css" || kind === "style") !== isForCss) continue;
-      const call = callAt(text, index) ?? text.slice(index, index + 60);
-      if (parseColor(call)) continue;
+      const before = text.slice(Math.max(0, index - 200), index);
+      if (/@(?:include|mixin|function)\s+$/i.test(before)) continue;
+      const whole = callAt(text, index);
+      const call = whole ?? text.slice(index, index + 60);
+      if (parseColor(call) || (ALSO_FILTER.test(call) && (/filter\s*:[^;{}]*$/i.test(before) || /^\w+\(\s*(?:[-+.\d)]|var\(|calc\()/i.test(call)))) continue;
+      const source = whole && sourceOf(whole);
+      if (source === "same") continue;
       end = index + call.length;
-      yield { text: call, hex: undefined, index };
+      yield { text: call, hex: source, index };
     }
   }
 }

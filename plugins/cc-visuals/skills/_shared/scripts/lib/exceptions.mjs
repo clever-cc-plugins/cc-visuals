@@ -45,8 +45,9 @@ const filled = (value) => (isObject(value) && Object.keys(value).length ? value 
 
 // `system` is what loadSystem gives. `files` are { at, file, path, kind, why, asOf } with `mapping` or `colors` for a copy:
 // `file` goes from the root of the project and `path` is the real place. A `mapping` is { path, file, json,
-// sources }, with the files as readMappingFiles gives them, or { path, file, unread } with the reason. `values` are { at, value, places, fits(file), why,
-// asOf }, as checkWork takes them. `errors` name the field. Only what has no error is in the lists.
+// sources }, with the files as readMappingFiles gives them, or { path, file, unread } with the reason. `values` are { at,
+// value, places, fits(file), why, asOf }, as checkWork takes them. `errors` name the field. Only what has no error is in the
+// lists.
 export function readExceptions({ dir, root }) {
   const [files, values, errors] = [[], [], []];
   const fail = (field, message) => void errors.push({ field, message });

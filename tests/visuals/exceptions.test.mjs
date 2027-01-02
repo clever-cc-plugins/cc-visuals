@@ -314,10 +314,10 @@ test("white and black by name, and colors that cannot be compared", async () => 
   assert.deepEqual(white.findings.map(({ code, text }) => [code, text]), [["copy-uncovered", "pdf/base.css:1"], ["copy-uncovered", "pdf/base.css:2"]]);
   assert.equal(white.copies[0].equal, false);
   only(await colored("a{color:#1d4b5c} :root{--bg:white}", river), "copy-uncovered", "warn", /:1/, /white/);
-  const rest = ["lab(50% 40 59.5)", "lch(50% 40 59)", "hwb(194 12% 50%)", "color(display-p3 1 0 0)", "color-mix(in srgb, var(--a) 50%, transparent)", "rgb(from var(--a) r g b)"];
+  const rest = ["lab(50% 40 59.5)", "lch(50% 40 59)", "hwb(194 12% 50%)", "color(display-p3 1 0 0)", "color-mix(in srgb, var(--a) 50%, var(--b))", "rgb(from var(--a) 0 g b)"];
   for (const color of rest) {
-    only(await colored(`a{color:#1d4b5c;background:${color}}`, river), "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /notation cannot be compared/);
-    only(await compared(`:root{--a:#1d4b5c} a{background:${color}}`, [["**", "color.river"]]), "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /notation cannot be compared/);
+    only(await colored(`a{color:#1d4b5c;background:${color}}`, river), "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /cannot be compared/);
+    only(await compared(`:root{--a:#1d4b5c} a{background:${color}}`, [["**", "color.river"]]), "copy-uncovered", "warn", /^pdf\/base\.css:1$/, /cannot be compared/);
   }
   const values = [{ value: "LAB(50%  40 59.5)", in: ["../pdf/**"], why }];
   assert.deepEqual((await colored("a{color:#1d4b5c;background:lab(50% 40 59.5)}", river, { values })).findings, []);
@@ -326,16 +326,58 @@ test("white and black by name, and colors that cannot be compared", async () => 
   assert.deepEqual((await colored("a{color:#1d4b5c;background:rgb(0 0 0 / 0);fill:transparent}", river)).findings, [], "nothing is painted");
 });
 
-test("whatever a finding tells to accept can be accepted", async () => {
+test("a change of transparency and a look-up need no line", async () => {
   const river = { "#1d4b5c": "color.river" };
-  for (const [file, color] of [["a.scss", "rgba($river, .5)"], ["a.scss", "rgba(#1d4b5c, .5)"], ["a.less", "rgb(@r, @g, @b)"], ["a.css", "color(--profile 1 0 0)"], ["a.css", "color-mix(in srgb, var(--a) 50%, lab(50% 40 59))"], ["a.css", "hsl(from var(--a) h s l)"], ["a.css", "lab(var(--l) 0 0)"]]) {
-    const text = `a { color: #1d4b5c; background: ${color} }`;
-    const found = (await colored(text, river, { file })).findings.filter(({ detail }) => /cannot be compared/.test(detail));
-    assert.equal(found.length, 1, color);
-    const value = found[0].detail.match(/^The color (.*) is not compared/)[1];
-    const result = await colored(text, river, { file, values: [{ value, in: [`../${file}`], why }] });
-    assert.deepEqual(result.findings.filter(({ detail }) => !/#1d4b5c/.test(detail) || /cannot be compared/.test(detail)), [], color);
+  const silent = {
+    "a.scss": ["rgba($white, .1)", "rgba(#1d4b5c, .5)", "rgba(var(--b0-rgb), .5)", 'color("gray-0")', "color($name)", 'rgba(color("gray-0"), .5)', "rgba(map-get($map, a), .5)", "transparentize($river, .5)", "color.adjust($river, $alpha: -.5)", "scale-color($river, $alpha: -50%)", "rgba(29, 75, 92, $o)"],
+    "a.less": ["fade(@river, 50%)", "rgba(@river, .5)", "color('#1d4b5c')"],
+    "a.css": ["hsl(var(--river) / .5)", "rgb(from var(--a) r g b / 50%)", "color(from var(--a) srgb r g b / .5)", "color-mix(in srgb, var(--a) 50%, transparent)", "color-mix(in oklab, transparent, var(--a) 20%)", "rgb(29 75 92 / var(--o))"],
+  };
+  for (const [file, colors] of Object.entries(silent)) for (const color of colors) assert.deepEqual((await colored(`a { color: #1d4b5c; background: ${color} }`, river, { file })).findings, [], color);
+  for (const color of ["rgb(255 0 0 / var(--o))", "rgba(255, 0, 0, var(--o))", "rgba(#ff0000, .5)", "rgba(red, .5)"]) only(await colored(`a { color: #1d4b5c; background: ${color} }`, river, { file: "a.scss" }), "copy-uncovered", "warn", /a\.scss:1/, /neither in/);
+  for (const css of ["filter: grayscale(1) invert(20%) contrast($x) saturate(1.5)", "-webkit-backdrop-filter: saturate($x)", "@include mix($a, $b)", "width: math.scale-up(2)"]) assert.deepEqual((await colored(`a { color: #1d4b5c; ${css} }`, river, { file: "a.scss" })).findings, [], css);
+  assert.deepEqual((await colored("@mixin darken($a) { color: #1d4b5c }\n@function tint($a) { @return $a }", river, { file: "a.scss" })).findings, []);
+});
+
+test("calculated colors are one finding for each copy, and can be accepted", async () => {
+  const river = { "#1d4b5c": "color.river" };
+  const calculated = {
+    "a.scss": ["darken($river, 20%)", "lighten($river, 5%)", "mix($river, $x, 50%)", "scale-color($river, $lightness: 50%)", "adjust-color($river, $hue: 90deg)", "color.adjust($river, $hue: 90deg)", "c.mix($river, $x)", "rgba(darken($river, 5%), .5)", "rgba($r, $g, $b, .5)", "invert($river)", "shade-color($river, 10%)", "change-color($river, $alpha: .5, $red: 3)"],
+    "a.less": ["darken(@river, 20%)", "spin(@river, 90)", "rgb(@r, @g, @b)"],
+    "a.css": ["color(--profile 1 0 0)", "color-mix(in srgb, var(--a) 50%, lab(50% 40 59))", "hsl(from var(--a) h s 20%)", "lab(var(--l) 0 0)"],
+  };
+  for (const [file, colors] of Object.entries(calculated)) {
+    for (const color of colors) {
+      const result = await colored(`a { color: #1d4b5c; background: ${color} }`, river, { file });
+      only(result, "copy-uncovered", "warn", /:1$/, /cannot be compared/);
+      assert.equal(result.copies[0].equal, false);
+    }
+    // All in one file. What the finding shows is accepted, run by run, until nothing is left.
+    const text = `a { color: #1d4b5c }\n${colors.map((color) => `b { fill: ${color} }\nc { fill: ${color} }`).join("\n")}`;
+    const values = [];
+    let left = colors.length;
+    for (let run = 0; left; run++) {
+      assert.ok(run < 6);
+      const result = await colored(text, river, { file, values });
+      only(result, "copy-uncovered", "warn", new RegExp(`^${file}:${2 + 2 * values.length}$`), new RegExp(`^${left} colors? .*cannot be compared`));
+      const shown = [...result.findings[0].detail.matchAll(/"([^"]+)" \(line (\d+), 2 places\)/g)];
+      assert.equal(shown.length, Math.min(3, left));
+      for (const [, value] of shown) values.push({ value, in: [`../${file}`], why });
+      left -= shown.length;
+    }
+    const done = await colored(text, river, { file, values });
+    assert.deepEqual([done.findings, done.copies[0].equal], [[], true]);
   }
+});
+
+test("what matters comes first, and no copy hides another", async () => {
+  const rules = Array.from({ length: 70 }, (_, i) => `.b${i} { color: darken($river, ${i}%); background: #0000${(i + 16).toString(16)} }`).join("\n");
+  const entry = (file) => ({ file: `../${file}`, kind: "copy", colors: { "#1d4b5d": "color.river" }, why });
+  const { findings } = await check({ files: [entry("a.scss"), entry("b.scss")] }, { "a.scss": `${rules}\n.z { font-family: Arial; color: #1d4b5d }`, "b.scss": ".a { color: lighten($river, 5%); font-family: Arial; background: #00ff00; fill: #1d4b5d }" });
+  const kinds = (file) => findings.filter(({ text }) => text.startsWith(file)).map(({ code, detail }) => (code === "copy-differs" ? code : /cannot be compared/.test(detail) ? "calculated" : /^The font/.test(detail) ? "font" : /more findings/.test(detail) ? "more" : "color"));
+  assert.deepEqual(kinds("a.scss"), ["copy-differs", ...Array(50).fill("color"), "more", "font", "calculated"]);
+  assert.deepEqual(kinds("b.scss"), ["copy-differs", "color", "font", "calculated"]);
+  assert.equal(findings.length, 58);
 });
 
 test("rounding is no excuse for another color", async () => {
@@ -469,7 +511,7 @@ test("a source that is a copy as well deviates only where the system does so on 
     assert.equal(result.copies[0].equal, false);
   }
   assert.deepEqual(codes(await run({ ...source, a: "#123456", b: "#000000" })), ["copy-differs"], "a third value is no deviation");
-  assert.deepEqual(codes(await run({ ...source, c: "#222222" })), ["copy-deviates", "copy-deviates", "copy-differs"]);
+  assert.deepEqual(codes(await run({ ...source, c: "#222222" })), ["copy-differs", "copy-deviates", "copy-deviates"]);
   for (const from of [undefined, "nobody", "constructor"]) assert.deepEqual(codes(await run(source, { name: "chart.json", source: from })), ["copy-differs", "copy-differs"], "a mapping with another name and no source is no import");
   const alone = await run(source, { name: "compare.json" });
   assert.deepEqual(codes(alone), ["copy-differs", "copy-differs"], "a mapping that only compares makes no source");
@@ -488,9 +530,9 @@ test("only an import that takes this very value excuses it", async () => {
   assert.deepEqual(codes(await run("import.json", mapping([[":root.--a", "color.ink"], [":root.--s", "space.s"]]))), ["copy-differs"], "taken to another token");
   assert.deepEqual(codes(await run("import.json", mapping([[":root.--*", "color.river"]]))), ["copy-deviates"]);
   const broken = await run("import.json", "{ not json");
-  assert.deepEqual(codes(broken), ["copy-unchecked", "copy-differs"]);
-  assert.match(broken.findings[0].text, /import\.json/);
-  assert.deepEqual(codes(await run("import.json", { ...mapping([[":root.--a", "color.river"]]), files: { main: null } })), ["copy-unchecked", "copy-differs"], "a file that is no path");
+  assert.deepEqual(codes(broken), ["copy-differs", "copy-unchecked"]);
+  assert.match(broken.findings[1].text, /import\.json/);
+  assert.deepEqual(codes(await run("import.json", { ...mapping([[":root.--a", "color.river"]]), files: { main: null } })), ["copy-differs", "copy-unchecked"], "a file that is no path");
   // A mapping from before the entry was changed to "colors" stays in the folder.
   const old = (name) => check(copy({ colors: { "#1d4b5c": "color.river" } }), { "pdf/base.css": "a { color: #1d4b5c } :root { --a: #1d4b5c }", "design-system/own.tokens.json": ownTokens, [`design-system/${name}`]: mapping([[":root.--a", "color.river"]]) }, { index: deviating });
   assert.deepEqual(codes(await old("m-old.json")), ["copy-differs"]);

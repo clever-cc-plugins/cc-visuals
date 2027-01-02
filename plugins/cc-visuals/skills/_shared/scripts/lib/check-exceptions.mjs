@@ -13,7 +13,10 @@ import { readCss } from "./read-css.mjs";
 import { cleaned, kindOf, readForeign, typeOfFile } from "./read-values.mjs";
 import { blank, withoutComments } from "./text-regions.mjs";
 
-const MOST_SHOWN = 50; // Of each code.
+const MOST_SHOWN = 50; // Of each kind in a file.
+const MOST_EXAMPLES = 3;
+// What is settled first stands first. A kind is a code, or one of the last three, which all have the code "copy-uncovered".
+const ORDER = ["copy-differs", "copy-unknown-token", "copy-unchecked", "copy-deviates", "copy-uncovered", "color", "font", "calculated"];
 
 // One notation for values of CSS that mean the same.
 const plainCss = (css) => css.toLowerCase().replace(/(?<![\w.])-?0(?:px|rem)\b/g, "0").replace(/^([\d.e+-]+)s$/, (_, seconds) => `${Number((seconds * 1000).toPrecision(12))}ms`);
@@ -70,21 +73,30 @@ function restOf(text, type) {
   return [...parts, clean.slice(last)].join("");
 }
 
-// Collects the findings, each once, and at most MOST_SHOWN of each code. `onPath` is told which copies are not equal.
-function collector(onPath) {
-  const [byCode, seen] = [new Map(), new Set()];
+// Collects the findings, each once. They are listed file by file, in the order of `files`, and at most MOST_SHOWN of each
+// kind, so that no file and no kind hides another. `onPath` is told which copies are not equal.
+function collector(files, onPath) {
+  const seen = new Set();
+  const byFile = new Map([...files, undefined].map((path) => [path, new Map()]));
   return {
-    add(code, severity, text, detail, paths = []) {
+    add(code, severity, text, detail, paths = [], kind = code) {
       paths.forEach(onPath);
       const key = JSON.stringify([code, text, detail]);
       if (seen.has(key)) return;
       seen.add(key);
-      if (!byCode.has(code)) byCode.set(code, { shown: [], more: 0 });
-      const same = byCode.get(code);
+      const kinds = byFile.get(byFile.has(paths[0]) ? paths[0] : undefined);
+      if (!kinds.has(kind)) kinds.set(kind, { shown: [], more: 0 });
+      const same = kinds.get(kind);
       if (same.shown.length < MOST_SHOWN) same.shown.push({ code, severity, page: 0, text, detail });
       else same.more++;
     },
-    list: () => [...byCode].flatMap(([code, { shown, more }]) => [...shown, ...(more ? [{ code, severity: shown[0].severity, page: 0, text: "", detail: `${more.toLocaleString("en")} more findings of this kind; settle these first.` }] : [])]),
+    list: (nameOf) =>
+      [...byFile].flatMap(([path, kinds]) =>
+        [...kinds].toSorted(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b)).flatMap(([, { shown, more }]) => [
+          ...shown,
+          ...(more ? [{ code: shown[0].code, severity: shown[0].severity, page: 0, text: path ? nameOf(path) : "", detail: `${more.toLocaleString("en")} more findings of this kind; settle these first.` }] : []),
+        ]),
+      ),
   };
 }
 
@@ -94,7 +106,7 @@ export function checkExceptions(system, { files, values }) {
   const { root, tokens } = system;
   const shown = shownIn(root);
   const copies = new Map(files.filter(({ kind }) => kind === "copy").map(({ path, file }) => [path, { file, isEqual: true, known: new Set() }]));
-  const { add, list } = collector((path) => copies.has(path) && (copies.get(path).isEqual = false));
+  const { add, list } = collector(copies.keys(), (path) => copies.has(path) && (copies.get(path).isEqual = false));
   const addUnchecked = (file, reason, paths) => add("copy-unchecked", "block", file, `This file cannot be read: ${reason}. So nobody knows whether ${few(paths.map(shown))} ${paths.length > 1 ? "agree" : "agrees"} with the system. Repair it, or compare by eye and make the copy "unread".`, paths);
 
   const [knownHexes, knownFamilies] = [knownColors(tokens), knownFonts(system)];
@@ -114,7 +126,8 @@ export function checkExceptions(system, { files, values }) {
     else add("copy-differs", "block", text, `The file has ${value}, but ${name} is ${tokens.get(name).css}. Correct the value in the file, or the token if the file is right, then compare again. If the file needs its own value, leave it out of the comparison with the reason.`, [path]);
   };
 
-  // Names the colors and fonts in a text that nobody watches, each once. `text` is without comments.
+  // Names the colors and fonts in a text that nobody watches, each once, and all colors that cannot be compared together,
+  // because a file with calculated colors often has very many. `text` is without comments.
   const addLoose = (path, text, isWatched, advice) => {
     const extension = extname(path).toLowerCase();
     const loose = new Map();
@@ -125,11 +138,20 @@ export function checkExceptions(system, { files, values }) {
       else loose.set(key, { what, written, line, detail, count: 1 });
     };
     for (const { hex, text: written, line } of colorsIn(text, extension, { all: true })) {
-      if (hex === undefined) take("color", written, written, line, 'is not compared: this notation cannot be compared. Write it as a hex code, or accept it under "values" with the reason.');
+      if (hex === undefined) take("calculated", acceptedKey(written), written, line);
       else if (!isWatched(hex)) take("color", hex, written, line, advice(hex));
     }
     for (const { family, line } of familiesIn(text, extension)) if (!knownFamilies.has(keyOf(family))) take("font", `font ${keyOf(family)}`, family, line, 'is not in the system. Correct it in the file, or accept it under "values".');
-    for (const { what, written, line, detail, count } of loose.values()) add("copy-uncovered", "warn", `${shown(path)}:${line}`, `The ${what} ${written}${count > 1 ? ` (${count} places)` : ""} ${detail}`, [path]);
+    const calculated = [];
+    for (const entry of loose.values()) {
+      const { what, written, line, detail, count } = entry;
+      if (what === "calculated") calculated.push(entry);
+      else add("copy-uncovered", "warn", `${shown(path)}:${line}`, `The ${what} ${written}${count > 1 ? ` (${count} places)` : ""} ${detail}`, [path], what);
+    }
+    if (!calculated.length) return;
+    const [n, more] = [calculated.length, calculated.length - MOST_EXAMPLES];
+    const examples = calculated.slice(0, MOST_EXAMPLES).map(({ written, line, count }) => `"${written}" (line ${line}${count > 1 ? `, ${count} places` : ""})`).join(", ");
+    add("copy-uncovered", "warn", `${shown(path)}:${calculated[0].line}`, `${n.toLocaleString("en")} ${n > 1 ? "colors are" : "color is"} calculated or in a notation that cannot be compared: ${examples}${more > 0 ? ` and ${more.toLocaleString("en")} more` : ""}. Look at them, then accept each under "values" as it is written here, with the reason${more > 0 ? "; the next run names the next ones" : ""}. Or write hex codes instead.`, [path], "calculated");
   };
 
   const compareByMapping = (mapping, paths) => {
@@ -225,7 +247,7 @@ export function checkExceptions(system, { files, values }) {
 
   const unread = present.filter(({ kind }) => kind === "unread");
   if (unread.length) add("exception-unread", "warn", `${unread.length} file${unread.length > 1 ? "s" : ""}`, `The tool cannot compare these, so somebody has to look at them: ${unread.map(({ file, asOf }) => `${file} (${asOf ?? "no date"})`).join(", ")}. Look at each or at a picture of it, and write today's date into "asOf" afterwards.`);
-  return { findings: list(), copies: [...copies.values()].map(({ file, isEqual, known }) => ({ file, equal: isEqual, known: known.size })) };
+  return { findings: list(shown), copies: [...copies.values()].map(({ file, isEqual, known }) => ({ file, equal: isEqual, known: known.size })) };
 }
 
 // Names the accepted values that stand nowhere at their places. Each file is read once, for all values that are still looked
