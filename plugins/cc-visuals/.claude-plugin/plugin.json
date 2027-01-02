@@ -1,7 +1,7 @@
 {
   "name": "cc-visuals",
   "description": "Create or audit a design system, design a website, and turn ideas and texts into ready-to-use visuals and PDFs in your own design",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": {
     "name": "Michael van Laar"
   },
