@@ -21,7 +21,7 @@ const allOptions = new Set([...commands.values()].flatMap((options) => [...optio
 // Variables of a theme or a frame look like options, and `--auto` belongs to the skills themselves.
 const NO_OPTION = /^--(?:auto$|_|(?:role|color|status|palette|chart|font|size|measure|weight|leading|tracking|space|radius|shadow|duration|easing)-)/;
 // Files of the user's project that the texts name without a folder. Every other name belongs to the plugin.
-const PROJECT_FILES = new Set(["CLAUDE.md", "DESIGN.md", "HANDOVER.md", "basis.md", "briefing.md", "design-system.md", "document.md", "import.md", "kit.md", "material.md", "next.md", "overview.md", "plan.md", "post.md", "review.md", "text.md"]);
+const PROJECT_FILES = new Set(["CLAUDE.md", "DESIGN.md", "HANDOVER.md", "audit.md", "basis.md", "briefing.md", "design-system.md", "document.md", "import.md", "kit.md", "material.md", "next.md", "overview.md", "plan.md", "post.md", "review.md", "text.md"]);
 
 // Single words of the formats that differ from a command by one letter.
 const NO_COMMAND = new Set(["color", "documents", "fonts", "graphics", "icon", "now", "value"]);

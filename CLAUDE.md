@@ -28,7 +28,7 @@ Status: stage 1 (design kit and LinkedIn posts: `social-post`, `visuals-onboardi
 | `.gitignore`                                             | Git ignore patterns                                                                            |
 | `CLAUDE.md`                                              | Project instructions, loaded every message                                                     |
 | `plugins/cc-visuals/.claude-plugin/plugin.json`          | Plugin manifest                                                                                |
-| `plugins/cc-visuals/skills/design-system-audit/SKILL.md` | TODO: add description                                                                          |
+| `plugins/cc-visuals/skills/design-system-audit/SKILL.md` | Skill: checks a grown design system, repairs it and replaces its old files                     |
 | `plugins/cc-visuals/skills/design-system/SKILL.md`       | Skill: creates, takes over and changes a design system, with website pages if wanted           |
 | `plugins/cc-visuals/skills/pdf-document/SKILL.md`        | Skill: turns a text into a designed, accessible PDF with a template of the kit                 |
 | `plugins/cc-visuals/skills/research-prompt/SKILL.md`     | Skill: writes a prompt for deep research on a visual task                                      |
