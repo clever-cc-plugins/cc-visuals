@@ -164,9 +164,19 @@ test("long notes are shortened, and of many the rest is counted, with the origin
   const space = (make) => ({ space: Object.fromEntries(names.map((name) => [name, make(name)])) });
   const setup = ferryWith([["system.tokens.json"], ["a.json", space(() => px(1, { $description: "é😀".repeat(200), ...own({ origin: "given" }) }))], ["b.json", space(() => px(2, deviates("Ours")))]]);
   const { answer } = await joinAndCompare(setup, ["a.json", "b.json"]);
-  assert.deepEqual([answer.notes.length, answer.moreNotes], [50, 30]);
-  assert.equal(answer.notes[0].text, `${"é😀".repeat(100)}…`);
-  assert.deepEqual(answer.notes.map(({ what }) => what), [...Array(40).fill("$description"), ...Array(10).fill("origin")]);
+  assert.equal(answer.notes.length + answer.moreNotes, 80);
+  assert.match(answer.notes[0].text, /^(?:é😀)+ \(\.\.\. \d+ signs are missing here \.\.\.\) (?:é|😀)+…$/u);
+  assert.equal(answer.notes.findIndex(({ what }) => what === "origin"), answer.notes.length > 40 ? 40 : -1);
+});
+
+test("many replaced tokens with long reasons leave room for the notes", async () => {
+  const names = Array.from({ length: 150 }, (_, i) => `n${i}`);
+  const space = (make) => ({ space: Object.fromEntries(names.map((name) => [name, make(name)])) });
+  const setup = ferryWith([["system.tokens.json"], ["a.json", space(() => px(1, { $description: "For cards. ".repeat(10) }))], ["b.json", space((name) => px(2, deviates(`${name} ${"is ours ".repeat(30)}`)))]]);
+  const { answer } = await joinAndCompare(setup, ["a.json", "b.json"]);
+  assert.deepEqual([answer.deviations.length + answer.moreDeviations, answer.notes.length + answer.moreNotes], [150, 150]);
+  assert.ok(answer.deviations.length >= 10 && answer.notes.length >= 10);
+  assert.ok(Buffer.byteLength(JSON.stringify(answer, null, 2)) < 20_000);
 });
 
 // The steps of "Ending an import" for an original that stays as a copy, because a tool reads it.

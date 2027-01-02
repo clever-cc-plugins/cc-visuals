@@ -110,7 +110,10 @@ export function findUses(lost, kept, { root, out, system: given, kits }) {
   const readKit = (file) => {
     const json = JSON.parse(textOf(file));
     if (!isObject(json)) return; // Of another tool.
-    const index = placeOf(file, json.system);
+    const named = placeOf(file, json.system);
+    const isThere = named && isInside(root, named) && existsSync(named);
+    if (named && !isThere) unchecked.set(shown(file), `its "system" leads to ${json.system}, which ${isInside(root, named) ? "does not exist" : "is outside the project"}`);
+    const index = isThere ? named : undefined;
     // A kit can also read the file itself, alone or beside a system that has other files.
     const ofKit = () => {
       if (placeOf(file, json.tokens) !== out) return null;
@@ -132,10 +135,10 @@ export function findUses(lost, kept, { root, out, system: given, kits }) {
         else variables.set(`--role-${role}`, [...(variables.get(`--role-${role}`) ?? []), name]);
       }
     }
-    const named = stringsIn(json).filter((text) => WITH_NAMES.includes(extname(text).toLowerCase())).map((path) => resolve(dirname(file), path));
+    const sources = stringsIn(json).filter((text) => WITH_NAMES.includes(extname(text).toLowerCase())).map((path) => resolve(dirname(file), path));
     const samples = join(dirname(file), "samples");
-    if (kits && existsSync(samples)) attempt(samples, () => named.push(...readdirSync(samples, { recursive: true }).filter((path) => WITH_NAMES.includes(extname(path).toLowerCase())).map((path) => join(samples, path))));
-    for (const source of new Set([file, ...named.filter((path) => ![index, out].includes(realPlace(path)))])) {
+    if (kits && existsSync(samples)) attempt(samples, () => sources.push(...readdirSync(samples, { recursive: true }).filter((path) => WITH_NAMES.includes(extname(path).toLowerCase())).map((path) => join(samples, path))));
+    for (const source of new Set([file, ...sources.filter((path) => ![index, out].includes(realPlace(path)))])) {
       const type = extname(source).toLowerCase();
       const used = attempt(source, () => {
         const text = textOf(source);

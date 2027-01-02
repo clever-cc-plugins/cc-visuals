@@ -35,7 +35,7 @@ import { loadPiece, newPieceDir } from "./lib/piece.mjs";
 import { kindOf, readForeign, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
-import { shortErrors, shorten } from "./lib/short-answer.mjs";
+import { shortErrors, shortJoin, shorten } from "./lib/short-answer.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
 import { countKinds, inFull, passedInFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
@@ -336,7 +336,7 @@ const commands = {
       } catch (error) {
         throw error.syscall ? new UsageError(`${values.out} cannot be written: ${error.message}`) : error;
       }
-      return { code: 0, output: { file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations, notes: notes.slice(0, MOST_SHOWN), ...(notes.length > MOST_SHOWN && { moreNotes: notes.length - MOST_SHOWN }) } };
+      return { code: 0, output: shortJoin({ file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations, notes }) };
     },
   },
   validate: {

@@ -186,7 +186,7 @@ function usesInKits(system, names, { kits, unread }) {
 }
 
 const checkKits = ({ root }, { unchecked }) =>
-  [...unchecked].map(([file, reason]) => warn("kit-unread", file, `This file of a design kit could not be read, so nobody knows what it uses of the system: ${reason.replaceAll(`${root}/`, "")}. Repair it and run the audit again.`));
+  [...unchecked].map(([file, reason]) => warn("kit-unread", file, `Nobody knows what this design kit uses of the system, because something in this file is wrong or cannot be read: ${reason.replaceAll(`${root}/`, "")}. Repair it and run the audit again.`));
 
 function checkUnused({ tokens, root }, { kits, project, users, documents, codes }, exceptions) {
   const compared = new Set(comparedIn(exceptions));
@@ -195,8 +195,8 @@ function checkUnused({ tokens, root }, { kits, project, users, documents, codes 
   const unused = [...tokens].filter(([name, { type, css }]) => isPalette(name) && !users.has(name) && !kits.uses.has(name) && !compared.has(name) && !(type === "color" && written.has(css.slice(0, 7))) && !isNamed(name));
   if (!unused.length) return [];
   const shown = unused.map(([name, { deprecated }]) => `${name}${deprecated ? " (old name)" : ""}`);
-  const lookedAt = `the other tokens, the exceptions, the rules (${few(documents.filter(({ problem }) => !problem).map(({ file }) => file)) || "none could be read"}) and ${project.kits.length ? `the design kits (${few(project.kits.map(shownIn(root)))})` : "no design kit, because none was found"}`;
-  const detail = `A remark, not a fault: named nowhere that was looked at. That was ${lookedAt}. Websites and finished work were not asked, so search there before you take one out; a brand may also own colors that it seldom needs. The names: ${few(shown, MOST_NAMES)}.`;
+  const lookedAt = `the other tokens, the exceptions, and the rules (${few(documents.filter(({ problem }) => !problem).map(({ file }) => file)) || "none could be read"}). ${project.kits.length ? `So were the design kits (${few(project.kits.map(shownIn(root)))})` : "And no design kit was found"}${project.skipped.length ? `, but these places hold or could hold one and were not looked at: ${few(project.skipped.map(({ file }) => file))}` : ""}`;
+  const detail = `A remark, not a fault: named nowhere that was looked at: ${few(shown, MOST_NAMES)}. Looked at were ${lookedAt}. Websites and finished work were not asked, so search there before you take one out; a brand may also own colors that it seldom needs.`;
   return [warn("token-unused", `${unused.length} color${unused.length > 1 ? "s" : ""}`, detail, { tokens: unused.map(([name]) => name) })];
 }
 
@@ -216,7 +216,7 @@ function checkDeprecated({ tokens }, { nodes, kits, users }) {
 }
 
 // What this check does not see in the rules. Whoever reads its answer has to know.
-export const NOT_SEEN = "In the rules these are not seen: codes of three digits in a sentence without a word for a color before them, white and black by name, colors as plain numbers such as CMYK or Pantone, pictures, and font families.";
+export const NOT_SEEN = "In the rules these are not seen: codes of three or four digits in a sentence without a word for a color before them; such codes in a table or in code, if they can also be a number or a word such as add, and nothing there says that they are colors; white and black by name; colors as plain numbers such as CMYK or Pantone; pictures; and font families.";
 
 // `system` is what loadSystem gives, `exceptions` what readExceptions gives, and `project` what findKits gives. All findings
 // are remarks or warnings, and there can be many; `tokens` of "token-unused" has all names, of which its detail has the first.

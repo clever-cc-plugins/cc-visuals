@@ -36,14 +36,14 @@ export function auditSystem(system, exceptions, { parts = PARTS, within = [] } =
     const leftOut = leftOutOf(system, exceptions, project);
     const { files, skipped } = listFiles(system.root, { only: within, skip: [...leftOut, ...sources] });
     const work = checkWork(system, { files, accepted: exceptions.values, inFull: true });
-    return { ...work, skipped: [...unread, ...skipped, ...work.skipped], sources: sources.map(shown).sort(), leftOut: leftOut.map(shown).sort(), notSearched: NOT_SEARCHED };
+    return { ...work, skipped: [...unread, ...project.broken, ...skipped, ...work.skipped], sources: sources.map(shown).sort(), leftOut: leftOut.map(shown).sort(), notSearched: NOT_SEARCHED };
   };
   // Across all copies, what blocks comes first, so that no list of warnings hides it.
   const auditExceptions = () => {
     const { findings, copies } = checkExceptions(system, exceptions, { inFull: true });
     return { findings: findings.toSorted((a, b) => (b.severity === "block") - (a.severity === "block")), copies };
   };
-  const auditItself = () => ({ findings: checkSystem(system, exceptions, project), rules: [...new Set(system.rules.map((path) => shown(realpathSync(path))))], kits: project.kits.map(shown), notSearched: NOT_SEEN });
+  const auditItself = () => ({ findings: checkSystem(system, exceptions, project), rules: [...new Set(system.rules.map((path) => shown(realpathSync(path))))], kits: project.kits.map(shown), skipped: project.skipped, notSearched: NOT_SEEN });
   const answer = { version: system.version };
   if (parts.includes("exceptions")) answer.exceptions = auditExceptions();
   answer.warnings = system.warnings;

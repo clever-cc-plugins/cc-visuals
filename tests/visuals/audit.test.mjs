@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkSystem } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-system.mjs";
@@ -83,6 +84,15 @@ test("short codes in rules count where they are meant as colors", async () => {
     ["Colors: #e33, #0f0 and #123.", ["#e33", "#0f0", "#123"]],
     ["Use `#e33` for warnings.", ["#e33"]],
     ["```css\na{color:#0f0}\n#add { margin: 0 }\n```", ["#0f0"]],
+    ["| Name | Code |\n| --- | --- |\n| Night | #123 |\n| Day | `#add` |", ["#123", "#add"]],
+    ["| Signal | #f00 |\n| --- | --- |\n| Ticket | Color |\n", ["#f00"]],
+    ["```css\n:root { --night: #123; --day: #add }\n```", ["#123", "#add"]],
+    ["Color: #f00/#0f0/#00f and #e31a1c/#1f78b4.", ["#f00", "#0f0", "#00f", "#e31a1c", "#1f78b4"]],
+    ["<table><tr><td>Signal</td><td>#f0c</td></tr></table>", ["#f0c"]],
+    ["No `#000` on photos, and no `#e33`.", ["#000", "#e33"]],
+    ["Decided in ticket `#789`. The button `#add` opens it.", []],
+    ["| Ticket | Color |\n| --- | --- |\n| #999 | red |\n| `#123` | blue |", []],
+    ["| Ticket | Color |\n| --- | --- |\n| #412 | `#123` |", ["#123"]],
     ["Decided in #412, the blue release, #415, color of ticket #413, see [the part](#add).", []],
     ["Black text on white, white space around it.\n\n`color: white;`", []],
   ])
@@ -189,6 +199,60 @@ test("kits and systems in folders that the search leaves out do not count", asyn
   only(await check({ tokens: old, rules, files: inside("office") }), "deprecated-used", /old-river/, /office\/kit\/a\.css/);
 });
 
+// A system with an old name that only a kit uses, which lies in `folder`.
+const oldName = (folder, files = {}) => ferry({
+  tokens: (json) => (json.color["old-river"] = { $value: "{color.river}", $deprecated: true }),
+  rules: "\nOld river.\n",
+  files: { ...Object.fromEntries(Object.entries(kitWith("var(--color-old-river)", `${"../".repeat(folder.split("/").length)}design-system/design-system.json`)).map(([name, content]) => [name.replace("kit", folder), content])), ...files },
+});
+const skippedBy = async (project) => (await audit(project, "--only", "system")).json.system;
+
+test("a kit that the search skips is named with the reason", async () => {
+  const git = (folder) => execFileSync("git", ["init", "-q", folder]);
+  const ignored = oldName("old/kit", { ".gitignore": "old/\nkit.json\n", "src/kit.json": { schema: 1 }, "src/a.css": "", "old/tool/kit.json": { name: "ui-kit" } });
+  git(ignored.project);
+  const { findings, kits, skipped } = await skippedBy(ignored);
+  assert.deepEqual([findings, kits, skipped.map(({ file }) => file)], [[], [], ["old/kit/kit.json", "src/kit.json"]]);
+  for (const { why } of skipped) assert.match(why, /Git ignores .*kit/);
+  const inside = oldName("kit");
+  git(inside.project);
+  git(join(inside.project, "kit"));
+  const { skipped: repositories } = await skippedBy(inside);
+  assert.deepEqual(repositories.map(({ file }) => file), ["kit/kit.json"]);
+  assert.match(repositories[0].why, /repository of its own/);
+  const { skipped: built } = await skippedBy(oldName("dist/kit", { "build/design-system.json": { schema: 1, tokens: [] }, "build/a/kit.json": "{ broken", "node_modules/a/kit.json": { schema: 1 } }));
+  assert.deepEqual(built.map(({ file }) => file), ["build/a/kit.json", "build/design-system.json", "dist/kit/kit.json", "node_modules"]);
+});
+
+test("a folder that cannot be opened, and a link that leads away, could hold a kit", { skip: process.getuid?.() === 0 || process.platform !== "linux" }, async () => {
+  const project = oldName("kit", { "marketing/a.css": "" });
+  symlinkSync(tempDir(), join(project.project, "brand"));
+  symlinkSync(join(project.project, "marketing"), join(project.project, "same"));
+  chmodSync(join(project.project, "kit"), 0);
+  try {
+    assert.deepEqual((await skippedBy(project)).skipped.map(({ file }) => file), ["brand", "kit"]);
+  } finally {
+    chmodSync(join(project.project, "kit"), 0o755);
+  }
+});
+
+test("nobody reads that there is no kit if a place was not looked at", async () => {
+  const tokens = addColors({ moss: color("#3d7a2e") });
+  const [clean] = await check({ tokens });
+  assert.match(clean.detail, /no design kit was found/);
+  assert.doesNotMatch(clean.detail, /not looked at/);
+  for (const files of [{}, kitWith("red")]) {
+    const [finding] = await check({ tokens, files: { ...files, "dist/kit/kit.json": { schema: 1 } } });
+    assert.match(finding.detail, /not looked at: dist\/kit\/kit\.json/);
+  }
+});
+
+test("a kit with a wrong path to its system, or without an object, is named itself", async () => {
+  for (const system of ["../design-system/nope.json", "../../away.json"]) only(await check({ files: kitWith("red", system) }), "kit-unread", /^kit\/kit\.json$/, [/"system"/, /nope|away/]);
+  const { skipped } = await skippedBy(ferry({ files: { "kit/kit.json": [] } }));
+  assert.deepEqual(skipped.map(({ file }) => file), ["kit/kit.json"]);
+});
+
 test("colors in the samples of a kit are used", async () => {
   const files = { ...kitWith("red"), "kit/samples/a/centre.html": '<p style="color: var(--color-moss)">A</p>' };
   assert.deepEqual(await check({ tokens: addColors({ moss: color("#3d7a2e") }), files }), []);
@@ -198,7 +262,7 @@ test("a name in another spelling, a group or a range counts as named", async () 
   const names = { slate: { $root: color("#3d4a5e"), 500: color("#a03050") }, seaGreen: color("#2e8b77"), moss: { 200: color("#8fc07f"), 300: color("#3d7a2e") }, "clay-200": color("#d08a60"), "clay-400": color("#8a3c20") };
   assert.deepEqual(await check({ tokens: addColors(names), rules: "\nSlate for tables, sea green for maps, moss 100 to 300 for charts, clay 100 to 500 for the rest.\n" }), []);
   const findings = await check({ tokens: addColors(names) });
-  only(findings, "token-unused", /^7 colors$/, [/named nowhere that was looked at/, /design-system\/design-system\.md/, /no design kit, because none was found/]);
+  only(findings, "token-unused", /^7 colors$/, [/named nowhere that was looked at/, /design-system\/design-system\.md/, /no design kit was found/]);
   assert.equal(findings[0].tokens.length, 7);
 });
 
@@ -239,8 +303,8 @@ test("the command brings all parts together", async () => {
     assert.deepEqual(json.system.findings.map((finding) => finding.code), name === "quarry" ? ["token-unused"] : []);
     assert.equal(json.system.findings[0]?.tokens, undefined);
     assert.deepEqual(json.exceptions, { findings: [], copies: [] });
-    assert.deepEqual([json.system.rules, json.system.kits, json.cut], [["design-system/design-system.md"], [], undefined]);
-    assert.match(json.system.notSearched, /three digits/);
+    assert.deepEqual([json.system.rules, json.system.kits, json.system.skipped, json.cut], [["design-system/design-system.md"], [], [], undefined]);
+    assert.match(json.system.notSearched, /three or four digits/);
     for (const words of [/pictures/, /PDF/, /Office/, /hwb\(\), lab\(\), lch\(\) and color\(\)/]) assert.match(json.work.notSearched, words);
   }
 });
@@ -275,6 +339,12 @@ test("a kit.json of another tool hides nothing, and another system is no finishe
   const { json } = await audit(ferry({ files: { "src/kit.json": { name: "ui-kit" }, "src/a.css": red, "other/design-system.json": other, "other/a.css": red, "brand/other.tokens.json": { a: "#ff0000" } } }));
   assert.deepEqual(json.work.colors.map(({ places }) => places), [["src/a.css:1"]]);
   assert.deepEqual([json.work.leftOut, json.system.kits], [["brand/other.tokens.json", "design-system", "other"], []]);
+});
+
+test("a broken index of another system is named, because its files count as work", async () => {
+  const { json } = await audit(ferry({ files: { "other/design-system.json": "{ broken", "other/a.css": "p { color: #ff0000 }" } }));
+  assert.deepEqual([json.work.skipped.map(({ file }) => file), json.work.colors.length], [["other/design-system.json"], 1]);
+  assert.match(json.work.skipped[0].why, /count as finished work/);
 });
 
 test("the sources of an import are named and are no finished work", async () => {
@@ -361,7 +431,8 @@ test("a color in the answer says where it is and, if it differs, how it is writt
   assert.deepEqual([green.hex, green.written, green.folders, green.places], ["#00ff00", undefined, ["a (1)"], ["a/a.css:1"]]);
   assert.match(green.nearest, /^color\.\w+ #[0-9a-f]{6}, \d+(?:\.\d)? away$/);
   const spread = await audit(ferry({ files: Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`${name}/a.css`, "p { color: #ff0000 }"])) }));
-  assert.deepEqual([spread.json.work.colors[0].places, spread.json.work.colors[0].folders], [["a/a.css:1", "b/a.css:1"], ["a (1)", "b (1)", "c (1)"]]);
+  assert.deepEqual([spread.json.work.colors[0].places, spread.json.work.colors[0].folders], [["a/a.css:1", "b/a.css:1"], ["a (1)", "b (1)", "c (1)", "and 2 more folders"]]);
+  assert.match(spread.json.cut, /--out/);
 });
 
 test("the answer stays below 20 kB, whatever the project holds, and --out has everything", async () => {
@@ -408,6 +479,34 @@ test("the answer stays below 20 kB, whatever the project holds, and --out has ev
   assert.deepEqual([full.exceptions.findings.length, full.exceptions.copies.length, full.work.colors.length, full.work.fonts.length, full.system.kits.length], [121, 121, 300, 300, 60]);
   assert.equal(full.system.findings.find((finding) => finding.code === "token-unused").tokens.length, 300);
   for (const part of ["system", "exceptions", "work"]) assert.ok(size((await audit(project, "--only", part)).json) < 20_000, part);
+});
+
+const unreadFiles = (n) => Object.fromEntries([["design-system/exceptions.json", { files: Array.from({ length: n }, (_, i) => ({ file: `../marketing/templates/letter-${i}.docx`, kind: "unread", why: "Word", asOf: "2026-04-02" })) }], ...Array.from({ length: n }, (_, i) => [`marketing/templates/letter-${i}.docx`, "x"])]);
+
+test("a long detail is whole if there is room, and otherwise keeps its end and says what is missing", async () => {
+  const short = (await audit(ferry({ files: unreadFiles(25) }))).json;
+  const [{ detail }] = short.exceptions.findings;
+  assert.equal(detail.match(/letter-\d+\.docx/g).length, 25);
+  assert.match(detail, /write today's date into "asOf" afterwards\.$/);
+  assert.equal(short.cut, undefined);
+  const project = ferry({ files: unreadFiles(600) });
+  const out = join(project.project, "design-system/full.json");
+  const { json } = await audit(project, "--out", out);
+  const [clipped] = json.exceptions.findings;
+  const whole = JSON.parse(readFileSync(out, "utf8")).exceptions.findings[0].detail;
+  const [note, missing] = clipped.detail.match(/ \(\.\.\. ([\d,]+) signs are missing here \.\.\.\) /);
+  assert.equal(clipped.detail.length - note.length + Number(missing.replace(",", "")), whole.length);
+  assert.match(clipped.detail, /^The tool cannot compare.*write today's date into "asOf" afterwards\.$/);
+  assert.match(json.cut, /full\.json/);
+});
+
+test("the advice about unused colors stays if the detail is shortened", async () => {
+  const names = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`tone-${"x".repeat(150)}-${i}`, color(`#${(0x102030 + i * 0x070b05).toString(16)}`)]));
+  const many = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`${"long/".repeat(20)}${i}.css`, `p { color: #${(0x200000 + i * 5003).toString(16)} }`]));
+  const { json } = await audit(ferry({ tokens: addColors(names), files: many }));
+  const { detail } = json.system.findings.find(({ code }) => code === "token-unused");
+  assert.match(detail, /signs are missing here.*search there before you take one out.*\.$/);
+  assert.match(json.cut, /--out/);
 });
 
 test("--out has every place and every finding of one file", async () => {
