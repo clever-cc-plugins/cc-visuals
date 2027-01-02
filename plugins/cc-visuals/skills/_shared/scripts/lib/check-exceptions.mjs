@@ -37,14 +37,14 @@ function isSameValue({ css, final }, token) {
 const isSameCode = (code, token) => isSameHex(hexOf(code), parseColor(code.trim()), token.css.slice(0, 7));
 
 // Whether a code stands anywhere in a text. This also finds what colorsIn leaves out because it might be something else, such
-// as "#fab" in a script, 0x2b4a6f or the six digits alone.
+// as a code of three digits in a script, a number that begins with 0x, or the six digits alone.
 function isWritten(text, code) {
   const has = (word, before) => new RegExp(`${before}${word.replace(/[^\w]/g, "\\$&")}(?![\\w-])`, "i").test(text);
   return has(code.trim(), "(?<![\\w#-])") || has(hexOf(code).slice(1), "(?<![\\w-]|#)(?:0x)?");
 }
 
 // What a color or a family is accepted by: its six digits, or else its text in one spelling.
-const acceptedKey = (value) => hexOf(value) ?? (isUnreadColor(value) ? value.trim().toLowerCase().replace(/\s+/g, " ").replace(/ ?([(),/]) ?/g, "$1") : keyOf(value.replace(/^(["'])(.*)\1$/, "$2")));
+export const acceptedKey = (value) => hexOf(value) ?? (isUnreadColor(value) ? value.trim().toLowerCase().replace(/\s+/g, " ").replace(/ ?([(),/]) ?/g, "$1") : keyOf(value.replace(/^(["'])(.*)\1$/, "$2")));
 
 const shorten = (value) => {
   const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -75,7 +75,7 @@ function restOf(text, type) {
 
 // Collects the findings, each once. They are listed file by file, in the order of `files`, and at most MOST_SHOWN of each
 // kind, so that no file and no kind hides another. `onPath` is told which copies are not equal.
-function collector(files, onPath) {
+function collector(files, onPath, most) {
   const seen = new Set();
   const byFile = new Map([...files, undefined].map((path) => [path, new Map()]));
   return {
@@ -87,7 +87,7 @@ function collector(files, onPath) {
       const kinds = byFile.get(byFile.has(paths[0]) ? paths[0] : undefined);
       if (!kinds.has(kind)) kinds.set(kind, { shown: [], more: 0 });
       const same = kinds.get(kind);
-      if (same.shown.length < MOST_SHOWN) same.shown.push({ code, severity, page: 0, text, detail });
+      if (same.shown.length < most) same.shown.push({ code, severity, page: 0, text, detail });
       else same.more++;
     },
     list: (nameOf) =>
@@ -101,12 +101,13 @@ function collector(files, onPath) {
 }
 
 // `exceptions` is the answer of readExceptions. `copies` has an entry for each file of the kind "copy": `equal` only if
-// nothing at all was found in it, and `known`, the number of its values that were compared with a token.
-export function checkExceptions(system, { files, values }) {
+// nothing at all was found in it, and `known`, the number of its values that were compared with a token. `inFull` gives all
+// findings, not only the first of each kind in a file.
+export function checkExceptions(system, { files, values }, { inFull = false } = {}) {
   const { root, tokens } = system;
   const shown = shownIn(root);
   const copies = new Map(files.filter(({ kind }) => kind === "copy").map(({ path, file }) => [path, { file, isEqual: true, known: new Set() }]));
-  const { add, list } = collector(copies.keys(), (path) => copies.has(path) && (copies.get(path).isEqual = false));
+  const { add, list } = collector(copies.keys(), (path) => copies.has(path) && (copies.get(path).isEqual = false), inFull ? Infinity : MOST_SHOWN);
   const addUnchecked = (file, reason, paths) => add("copy-unchecked", "block", file, `This file cannot be read: ${reason}. So nobody knows whether ${few(paths.map(shown))} ${paths.length > 1 ? "agree" : "agrees"} with the system. Repair it, or compare by eye and make the copy "unread".`, paths);
 
   const [knownHexes, knownFamilies] = [knownColors(tokens), knownFonts(system)];

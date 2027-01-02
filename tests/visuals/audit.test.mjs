@@ -30,6 +30,7 @@ async function findingsOf({ project, file }) {
   return checkSystem(system);
 }
 const check = (options) => findingsOf(ferry(options));
+const kitWith = (value, system = "../design-system/design-system.json") => ({ "kit/kit.json": { schema: 1, system, frames: { a: { css: "a.css" } } }, "kit/a.css": `:scope { color: ${value} }` });
 const only = (findings, code, text, detail) => {
   assert.deepEqual(findings.map((finding) => finding.code), [code], JSON.stringify(findings));
   assert.deepEqual([findings[0].severity, findings[0].page], ["warn", 0]);
@@ -66,6 +67,45 @@ test("the section is found in every form of document", async () => {
   assert.deepEqual(await sectionsIn("#ff0000\n"), [undefined]);
 });
 
+test("underlined headings and headings in HTML are found as well", async () => {
+  const sections = (await check({ rules: "\nColor two\n---------\n\n#ff0000\n\nDecisions\n---------\n\n#ff0000\n\n<h2 id=\"o\">Open <b>points</b></h2>\n\n#ff0000\n\n- a list\n---\n\n#00ff00\n" })).map(({ detail }) => detail.match(/section "([^"]*)"/)?.[1]);
+  assert.deepEqual(sections, ["Color two", "Decisions", "Open points", "Open points"]);
+});
+
+test("short codes in rules count where they are meant as colors", async () => {
+  const found = async (text) => (await check({ rules: `\n${text}\n` })).map(({ text: code }) => code);
+  for (const [text, codes] of [
+    ["| Name | Value |\n| --- | --- |\n| Signal | `#f00` |\n| Ink | #000 |\n| Paper | #FFF |", ["#f00", "#000", "#FFF"]],
+    ["| Ticket | State |\n| --- | --- |\n| #123 | open |", []],
+    ["| Color | Code |\n| --- | --- |\n| Signal | #123 |", ["#123"]],
+    ["The signal color is #e33.", ["#e33"]],
+    ["HEX #e33, Farbe: #0f0", ["#e33", "#0f0"]],
+    ["Colors: #e33, #0f0 and #123.", ["#e33", "#0f0", "#123"]],
+    ["Use `#e33` for warnings.", ["#e33"]],
+    ["```css\na{color:#0f0}\n#add { margin: 0 }\n```", ["#0f0"]],
+    ["Decided in #412, the blue release, #415, color of ticket #413, see [the part](#add).", []],
+    ["Black text on white, white space around it.\n\n`color: white;`", []],
+  ])
+    assert.deepEqual(await found(text), codes, text);
+});
+
+test("no content of the rules makes the check slow", async () => {
+  for (const part of ["#123 ", "`#fab` ", "| #123 ", "#fab, ", "`", "<h2>", "color: #fab;", "- ", "a_", "(", "lab(5 "]) {
+    const start = Date.now();
+    await check({ rules: `\n${part.repeat(500_000 / part.length)}\n` });
+    assert.ok(Date.now() - start < 5000, `${part} took ${Date.now() - start} ms`);
+  }
+});
+
+test("colors in the rules that cannot be compared are named, and can be accepted", async () => {
+  const rules = "\nAlso `lab(50% 40 59)`, lch(52% 72 50), hwb(194 0% 0%) and color(display-p3 1 0 0).\n";
+  const findings = await check({ rules });
+  assert.deepEqual(findings.map(({ code, text }) => [code, text]), ["lab(50% 40 59)", "lch(52% 72 50)", "hwb(194 0% 0%)", "color(display-p3 1 0 0)"].map((text) => ["rule-color", text]));
+  assert.match(findings[0].detail, /cannot be compared/);
+  const values = findings.map(({ text }) => ({ value: text, in: ["design-system.md"], why: "Only an example" }));
+  assert.deepEqual(await check({ rules, files: { "design-system/exceptions.json": { values } } }), []);
+});
+
 test("a heading full of spaces does not make the check slow", async () => {
   const start = Date.now();
   await check({ rules: `\n## a${" ".repeat(200_000)}b\n` });
@@ -79,13 +119,22 @@ test("other notations of a token, and codes that are accepted, are no finding", 
 });
 
 test("rules that cannot be read are named", async () => {
-  only(await check({ rules: "x".repeat(6 * 1024 * 1024) }), "rule-color", /design-system\.md/, /5 MB/);
+  const findings = await check({ rules: "x".repeat(6 * 1024 * 1024) });
+  assert.deepEqual(findings.map(({ code }) => code), ["rule-color"]);
+  assert.match(findings[0].detail, /5 MB/);
 });
 
 test("two colors that nobody can tell apart are named once", async () => {
   const rules = "\nBrook, creek, old brook, glass.\n";
   const tokens = addColors({ brook: color("#1e4c5d"), creek: { $value: "{color.river}" }, "old-brook": { ...color("#1d4b5d"), $deprecated: true }, glass: color("#1d4b5c", { alpha: 0.5 }) });
   only(await check({ tokens, rules }), "colors-alike", /^color\.river and color\.brook$/, [/#1d4b5c/, /#1e4c5d/]);
+});
+
+test("colors one apart are not alike, and a group of twins is one finding", async () => {
+  const gray = (i) => `#${(100 + i).toString(16).repeat(3)}`;
+  const grays = (step) => addColors(Object.fromEntries([0, 1, 2, 3].map((i) => [`gray-${i}`, color(gray(i * step))])));
+  only(await check({ tokens: grays(1), rules: "\nGray 0 to 3.\n" }), "colors-alike", /^color\.gray-0, color\.gray-1, color\.gray-2, color\.gray-3$/, /less than 1 apart/);
+  assert.deepEqual(await check({ tokens: grays(5), rules: "\nGray 0 to 3.\n" }), []);
 });
 
 test("the unused colors are one remark", async () => {
@@ -114,13 +163,43 @@ test("a color counts as used if a shadow, a rule, a kit or an exception names it
   only(await check({ tokens: addColors(moss), rules: "\nMossy stones.\n", files: kit(":scope { color: var(--role-text) }") }), "token-unused", /^1 color$/, /color\.moss/);
 });
 
-test("a color in two token files is not called unused, because a use by a kit would not be seen", async () => {
+test("a use by a kit is seen for a name that two token files have", async () => {
   const own = { color: { $type: "color", moss: { ...color("#3d7a2f"), $extensions: { "cc-visuals": { deviates: "Too pale in print" } } } } };
-  assert.deepEqual(await check({ tokens: addColors({ moss: color("#3d7a2e") }), index: (json) => json.tokens.push({ file: "own.tokens.json" }), files: { "design-system/own.tokens.json": own } }), []);
+  const options = (css) => ({ tokens: addColors({ moss: color("#3d7a2e") }), index: (json) => json.tokens.push({ file: "own.tokens.json" }), files: { "design-system/own.tokens.json": own, ...kitWith(css) } });
+  assert.deepEqual(await check(options("var(--color-moss)")), []);
+  only(await check(options("var(--role-text)")), "token-unused", /^1 color$/, /color\.moss/);
 });
 
-test("a kit that cannot be read is named with the unused colors", async () => {
-  only(await check({ tokens: addColors({ moss: color("#3d7a2e") }), files: { "kit/kit.json": "{ broken" } }), "token-unused", /^1 color$/, /kit\/kit\.json/);
+test("a file of a kit that cannot be read is always named, also if every color is used", async () => {
+  only(await check({ files: { "kit/kit.json": "{ broken" } }), "kit-unread", /^kit\/kit\.json$/, /Repair/);
+  const conflict = { ...kitWith("red"), "kit/kit.json": "<<<<<<< HEAD\n{}\n" };
+  only(await check({ files: conflict }), "kit-unread", /^kit\/kit\.json$/, []);
+  const missing = kitWith("red");
+  delete missing["kit/a.css"];
+  const [finding, ...more] = await check({ files: missing });
+  assert.deepEqual([finding.code, finding.text, more], ["kit-unread", "kit/a.css", []]);
+  assert.doesNotMatch(finding.detail, /\/tmp\//);
+});
+
+test("kits and systems in folders that the search leaves out do not count", async () => {
+  const old = (json) => (json.color["old-river"] = { $value: "{color.river}", $deprecated: true });
+  const rules = "\nOld river.\n";
+  const inside = (folder) => Object.fromEntries(Object.entries(kitWith("var(--color-old-river)", "../../design-system/design-system.json")).map(([name, content]) => [`${folder}/${name}`, content]));
+  assert.deepEqual(await check({ tokens: old, rules, files: { ...inside("dist"), "build/kit/kit.json": "{ broken" } }), []);
+  only(await check({ tokens: old, rules, files: inside("office") }), "deprecated-used", /old-river/, /office\/kit\/a\.css/);
+});
+
+test("colors in the samples of a kit are used", async () => {
+  const files = { ...kitWith("red"), "kit/samples/a/centre.html": '<p style="color: var(--color-moss)">A</p>' };
+  assert.deepEqual(await check({ tokens: addColors({ moss: color("#3d7a2e") }), files }), []);
+});
+
+test("a name in another spelling, a group or a range counts as named", async () => {
+  const names = { slate: { $root: color("#3d4a5e"), 500: color("#a03050") }, seaGreen: color("#2e8b77"), moss: { 200: color("#8fc07f"), 300: color("#3d7a2e") }, "clay-200": color("#d08a60"), "clay-400": color("#8a3c20") };
+  assert.deepEqual(await check({ tokens: addColors(names), rules: "\nSlate for tables, sea green for maps, moss 100 to 300 for charts, clay 100 to 500 for the rest.\n" }), []);
+  const findings = await check({ tokens: addColors(names) });
+  only(findings, "token-unused", /^7 colors$/, [/named nowhere that was looked at/, /design-system\/design-system\.md/, /no design kit, because none was found/]);
+  assert.equal(findings[0].tokens.length, 7);
 });
 
 test("names from files are only names", async () => {
@@ -147,7 +226,7 @@ test("an old name that is still used is named with its users", async () => {
 });
 
 test("the kits of the tests use no old name of their system", async () => {
-  for (const name of ["harbor", "orchard"]) assert.deepEqual((await findingsOf(twinOf(name))).filter(({ code }) => !["token-unused", "colors-alike"].includes(code)), [], name);
+  for (const name of ["harbor", "orchard"]) assert.deepEqual((await findingsOf(twinOf(name))).filter(({ code }) => code !== "token-unused"), [], name);
 });
 
 // The command
@@ -156,10 +235,12 @@ test("the command brings all parts together", async () => {
   for (const name of systemNames) {
     const { code, json, stderr } = await audit({ project: systemProject(name), file: systemFile(name) });
     assert.equal(code, 0, stderr);
-    assert.deepEqual(Object.keys(json), ["version", "warnings", "system", "exceptions", "work"]);
+    assert.deepEqual(Object.keys(json), ["version", "exceptions", "warnings", "system", "work"]);
     assert.deepEqual(json.system.findings.map((finding) => finding.code), name === "quarry" ? ["token-unused"] : []);
     assert.equal(json.system.findings[0]?.tokens, undefined);
     assert.deepEqual(json.exceptions, { findings: [], copies: [] });
+    assert.deepEqual([json.system.rules, json.system.kits, json.cut], [["design-system/design-system.md"], [], undefined]);
+    assert.match(json.system.notSearched, /three digits/);
     for (const words of [/pictures/, /PDF/, /Office/, /hwb\(\), lab\(\), lch\(\) and color\(\)/]) assert.match(json.work.notSearched, words);
   }
 });
@@ -188,6 +269,22 @@ test("the work leaves out the system, its files elsewhere, the exceptions and th
   assert.deepEqual(json.system.findings.map((finding) => finding.code), ["rule-color"]);
 });
 
+test("a kit.json of another tool hides nothing, and another system is no finished work", async () => {
+  const red = "p { color: #ff0000 }";
+  const other = { schema: 1, tokens: [{ file: "../brand/other.tokens.json" }] };
+  const { json } = await audit(ferry({ files: { "src/kit.json": { name: "ui-kit" }, "src/a.css": red, "other/design-system.json": other, "other/a.css": red, "brand/other.tokens.json": { a: "#ff0000" } } }));
+  assert.deepEqual(json.work.colors.map(({ places }) => places), [["src/a.css:1"]]);
+  assert.deepEqual([json.work.leftOut, json.system.kits], [["brand/other.tokens.json", "design-system", "other"], []]);
+});
+
+test("the sources of an import are named and are no finished work", async () => {
+  const files = { "brand/old.css": ":root { --a: #ff0000 }", "brand/compared.css": ":root { --a: #00ff00 }", "design-system/import.json": { files: { main: "../brand/old.css" }, take: [{ from: ":root.--a", to: "color.a" }] }, "design-system/compare.json": { files: { main: "../brand/compared.css" }, take: [{ from: ":root.--a", to: "color.river" }] } };
+  const { json } = await audit(ferry({ files }));
+  assert.deepEqual([json.work.sources, json.work.colors.map(({ hex }) => hex)], [["brand/old.css"], ["#00ff00"]]);
+  const broken = await audit(ferry({ files: { ...files, "design-system/import.json": "{ broken" } }));
+  assert.deepEqual(broken.json.work.skipped.map(({ file }) => file), ["design-system/import.json"]);
+});
+
 test("a system or a kit in the root of the project does not hide the work", async () => {
   const { project } = copySystem("ferry");
   const root = join(project, "design-system");
@@ -209,7 +306,7 @@ test("a project behind a link gives the same answer", async () => {
 
 test("--only leaves parts out, and --in narrows the work", async () => {
   const project = ferry({ files: { "a/a.css": "p { color: #ff0000 }", "b/b.css": "p { color: #00ff00 }" } });
-  assert.deepEqual(Object.keys((await audit(project, "--only", "exceptions")).json), ["version", "warnings", "exceptions"]);
+  assert.deepEqual(Object.keys((await audit(project, "--only", "exceptions")).json), ["version", "exceptions", "warnings"]);
   assert.deepEqual(Object.keys((await audit(project, "--only", "system", "--only", "work")).json), ["version", "warnings", "system", "work"]);
   const { json } = await audit(project, "--in", join(project.project, "a"));
   assert.deepEqual(json.work.colors.map(({ hex }) => hex), ["#ff0000"]);
@@ -267,44 +364,66 @@ test("a color in the answer says where it is and, if it differs, how it is writt
   assert.deepEqual([spread.json.work.colors[0].places, spread.json.work.colors[0].folders], [["a/a.css:1", "b/a.css:1"], ["a (1)", "b (1)", "c (1)"]]);
 });
 
-test("what blocks comes first across all copies, and is never cut for a warning", async () => {
-  const names = Array.from({ length: 60 }, (_, i) => `pdf/a${String(i).padStart(2, "0")}.css`);
+test("the answer stays below 20 kB, whatever the project holds, and --out has everything", async () => {
+  const hex = (i) => `#${(0x100000 + i * 3001).toString(16)}`;
+  const codes = Array.from({ length: 300 }, (_, i) => hex(i));
+  const long = "marketing/2026/newsletter-templates/with-a-name-that-is-rather-long";
+  const copies = codes.slice(0, 120).map((_, i) => `pdf/${"long-".repeat(10)}${i}.css`);
   const entry = (file, code) => ({ file: `../${file}`, kind: "copy", colors: { [code]: "color.river" }, why: "The PDF tool reads only this file" });
-  const exceptions = { files: [...names.map((file) => entry(file, "#1d4b5c")), entry("pdf/last.css", "#1d4b60")] };
-  const files = { ...Object.fromEntries(names.map((file) => [file, "p { color: #1d4b5c; background: #ff0000 }"])), "pdf/last.css": "p { color: #1d4b60 }", "design-system/exceptions.json": exceptions };
-  const project = ferry({ files });
-  const out = join(project.project, "design-system/full.json");
-  const { code, json } = await audit(project, "--only", "exceptions", "--out", out);
-  const { findings } = json.exceptions;
-  assert.equal(code, 1);
-  assert.deepEqual([findings[0].code, findings.length], ["copy-differs", 52]);
-  assert.match(findings.at(-1).detail, /^10 more/);
-  assert.match(findings[1].text, /a00\.css/);
-  const full = JSON.parse(readFileSync(out, "utf8")).exceptions.findings;
-  assert.deepEqual([full[0].code, full.length], ["copy-differs", 61]);
-});
-
-test("long lists are cut with the number of the rest, and --out has everything", async () => {
-  const hex = (i) => `#${(0x100000 + i * 4099).toString(16)}`;
-  const many = Array.from({ length: 60 }, (_, i) => hex(i));
-  const moss = Object.fromEntries(many.map((code, i) => [`unused-${i}`, color(code.replace(/^#1/, "#f"))]));
   const project = ferry({
-    tokens: addColors(moss),
-    rules: `\n${many.join(", ")}\n`,
-    files: { "a.css": many.map((code) => `a { color: ${code}; font-family: "Font ${code.slice(1)}" }`).join("\n"), ...Object.fromEntries(many.map((_, i) => [`x${i}/dist/a.css`, ""])) },
+    tokens: (json) => {
+      addColors(Object.fromEntries(codes.map((code, i) => [`unused-${"and-long-".repeat(8)}${i}`, color(code.replace(/^#1/, "#f"))])))(json);
+      json.color.pebble = color("#f0f0f0");
+    },
+    rules: codes.map((code, i) => `\n## Part ${i} ${"long ".repeat(20)}\n\n${code}\n`).join(""),
+    files: {
+      ...Object.fromEntries(codes.map((code, i) => [`${long}/issue-${i}/content.css`, `${`a { color: ${code} }\n`.repeat(i % 7 + 1)} b { font-family: "Font ${i}" }`])),
+      ...Object.fromEntries(codes.map((_, i) => [`x${i}/dist/a.css`, ""])),
+      ...Object.fromEntries(codes.slice(0, 60).map((_, i) => [`kits/${i}/kit.json`, { schema: 1 }])),
+      ...Object.fromEntries(copies.map((file) => [file, "p { color: #1d4b5c; background: #ff0000 }"])),
+      "pdf/last.css": "p { color: #1d4b60 }",
+      "design-system/exceptions.json": { files: [...copies.map((file) => entry(file, "#1d4b5c")), entry("pdf/last.css", "#1d4b60")] },
+    },
   });
   const out = join(project.project, "design-system/full.json");
   const { code, json } = await audit(project, "--out", out);
-  assert.equal(code, 0);
-  assert.equal(json.file, out);
-  const { work, system } = json;
-  assert.deepEqual([work.colors.length, work.more, work.fonts.length + work.moreFonts, work.skipped.length + work.moreSkipped], [50, 10, 60, 60]);
-  const rules = system.findings.filter((finding) => finding.code === "rule-color");
-  assert.equal(rules.length, 51);
-  assert.deepEqual([rules.at(-1).text, /^10 more/.test(rules.at(-1).detail)], ["", true]);
-  assert.match(system.findings.find((finding) => finding.code === "token-unused").detail, /and 40 more/);
+  assert.equal(code, 1);
+  const size = (value) => Buffer.byteLength(JSON.stringify(value, null, 2));
+  assert.ok(size(json) < 20_000, String(size(json)));
+  assert.deepEqual(Object.keys(json).slice(0, 2), ["file", "cut"]);
+  assert.ok(json.cut.includes(out));
   const full = JSON.parse(readFileSync(out, "utf8"));
-  assert.deepEqual([full.work.colors.length, full.work.fonts.length, full.work.skipped.length, full.work.more], [60, 60, 60, undefined]);
-  assert.equal(full.system.findings.filter((finding) => finding.code === "rule-color").length, 60);
-  assert.equal(full.system.findings.find((finding) => finding.code === "token-unused").tokens.length, 60);
+  const { exceptions, system, work } = json;
+  assert.equal(exceptions.findings[0].code, "copy-differs");
+  for (const [list, all] of [[exceptions.findings, full.exceptions.findings], [system.findings, full.system.findings]])
+    for (const [name, same] of Map.groupBy(all, (finding) => finding.code)) {
+      const shown = list.filter((finding) => finding.code === name);
+      assert.ok(shown[0]?.text, name);
+      const rest = shown.find(({ text }) => !text);
+      assert.equal(shown.filter(({ text }) => text).length + Number(rest?.detail.match(/^\d+/)[0] ?? 0), same.length, name);
+    }
+  for (const [name, rest] of Object.entries({ colors: "more", fonts: "moreFonts", skipped: "moreSkipped", leftOut: "moreLeftOut" })) assert.equal(work[name].length + (work[rest] ?? 0), full.work[name].length, name);
+  assert.ok(work.colors.length >= 5, String(work.colors.length));
+  assert.ok(work.colors.every(({ count }, i) => !i || count <= work.colors[i - 1].count));
+  assert.deepEqual([full.exceptions.findings.length, full.exceptions.copies.length, full.work.colors.length, full.work.fonts.length, full.system.kits.length], [121, 121, 300, 300, 60]);
+  assert.equal(full.system.findings.find((finding) => finding.code === "token-unused").tokens.length, 300);
+  for (const part of ["system", "exceptions", "work"]) assert.ok(size((await audit(project, "--only", part)).json) < 20_000, part);
+});
+
+test("--out has every place and every finding of one file", async () => {
+  const red = Array.from({ length: 9 }, (_, i) => `p { color: #ff0000 } /* ${i} */`).join("\n");
+  const many = Array.from({ length: 70 }, (_, i) => `a { color: #${(0x200000 + i * 5003).toString(16)} }`).join("\n");
+  const exceptions = { files: [{ file: "../pdf/base.css", kind: "copy", colors: { "#1d4b5c": "color.river" }, why: "The PDF tool reads only this file" }] };
+  const project = ferry({ files: { "a.css": red, ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`f${i}/a.css`, "p { color: #ff0000 }"])), "pdf/base.css": `b { color: #1d4b5c }\n${many}`, "design-system/exceptions.json": exceptions } });
+  const out = join(project.project, "design-system/full.json");
+  await audit(project, "--out", out);
+  const full = JSON.parse(readFileSync(out, "utf8"));
+  assert.deepEqual([full.work.colors[0].places.length, full.work.colors[0].folders.length, full.exceptions.findings.length], [17, 9, 70]);
+});
+
+test("hundreds of errors do not make the answer long", async () => {
+  const values = Array.from({ length: 400 }, () => ({ value: "#ff0000", in: ["../a.css"] }));
+  const { code, json } = await audit(ferry({ files: { "design-system/exceptions.json": { values } } }));
+  assert.deepEqual([code, json.errors.length + json.moreErrors], [1, 400]);
+  assert.ok(Buffer.byteLength(JSON.stringify(json, null, 2)) < 20_000);
 });

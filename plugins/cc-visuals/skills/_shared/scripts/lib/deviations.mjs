@@ -31,9 +31,9 @@ function earlierTokens(parts) {
   });
 }
 
-// What the imports of the system take: a key for each value with its name in the file, and one with its color. A mapping
-// that only compares a copy has the same form, so one counts by its name or by a source that the index knows.
-function importedValues({ dir, root, sources }, addUnread) {
+// The mappings of the imports of the system, each as { mapping, files }, with the files as readMappingFiles gives them. A
+// mapping that only compares a copy has the same form, so one counts by its name or by a source that the index knows.
+export function importsOf({ dir, root, sources }, addUnread) {
   const folder = realPlace(dir);
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
     const path = join(folder, entry.name);
@@ -48,14 +48,19 @@ function importedValues({ dir, root, sources }, addUnread) {
     if (!Array.isArray(mapping.take) || !(entry.name === IMPORT || (isText(mapping.source) && Object.hasOwn(sources, mapping.source)))) return [];
     const files = readMappingFiles(mapping, path, root);
     for (const { name, problem, message } of files.sources) if (problem && problem !== "empty") addUnread(path, `files.${name}: ${message}`);
-    if (files.sources.some(({ problem }) => problem === "form")) return [];
-    return valuesFor(mapping, files.read).values.flatMap(({ from, to, css }) => {
+    return files.sources.some(({ problem }) => problem === "form") ? [] : [{ mapping, files }];
+  });
+}
+
+// What the imports of the system take: a key for each value with its name in the file, and one with its color.
+const importedValues = (system, addUnread) =>
+  importsOf(system, addUnread).flatMap(({ mapping, files }) =>
+    valuesFor(mapping, files.read).values.flatMap(({ from, to, css }) => {
       const end = from.indexOf(":");
       const path = files.sources.find(({ name }) => name === from.slice(0, end)).path;
       return [takenKey(path, to, { step: from.slice(end + 1) }), takenKey(path, to, { hex: css.slice(0, 7) })];
-    });
-  });
-}
+    }),
+  );
 
 // Gives a function that says whether a value of the file `path` is the one that the token `name` had before the system
 // deviated from it, and comes from this file: `isEqual` compares it with a token, and `place` is { step },

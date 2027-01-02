@@ -118,7 +118,7 @@ export function readExceptions({ dir, root }) {
     return mapping.sources.some((source) => source.path === file) ? mapping : fail(field, `${given} does not name ${shown(file)} under "files", so this file would not be compared`);
   };
   const colorsAt = (field, given) => {
-    if (!filled(given)) return fail(field, 'at least one color is required, such as { "#2b4a6f": "color.slate" }');
+    if (!filled(given)) return fail(field, 'at least one color is required, such as { "#…": "color.slate" }');
     const count = errors.length;
     for (const [code, token] of Object.entries(given)) {
       if (!hexOf(code)) fail(`${field}.${code}`, "is no color that can be read; hex codes, rgb(), hsl(), oklab(), oklch() and names of CSS can");

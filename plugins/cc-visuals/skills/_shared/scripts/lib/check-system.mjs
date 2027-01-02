@@ -1,17 +1,19 @@
 // Checks a design system against itself: codes in its rules that no token has, colors that nobody can tell apart, colors
-// that nothing uses, fonts without a file, and old names that are still in use. What keeps it from loading is checked there.
+// that nothing names, fonts without a file, and old names that are still in use. What keeps it from loading is checked there.
 
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { acceptedKey } from "./check-exceptions.mjs";
 import { knownColors } from "./check-work.mjs";
 import { canBe, oklab, parseColor } from "./color.mjs";
 import { readExceptions, shownIn } from "./exceptions.mjs";
-import { colorsIn, hexOf } from "./find-colors.mjs";
+import { findKits } from "./find-kits.mjs";
 import { findUses } from "./find-uses.mjs";
 import { valuesFor } from "./import-values.mjs";
 import { cleaned, readForeign } from "./read-values.mjs";
+import { ruleColorsIn } from "./rule-colors.mjs";
 
-const ALIKE = 2; // Two colors that lie closer look the same where they do not touch.
+const ALIKE = 1; // Nobody can tell two colors apart that lie closer.
 const MOST_NAMES = 20;
 const ROUNDED = ["hsl", "oklab", "oklch"]; // Their numbers are usually written with few decimals.
 const MOST_ROUNDED = 1; // As for a copy: no eye sees this difference.
@@ -36,18 +38,32 @@ function nodesOf(tree, path = [], found = new Map()) {
 // All names that a value refers to, also inside of a shadow.
 const referencesIn = (value) => (typeof value === "string" ? [...value.matchAll(/^\{([^{}]+)\}$/g)].map(([, name]) => name) : value !== null && typeof value === "object" ? Object.values(value).flatMap(referencesIn) : []);
 
+// The heading in a line of Markdown or HTML, or one that is underlined in the next line.
+function headingAt(lines, i) {
+  const line = lines[i];
+  const [, signs, rest] = line.match(/^ {0,3}(#{1,6})[ \t](.*)$/) ?? [];
+  if (signs) return { level: signs.length, name: rest.trim().replace(/[ \t]#+$/, "").trim() };
+  const [, level, inside] = line.match(/^\s*<h([1-6])\b[^<>]*>(.*?)<\/h\1>/i) ?? [];
+  if (level) return { level: Number(level), name: inside.replace(/<[^<>]*>/g, "").trim() };
+  const underline = lines[i + 1]?.match(/^ {0,3}(=+|-+)[ \t]*$/)?.[1];
+  const isText = /^ {0,3}[^\s#>|*+`~<-]/.test(line) && !/^ {0,3}(?:\d+[.)][ \t]|[=-]+[ \t]*$)/.test(line);
+  return underline && isText ? { level: underline[0] === "=" ? 1 : 2, name: line.trim() } : undefined;
+}
+
 // The headings above each line. The title of a document says nothing about the place, unless there is no other heading.
 function sectionsOf(text) {
   const headings = [];
   let [open, fence] = [[], undefined];
-  const above = text.split("\n").map((line) => {
+  const lines = text.split("\n");
+  const head = lines[0].trim() === "---" ? lines.indexOf("---", 1) : -1; // The data before the text has no headings.
+  const above = lines.map((line, i) => {
     const mark = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (i <= head) return open;
     if (fence) fence = mark?.startsWith(fence) ? undefined : fence;
     else if (mark) fence = mark;
     else {
-      const [, signs, rest] = line.match(/^ {0,3}(#{1,6})[ \t](.*)$/) ?? [];
-      if (signs) {
-        const heading = { level: signs.length, name: rest.trim().replace(/[ \t]#+$/, "").trim() };
+      const heading = headingAt(lines, i);
+      if (heading) {
         headings.push(heading);
         open = [...open.filter(({ level }) => level < heading.level), heading];
       }
@@ -60,22 +76,22 @@ function sectionsOf(text) {
 
 // The rules documents as { file, text }, or with `problem` if one cannot be read.
 const readRules = ({ rules, root }) =>
-  rules.map((path) => {
-    const file = shownIn(root)(realpathSync(path));
+  [...new Set(rules.map((path) => realpathSync(path)))].map((path) => {
+    const file = shownIn(root)(path);
     try {
-      return { file, text: cleaned(readForeign(path, "it is larger than 5 MB, and no more is read")) };
+      return { file, text: cleaned(readForeign(path, "it is larger than 5 MB, and no more is read; divide it")) };
     } catch (error) {
-      return { file, text: "", problem: error.message };
+      return { file, text: "", problem: error.message.replace(path, file) };
     }
   });
 
-// The colors in the rules, those at the same place once.
+// The colors in the rules, those at the same place once. What cannot be compared has no `hex`.
 function codesIn(documents) {
   const codes = new Map();
   for (const { file, text } of documents) {
     const sections = sectionsOf(text);
-    for (const { text: written, hex, line } of colorsIn(text, ".md")) {
-      const key = JSON.stringify([file, sections[line - 1], hex]);
+    for (const { text: written, hex, line } of ruleColorsIn(text)) {
+      const key = JSON.stringify([file, sections[line - 1], acceptedKey(hex ?? written)]);
       if (codes.has(key)) codes.get(key).count++;
       else codes.set(key, { file, section: sections[line - 1], written, hex, line, count: 1 });
     }
@@ -95,38 +111,56 @@ function checkRules(documents, codes, { tokens }, { values }) {
     }
     return best;
   };
-  const isAccepted = ({ hex, file }) => values.some(({ value, fits }) => hexOf(value) === hex && fits(file));
+  const isAccepted = ({ hex, written, file }) => values.some(({ value, fits }) => acceptedKey(value) === acceptedKey(hex ?? written) && fits(file));
   return [
-    ...documents.filter(({ problem }) => problem).map(({ file, problem }) => warn("rule-color", file, `The colors in this document were not looked at: ${problem}. Look through it by eye, or divide it.`)),
+    ...documents.filter(({ problem }) => problem).map(({ file, problem }) => warn("rule-color", file, `The colors in this document were not looked at: ${problem}. Until it can be read, look through it by eye.`)),
     ...codes.filter((code) => !known.has(code.hex) && !isAccepted(code)).flatMap(({ file, section, written, hex, line, count }) => {
+      const place = `${file}:${line}${section ? `, section "${section}"` : ""}${count > 1 ? `, ${count} places there` : ""}`;
+      if (hex === undefined) return [warn("rule-color", written, `${place}. A color in this notation cannot be compared. Look at it by eye, and name a token or accept it under "values".`)];
       const { hex: nearest, name, away } = nearestTo(hex);
       const { colorSpace, components } = parseColor(written) ?? {};
       if (away <= MOST_ROUNDED && ROUNDED.includes(colorSpace) && canBe(colorSpace, components, nearest)) return [];
-      const place = `${file}:${line}${section ? `, section "${section}"` : ""}${count > 1 ? `, ${count} places there` : ""}`;
-      return [warn("rule-color", written, `${place}. No token has this color${nearest ? `; the nearest is ${name} with ${nearest}, ${away.toFixed(1)} away` : ""}. Name the token instead of the code, or add a token. If the code stands there on purpose, such as one that was rejected, accept it for this document under "values" of exceptions.json.`)];
+      return [warn("rule-color", written, `${place}. No token has this color${nearest ? `; the nearest is ${name} with ${nearest}, ${away.toFixed(1)} away` : ""}. Name a token, add one, or accept the code under "values" if it was rejected or belongs to others.`)];
     }),
   ];
 }
 
-// Only colors with the same transparency are compared: a half transparent form of a color is meant to be another one.
+// Only colors with the same transparency are compared: a half transparent form of a color is meant to be another one. Each
+// group of colors that lie close to each other, one by one, is named once.
 function checkAlike(tokens) {
   const byValue = Map.groupBy([...tokens].filter(([name, { type, refersTo, deprecated }]) => isPalette(name) && type === "color" && !refersTo && !deprecated), ([, { css }]) => css.replace(/^(.{7})ff$/, "$1"));
-  const colors = [...byValue].map(([css, same]) => ({ css, name: same[0][0], alpha: css.slice(7), place: oklab(css.slice(0, 7)) }));
-  return colors.flatMap((one, i) =>
-    colors.slice(i + 1).flatMap((two) => {
-      const away = one.alpha === two.alpha ? apart(one.place, two.place) : Infinity;
-      if (away >= ALIKE) return [];
-      return [warn("colors-alike", `${one.name} and ${two.name}`, `${one.css} and ${two.css} are only ${away.toFixed(1)} apart. Where they do not touch, most people take them for one color. Keep one and let the other name refer to it, or move them further apart if the difference has a meaning.`)];
-    }),
-  );
+  let rest = [...byValue].map(([css, same]) => ({ css, name: same[0][0], place: oklab(css.slice(0, 7)) }));
+  const findings = [];
+  while (rest.length) {
+    const group = [rest[0]];
+    rest = rest.slice(1);
+    for (const one of group) {
+      const isNear = (two) => one.css.slice(7) === two.css.slice(7) && apart(one.place, two.place) < ALIKE;
+      group.push(...rest.filter(isNear));
+      rest = rest.filter((two) => !isNear(two));
+    }
+    if (group.length === 1) continue;
+    const names = group.length === 2 ? `${group[0].name} and ${group[1].name}` : few(group.map(({ name }) => name));
+    findings.push(warn("colors-alike", names, `${few(group.map(({ css }) => css))} lie less than ${ALIKE} apart${group.length > 2 ? ", each from another of them" : ""}, so nobody can tell them apart. Keep one and let the other names refer to it, or move them further apart if the difference has a meaning.`));
+  }
+  return findings;
 }
 
+// A text as single words in small letters: "seaGreen", "Sea-green" and "sea green" become the same.
+const wordsOf = (text) => text.replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{L})(?=\p{N})|[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase();
+
 // Whether the rules name a token: by its path, or by its own name with other signs, such as "Slate 300" for color.slate.300.
-function isNamedIn(text, name) {
-  const words = name.split(".").slice(1).join(" ").split(/[\s_-]+/).filter(Boolean);
-  const isPlain = words.some((word) => /\p{L}{2}/u.test(word)); // A name such as "1" stands in every text.
-  const pattern = (isPlain ? words : ["color", ...words]).map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")).join("[\\s._-]{0,3}");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}])`, "iu").test(text);
+// "Slate 100 to 300" and "Slate" stand for all steps, so the name of a group counts as well.
+function nameFinder(text) {
+  const all = ` ${wordsOf(text)} `;
+  const has = (words) => all.includes(` ${words} `) || all.includes(` ${words.replaceAll(" ", "")} `);
+  return (name) => {
+    const steps = name.split(".").slice(1).filter((step) => step !== "$root");
+    const own = wordsOf(steps.join(" "));
+    const family = own.replace(/(?: \p{N}+)+$/u, ""); // Without the number of a step.
+    const groups = steps.slice(1).map((_, i) => wordsOf(steps.slice(0, i + 1).join(" ")));
+    return has(`color ${own}`) || [own, family, ...groups].some((words) => /\p{L}{2}/u.test(words) && has(words)); // A name such as "1" stands in every text.
+  };
 }
 
 // The tokens that the exceptions compare something with.
@@ -138,31 +172,31 @@ const comparedIn = ({ files }) =>
     return [...values, ...open].flatMap(({ to }) => to);
   });
 
-// What the kits of the project use of some tokens. A name that two token files have is not looked for, see find-uses.mjs.
-function usesInKits(system, names) {
-  const [uses, unchecked] = [new Map(), new Set()];
+// What the kits of the project use of some tokens, and the files of kits that cannot be read.
+function usesInKits(system, names, { kits, unread }) {
+  const [uses, unchecked] = [new Map(), new Map(unread.map(({ file, reason }) => [file, reason]))];
   const asked = new Set(names);
   const kept = [...system.tokens.keys()].filter((name) => !asked.has(name));
-  for (const { file } of names.length ? system.index.tokens : []) {
-    const found = findUses(names, kept, { root: system.root, out: realpathSync(resolve(system.dir, file)), system: system.file });
+  for (const { file } of kits.length ? system.index.tokens : []) {
+    const found = findUses(names, kept, { root: system.root, out: realpathSync(resolve(system.dir, file)), system: system.file, kits });
     for (const [name, places] of found.inKits) uses.set(name, new Set([...(uses.get(name) ?? []), ...places]));
-    for (const { file: unread } of found.unchecked) unchecked.add(unread);
+    for (const { file: each, reason } of found.unchecked) unchecked.set(each, reason);
   }
-  return { uses, unchecked: [...unchecked] };
+  return { uses, unchecked };
 }
 
-function checkUnused({ tokens }, { nodes, kits, users, documents, codes }, exceptions) {
+const checkKits = ({ root }, { unchecked }) =>
+  [...unchecked].map(([file, reason]) => warn("kit-unread", file, `This file of a design kit could not be read, so nobody knows what it uses of the system: ${reason.replaceAll(`${root}/`, "")}. Repair it and run the audit again.`));
+
+function checkUnused({ tokens, root }, { kits, project, users, documents, codes }, exceptions) {
   const compared = new Set(comparedIn(exceptions));
   const written = new Set(codes.map(({ hex }) => hex));
-  const text = documents.map((each) => each.text).join("\n");
-  const isUsed = (name, { type, css }) => users.has(name) || kits.uses.has(name) || compared.has(name) || (type === "color" && written.has(css.slice(0, 7))) || isNamedIn(text, name);
-  // If a token deviates from one in an earlier file, a use by a kit would not be seen, so nothing is said about it.
-  const isReplacement = (name) => nodes.get(name).$extensions?.["cc-visuals"]?.deviates !== undefined;
-  const unused = [...tokens].filter(([name, token]) => isPalette(name) && !isUsed(name, token) && !isReplacement(name));
+  const isNamed = nameFinder(documents.map(({ text }) => text).join("\n"));
+  const unused = [...tokens].filter(([name, { type, css }]) => isPalette(name) && !users.has(name) && !kits.uses.has(name) && !compared.has(name) && !(type === "color" && written.has(css.slice(0, 7))) && !isNamed(name));
   if (!unused.length) return [];
   const shown = unused.map(([name, { deprecated }]) => `${name}${deprecated ? " (old name)" : ""}`);
-  const unread = kits.unchecked.length ? ` These could not be read, so look there first: ${few(kits.unchecked)}.` : "";
-  const detail = `A remark, not a fault: no other token, no rule, no design kit and no exception names ${few(shown, MOST_NAMES)}. Websites and finished work were not asked. A brand may own colors that it seldom needs; take one out only if nobody knows what it is for.${unread}`;
+  const lookedAt = `the other tokens, the exceptions, the rules (${few(documents.filter(({ problem }) => !problem).map(({ file }) => file)) || "none could be read"}) and ${project.kits.length ? `the design kits (${few(project.kits.map(shownIn(root)))})` : "no design kit, because none was found"}`;
+  const detail = `A remark, not a fault: named nowhere that was looked at. That was ${lookedAt}. Websites and finished work were not asked, so search there before you take one out; a brand may also own colors that it seldom needs. The names: ${few(shown, MOST_NAMES)}.`;
   return [warn("token-unused", `${unused.length} color${unused.length > 1 ? "s" : ""}`, detail, { tokens: unused.map(([name]) => name) })];
 }
 
@@ -181,16 +215,19 @@ function checkDeprecated({ tokens }, { nodes, kits, users }) {
   });
 }
 
-// `system` is what loadSystem gives, `exceptions` what readExceptions gives. All findings are remarks or warnings, and there
-// can be many; `tokens` of "token-unused" has all names, of which its detail has the first.
-export function checkSystem(system, exceptions = readExceptions(system)) {
+// What this check does not see in the rules. Whoever reads its answer has to know.
+export const NOT_SEEN = "In the rules these are not seen: codes of three digits in a sentence without a word for a color before them, white and black by name, colors as plain numbers such as CMYK or Pantone, pictures, and font families.";
+
+// `system` is what loadSystem gives, `exceptions` what readExceptions gives, and `project` what findKits gives. All findings
+// are remarks or warnings, and there can be many; `tokens` of "token-unused" has all names, of which its detail has the first.
+export function checkSystem(system, exceptions = readExceptions(system), project = findKits(system)) {
   const { tokens } = system;
   const nodes = nodesOf(system.tokensJson);
   const users = new Map(); // From a token to the tokens that refer to it.
   for (const [name, { $value }] of nodes) for (const used of referencesIn($value)) users.set(used, [...(users.get(used) ?? []), name]);
   const documents = readRules(system);
   const codes = codesIn(documents);
-  const kits = usesInKits(system, [...tokens].filter(([name, { deprecated }]) => isPalette(name) || deprecated).map(([name]) => name));
-  const found = { nodes, kits, users, documents, codes };
-  return [...checkRules(documents, codes, system, exceptions), ...checkAlike(tokens), ...checkFonts(system.fonts), ...checkDeprecated(system, found), ...checkUnused(system, found, exceptions)];
+  const kits = usesInKits(system, [...tokens].filter(([name, { deprecated }]) => isPalette(name) || deprecated).map(([name]) => name), project);
+  const found = { nodes, kits, project, users, documents, codes };
+  return [...checkKits(system, kits), ...checkRules(documents, codes, system, exceptions), ...checkAlike(tokens), ...checkFonts(system.fonts), ...checkDeprecated(system, found), ...checkUnused(system, found, exceptions)];
 }

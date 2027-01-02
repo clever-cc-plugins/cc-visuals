@@ -55,7 +55,7 @@ function nearestIn(known) {
 }
 
 // Collects places under a key. `written` are the forms in which the same thing is written.
-function collector() {
+function collector(most) {
   const entries = new Map();
   return {
     add(key, written, file, line) {
@@ -67,7 +67,7 @@ function collector() {
       if (entry.last !== file) entry.files++;
       entry.last = file;
       entry.folders.set(folder, (entry.folders.get(folder) ?? 0) + 1);
-      if (entry.places.length === MOST_PLACES) return;
+      if (entry.places.length >= most) return;
       const place = `${file}:${line}`;
       if (entry.places.at(-1) !== place) entry.places.push(place); // A line can hold it twice.
     },
@@ -77,11 +77,12 @@ function collector() {
 
 // `files` are paths from the root of the project, as listFiles gives them. `accepted` are { value, fits(path) }: a color in
 // any notation or a font family, and where it may stand. `searched` is the number of files.
-export function checkWork(system, { files, accepted = [] }) {
+// `inFull` gives all places and folders, not only the first.
+export function checkWork(system, { files, accepted = [], inFull = false }) {
   const [knownHexes, knownFamilies] = [knownColors(system.tokens), knownFonts(system)];
   const places = Map.groupBy(accepted.flatMap((entry) => [hexOf(entry.value), keyOf(entry.value.replace(/^(["'])(.*)\1$/, "$2"))].map((key) => ({ key, ...entry }))), ({ key }) => key);
   const isAccepted = (key, file) => (places.get(key) ?? []).some(({ fits }) => fits(file));
-  const [colors, fonts, skipped] = [collector(), collector(), []];
+  const [colors, fonts, skipped] = [collector(inFull ? Infinity : MOST_PLACES), collector(inFull ? Infinity : MOST_PLACES), []];
   for (const file of files) {
     const { text, why } = read(system.root, file);
     if (why) {
@@ -99,7 +100,7 @@ export function checkWork(system, { files, accepted = [] }) {
       written: [...written],
       count,
       files: number,
-      folders: [...folders].map(([folder, n]) => ({ folder, count: n })).sort((a, b) => b.count - a.count || (a.folder < b.folder ? -1 : 1)).slice(0, MOST_FOLDERS),
+      folders: [...folders].map(([folder, n]) => ({ folder, count: n })).sort((a, b) => b.count - a.count || (a.folder < b.folder ? -1 : 1)).slice(0, inFull ? Infinity : MOST_FOLDERS),
       places: first,
       nearest: nearest(hex),
     })),

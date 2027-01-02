@@ -28,8 +28,8 @@ function remembered(read) {
   };
 }
 
-// Whether a place in a style sheet belongs to a selector, where #facade is the name of an element. Behind an @ it is a
-// value, such as in "@include box(#fff) {". `css` is without comments and texts, because these can hold the same signs.
+// Whether a place in a style sheet belongs to a selector, where # and letters are the name of an element. Behind an @ it is a
+// value, such as in "@include box(#…) {". `css` is without comments and texts, because these can hold the same signs.
 function selectorFinder(css, extension) {
   if (extension === ".sass") return (index) => !/[:=($]/.test(css.slice(Math.max(0, index - 200), index).split("\n").at(-1)); // It has no braces.
   const signs = /[;{}]/g;
@@ -51,7 +51,7 @@ const FUNCTION = /(?<![\w-])(?:rgb|hsl|oklab|oklch)a?\([^()]{1,100}\)/gi;
 // What stands before the # of a link: a link in Markdown, the address of CSS, an attribute that holds one, or a script that
 // looks for an element.
 const LINK = /(?:\]\(\s*<?|\burl\(\s*\\?["'\ue000]?|(?<!-)\b(?:href|hx-target|data-(?:bs-)?(?:target|parent))\\?["']?\s*[=:]\s*[{\\]*["'`]{0,2}|\.hash\s*={1,3}\s*["'`]|(?:\bquerySelector(?:All)?|\bclosest|\bmatches|\$)\(\s*["'`])$/i;
-const LINK_TARGET = /\]:\s*<?$/; // As in "[name]: #facade" of Markdown.
+const LINK_TARGET = /\]:\s*<?$/; // As in "[name]: #place" of Markdown.
 // A name that speaks of a color, such as backgroundColor, with the sign behind it and perhaps a type of TypeScript.
 const OF_A_COLOR = /(?:[Cc]olou?r|COLOU?R|[Bb]ackground|BACKGROUND|(?<![A-Za-z])fill(?!ed)|Fill(?!ed)|FILL|[Ss]troke|STROKE|[Bb]order|BORDER|[Ss]hadow|SHADOW)[\w-]*["'`]?\s*(?::\s*\w+\s*=|=>|[:=]{1,3})\s*[{(]?/g;
 // What can stand before a selector in the text of a script, and the block behind it. {alpha:02x} is a value of Python.
@@ -73,7 +73,7 @@ function isOfAColor(line, after) {
     else if (sign === ")" || sign === "]") depth--;
     else if (/[;{}]/.test(sign) || (/[,=]/.test(sign) && depth <= 0)) return false;
   }
-  return quote !== "" || /^\s*;/.test(after); // Or it is CSS in a text, such as "color: #fab;".
+  return quote !== "" || /^\s*;/.test(after); // Or it is CSS in a text, such as "color: #…;".
 }
 
 function isHexColor(text, { 0: code, 1: digits, index }, extension, kind) {
@@ -88,18 +88,18 @@ function isHexColor(text, { 0: code, 1: digits, index }, extension, kind) {
   const hasLetter = /[a-f]/i.test(digits);
   const isValue = () => isCss || (kind !== "comment" && isOfAColor(text.slice(Math.max(0, index - LONGEST_LINE), index).split("\n").at(-1), after));
   if (digits.length === 8 && !hasLetter) return isValue(); // Elsewhere it is a date or an order.
-  if (digits.length > 5) return hasLetter || !(before.endsWith("[") && /^\][([]/.test(after)); // [#123456](…) is a ticket.
+  if (digits.length > 5) return hasLetter || !(before.endsWith("[") && /^\][([]/.test(after)); // Digits alone as the text of a link are a ticket.
   if (isValue()) return true;
   if (!PAGES.includes(extension)) return false;
   if (kind === "script") return hasLetter || /["'`]$/.test(before);
-  return kind === "tag" && /["'`\ue000=([:;,]\s*$/.test(before); // "Room #b2b" in a title is none.
+  return kind === "tag" && /["'`\ue000=([:;,]\s*$/.test(before); // A short word behind # in a title is none.
 }
 
 const LONGEST_LINE = 200; // Before a code, to find the name that it belongs to.
 const LONGEST_VALUE = 1000;
 // Variables of CSS, Sass and Less that hold fonts.
 const FONT_VARIABLE = /(?<![\w$@-])((?:--|[$@])[\w-]{0,60}font[\w-]{0,60})\s{0,9}:/gi;
-const IN_CODE = /(?:^|[\n{;"'`])\s*$/; // In Markdown a declaration stands in code, and "use font-family: X" is a sentence.
+const IN_CODE = /(?:^|[\n{;"'`])\s*$/; // In Markdown a declaration stands in code, and "use this font-family: …" is a sentence.
 // Behind \n in the text of a script, the n belongs to no name.
 const DECLARATION = /(?<=^|[^\w$@\\-]|\\[nrt])(-?[a-z][a-z-]{2,40})\s{0,9}:(?![:=])/gi;
 
@@ -205,7 +205,7 @@ function sourceOf(call) {
   if (words[0]?.toLowerCase() === "from") return channels.test(words.slice(name === "color" ? 3 : 2).join("")) ? "same" : undefined;
   return hexOf(`${name}(${color})`);
 }
-// Whether a text that is meant as a color is one in a notation that cannot be compared, such as lab(50% 40 59). It takes
+// Whether a text that is meant as a color is one in a notation that cannot be compared, such as lab(…). It takes
 // everything that colorsIn gives without a `hex`.
 export function isUnreadColor(text) {
   const color = text.trim().replace(/\s+/g, " ");

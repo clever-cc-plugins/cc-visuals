@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { isInside, isObject, pathTools } from "./lib/assets.mjs";
-import { PARTS, auditSystem, shorten } from "./lib/audit.mjs";
+import { PARTS, auditSystem } from "./lib/audit.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
@@ -35,6 +35,7 @@ import { loadPiece, newPieceDir } from "./lib/piece.mjs";
 import { kindOf, readForeign, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
+import { shortErrors, shorten } from "./lib/short-answer.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
 import { countKinds, inFull, passedInFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
@@ -380,9 +381,9 @@ const commands = {
         if (!statSync(dirname(resolve(values.out)), { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
       }
       const { system, errors } = await loadSystem(values.system, values.project);
-      if (!system) return { code: 1, output: { errors } };
+      if (!system) return { code: 1, output: shortErrors(errors) };
       const exceptions = readExceptions(system); // What they name also counts for the system and the work.
-      if (exceptions.errors.length) return { code: 1, output: { errors: exceptions.errors } };
+      if (exceptions.errors.length) return { code: 1, output: shortErrors(exceptions.errors) };
       const result = auditSystem(system, exceptions, { parts, within });
       if (values.out !== undefined) {
         try {
@@ -392,7 +393,7 @@ const commands = {
         }
       }
       const findings = [...(result.system?.findings ?? []), ...(result.exceptions?.findings ?? [])];
-      return { code: findings.some((f) => f.severity === "block") ? 1 : 0, output: { ...(values.out !== undefined && { file: values.out }), ...shorten(result) } };
+      return { code: findings.some((f) => f.severity === "block") ? 1 : 0, output: shorten(result, values.out) };
     },
   },
   new: {

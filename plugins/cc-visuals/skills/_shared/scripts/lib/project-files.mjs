@@ -68,9 +68,9 @@ function walk(root, start, passed) {
 const isSearched = (file) => SEARCHED.has(extname(file).toLowerCase());
 
 // `only` are files or folders, named from `root`, and without them everything is listed. A folder that is left out otherwise
-// is searched if `only` names it. `skip` are real paths. The answer has `files`, sorted paths from `root` with "/", and
-// `skipped`, a list of { file, why }.
-export function listFiles(root, { only = [], skip = [] } = {}) {
+// is searched if `only` names it. `skip` are real paths, and `most` is the highest number of files. The answer
+// has `files`, sorted paths from `root` with "/", and `skipped`, a list of { file, why }.
+export function listFiles(root, { only = [], skip = [], most = MOST_FILES } = {}) {
   const top = realpathSync(root);
   const shown = (path) => relative(top, path).split(sep).join("/") || ".";
   const left = new Set(skip.map(shown));
@@ -149,6 +149,6 @@ export function listFiles(root, { only = [], skip = [] } = {}) {
   if (singles.length) skipped.push({ file: `${singles[0]}${singles.length > 1 ? ` and ${singles.length - 1} more file${singles.length > 2 ? "s" : ""}` : ""}`, why: "Git ignores this" });
   skipped.sort((a, b) => (a.file < b.file ? -1 : 1));
   for (const { path, isEmpty } of wanted.values()) if (isEmpty) skipped.push({ file: path, why: "nothing to search was found here: it is missing, left out, outside the project, or holds no text files of the kinds that are searched" });
-  if (files.length > MOST_FILES) skipped.push({ file: `${files.length - MOST_FILES} more files, from ${files[MOST_FILES]}`, why: `no more than ${MOST_FILES.toLocaleString("en")} files are searched; narrow the search to folders` });
-  return { files: files.slice(0, MOST_FILES), skipped };
+  if (files.length > most) skipped.push({ file: `${files.length - most} more files, from ${files[most]}`, why: `no more than ${most.toLocaleString("en")} files are searched; narrow the search to folders` });
+  return { files: files.slice(0, most), skipped };
 }
