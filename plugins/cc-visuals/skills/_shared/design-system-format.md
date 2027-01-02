@@ -239,6 +239,8 @@ The theme gives each token one CSS variable. Everything that CSS does not allow 
 
 In a kit, a letter spacing as a number has no unit: `letter-spacing: calc(var(--tracking-title) * 1em)`.
 
+**Mapping them to the names of a project:** where both use the same name, such as `--color-text`, delete the line of the project, because a variable that refers to itself has no value. If parts of a page set `data-theme` or `data-world`, write the mapping for `:root, [data-theme], [data-world]`, or these parts keep the colors of the page.
+
 ### What stands in `$extensions`
 
 Under `"cc-visuals"`, all of it optional:
