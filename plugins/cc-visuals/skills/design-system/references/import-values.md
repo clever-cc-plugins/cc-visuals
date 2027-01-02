@@ -20,7 +20,7 @@ Without a finished system note in `design-system/drafts/basis.md` what is done, 
 
 ## 2. Write the mapping
 
-`design-system/import.json`, in the form that "Importing values" in `design-system-format.md` gives. Go through the groups of `values` in this order:
+`design-system/import.json`, in the form that "Importing values" in `import-format.md` gives. Go through the groups of `values` in this order:
 
 1. **The palette** to `color.…`, with the names of the file.
 2. **Roles** to `role.<world>.<mode>.<role>`, always with `refer`. With `true` the tool finds the palette color of this value. If several have it, name the one that is meant, such as `"refer": "color.<name>"`. Ask which modes and worlds there are if the file does not say it.
@@ -62,10 +62,10 @@ If there is a manual too, go back to `from-manual.md`. Otherwise character, prop
 
 ## 6. The original has a new version
 
-The same import again, as a change by `changing.md`, but **only the tool writes the imported file.**
+The same import again, as a change by `changing.md`, but **only the tool writes the imported file.** Codes: `../../_shared/import-format.md`.
 
 1. Put a copy of the new file beside the old one, under a free name on the list. It takes the old one's place only after the yes. If the user has replaced it already, leave it and say so. An original that the index names itself has no mapping: let `next.json` name the new file, and go on in `changing.md`.
-2. Copy the mapping to `next-import.json`, name the new file there, and work only with the copy. Run section 3 with it, with the real `--out`, `--system <index>` and `--try`. New values are open until a line of the copy takes them or leaves them out.
+2. Copy the mapping to `next-import.json`, name the new file there, and work only with the copy. Run section 3 with it, with the real `--out`, `--system <index>` and `--try`. New values are open until a line of the copy takes or leaves them.
 3. **Say in words** what `changes` holds: new, changed (old and new) and gone. If the project's own file replaces a changed value with `deviates`, the change has no effect: ask whether the deviation still holds. If nothing has changed, and nobody has edited the imported file, say so, and after a yes update original and real mapping, correct `asOf`, delete what is listed, and end here.
 4. **Names that are gone but still used** are listed in the findings with the place. The import would still be written, and the system then refuse to load. Ask for each: another name there, or the old value in the project's own file. Make the change in a copy of that file.
 5. **If the imported file was edited by hand,** the tool refuses. `byHand` names the edits. Ask what each was for, and move what should stay into the copy of point 4, with `deviates`. Say what is lost. Only the run of point 7 gets `--replace`, if the user agrees.

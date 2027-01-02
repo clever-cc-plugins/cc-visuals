@@ -16,8 +16,8 @@ const VARIABLE = /^((?:\$|@(?!page[ :]))[\w-]+) ?:/i; // Of Less or Sass. `@page
 const HOLDS_RULES = /^@(?:media|supports|layer|container|scope|starting-style|-moz-document|variants?)(?![\w-])/i; // Outside of a style rule they hold no declarations.
 const WITHOUT_BLOCK = /^@(?:import|charset|namespace|apply|config|source|reference|tailwind|use|forward)(?![\w-])|^@plugin (?:"[^"]*"|'[^']*') ./i;
 
-// Answers with the custom properties as `found`, each { path, value, isImportant, line }, in the order of the file, and with
-// the statements that are `skipped`, each { path, value, why, line }.
+// Answers with the custom properties as `found`, each { path, value, isImportant, line, start, end }, in the order of the file, and
+// with the statements that are `skipped`, each { path, value, why, line }.
 export function readCss(css) {
   const lineOf = lineCounter(css);
   const fail = (at, message) => {
@@ -145,7 +145,7 @@ export function readCss(css) {
       const mark = parts.lastIndexOf("!"); // An escaped one is another part.
       const isImportant = mark >= 0 && /^! ?important$/i.test(parts.slice(mark).join(""));
       const value = (isImportant ? parts.slice(0, parts[mark - 1] === " " ? mark - 1 : mark) : parts).join("");
-      found.push({ path: pathTo(name), value, isImportant, line: lineOf(start) });
+      found.push({ path: pathTo(name), value, isImportant, line: lineOf(start), start, end });
       i = end;
     };
     if (css.startsWith("//", i)) fail(i, "// starts no comment in CSS, so a browser skips what follows; write /* */");

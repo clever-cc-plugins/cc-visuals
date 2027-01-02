@@ -3,13 +3,16 @@ import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { isInside, isObject, pathTools } from "./lib/assets.mjs";
+import { PARTS, auditSystem } from "./lib/audit.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { checkImport } from "./lib/check-import.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
+import { tokenFiles } from "./lib/deviations.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { readExceptions } from "./lib/exceptions.mjs";
 import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
 import { RECORD, conflictFinding, differenceIn, editedFinding, exportOf, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
 import { findUses, useFindings } from "./lib/find-uses.mjs";
@@ -17,19 +20,22 @@ import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } f
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { importValues, namesIn, sortChanges, textsOf } from "./lib/import-values.mjs";
+import { joinTokens } from "./lib/join-tokens.mjs";
 import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
 import { lookOf } from "./lib/look.mjs";
+import { noValuesIn, readMapping, readMappingFiles } from "./lib/mapping-files.mjs";
 import { measureColors } from "./lib/measure-colors.mjs";
 import { approvePages, comparePages, picturesOf, readApproval, realPlace, sameNames } from "./lib/page-approval.mjs";
 import { pageFiles } from "./lib/page-files.mjs";
 import { checkPages } from "./lib/pages.mjs";
 import { readAxe } from "./lib/check-page.mjs";
 import { loadPiece, newPieceDir } from "./lib/piece.mjs";
-import { EXTENSIONS, kindOf, readForeign, readJsonTree, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
+import { kindOf, readForeign, readValues, stepsOf, typeOfFile } from "./lib/read-values.mjs";
 import { approveSamples, checkDocumentSamples, checkLook, checkSamplesStale, compareSamples, needsBrowser, readApproved } from "./lib/samples.mjs";
 import { centreSizes, openPiece } from "./lib/session.mjs";
+import { shortErrors, shortJoin, shorten } from "./lib/short-answer.mjs";
 import { sideBySide } from "./lib/side-by-side.mjs";
 import { countKinds, inFull, passedInFull, sumPassedOver, sumUp } from "./lib/sum-values.mjs";
 import { loadSystem } from "./lib/system.mjs";
@@ -48,8 +54,10 @@ const usage = `Usage: visuals.mjs <command> [options]
   values <file.json, .yaml, .css or .md> [--under <path>]
   import-values <mapping.json> --out <file.json> [--system <design-system.json>] [--project <dir>] [--try] [--replace]
   check-import <import.md> --system <design-system.json> [--project <dir>]
+  join-tokens <token file> <token file>... --system <design-system.json> --out <file.json> [--project <dir>]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
+  audit --system <design-system.json> [--project <dir>] [--only system|exceptions|work]... [--in <file or folder>]... [--out <file.json>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
@@ -86,40 +94,6 @@ function writableFolder(out) {
   } catch {
     throw new UsageError(`${folder} is not a folder that can be written to, so ${out} cannot be used`);
   }
-}
-
-const noValuesIn = (type) => `there are no values in this file${type === "css" ? "; only custom properties such as --name are read" : ""}`;
-
-const readMapping = (file) => {
-  const mapping = readJsonTree(readForeign(file));
-  if (!isObject(mapping)) throw new Error("must be an object");
-  return mapping;
-};
-
-// The values in the files that a mapping names, as a Map, or the errors.
-function readSources(mapping, file, project) {
-  const errors = [];
-  const fail = (field, message) => void errors.push({ field, message });
-  const files = isObject(mapping.files) ? Object.entries(mapping.files) : [];
-  if (!files.length) fail("files", 'at least one file is required, such as { "main": "tokens.json" }');
-  const tools = pathTools(dirname(resolve(file)), realpathSync(project), fail);
-  const read = new Map();
-  const inputs = [file];
-  for (const [name, path] of files) {
-    const field = `files.${name}`;
-    if (!/^[\w-]+$/.test(name)) fail(field, "a name of a file here uses letters, digits, hyphens and underscores");
-    const target = tools.file(field, path, EXTENSIONS);
-    if (!target) continue;
-    inputs.push(target);
-    try {
-      const found = readValues(readForeign(target), typeOfFile(target));
-      if (!found.values.length) throw new Error(noValuesIn(typeOfFile(target)));
-      read.set(name, found);
-    } catch (error) {
-      fail(field, `${path}: ${error.message}`);
-    }
-  }
-  return { read, errors, inputs };
 }
 
 // Writes the result of an import with a record beside it, which tells an edit by hand from a new version of the original.
@@ -167,6 +141,13 @@ function writeImport(tokens, { root, out, system, isTrial, mayReplace }) {
 }
 
 const recordOf = (name) => name.replace(/\.json$/, `.${RECORD}`);
+const isRecord = (path) => /(^|\.)generated\.json$/i.test(basename(path));
+
+// Why a new file could not be written. The write decides whether something is there already, and not a look before it.
+function unwritten(out, error) {
+  if (error.code === "EEXIST") return new UsageError(`${out} already exists`);
+  return error.syscall ? new UsageError(`${out} cannot be written: ${error.message}`) : error;
+}
 
 const MOST_SHOWN = 50;
 const MOST_RESOLVED = 20;
@@ -277,7 +258,7 @@ const commands = {
       const folder = realPlace(dirname(resolve(values.out)));
       const out = join(folder, basename(values.out));
       if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
-      if (/(^|\.)generated\.json$/i.test(basename(out))) throw new UsageError(`${values.out} is the name of a record of this tool; give the result another name`);
+      if (isRecord(out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the result another name`);
       const system = values.system && realPlace(resolve(values.system));
       if (system && !(isInside(root, system) && statSync(system, { throwIfNoEntry: false })?.isFile())) throw new UsageError(`${values.system} is no file in the project ${root}`);
       const checkInputs = (inputs) => {
@@ -291,7 +272,7 @@ const commands = {
       } catch (error) {
         return { code: 1, output: { errors: [{ field: file, message: error.message }] } };
       }
-      const { read, errors, inputs } = readSources(mapping, file, root);
+      const { read, errors, inputs } = readMappingFiles(mapping, file, root);
       checkInputs(inputs);
       if (errors.length) return { code: 1, output: { errors } };
       const result = importValues(mapping, read);
@@ -328,6 +309,41 @@ const commands = {
       return { code: result.findings.length ? 1 : 0, output: result };
     },
   },
+  "join-tokens": {
+    positionals: Infinity,
+    options: { system: { type: "string" }, out: { type: "string" }, project: kitOptions.project },
+    async run({ values, positionals }) {
+      if (!values.system) throw new UsageError("join-tokens needs --system <design-system.json>");
+      if (!values.out || extname(values.out) !== ".json") throw new UsageError("join-tokens needs --out <file.json>");
+      const given = new Map(positionals.map((path) => [realPlace(resolve(path)), path]));
+      if (given.size < 2) throw new UsageError("join-tokens needs at least two different token files");
+      const root = realpathSync(values.project);
+      const folder = realPlace(dirname(resolve(values.out)));
+      const out = join(folder, basename(values.out));
+      if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
+      if (isRecord(out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the new file another name`);
+      const record = recordOf(basename(out));
+      if (lstatSync(join(folder, record), { throwIfNoEntry: false })) throw new UsageError(`${record} lies there already, so the new file would pass for the result of an import; give it another name`);
+      if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      const parts = tokenFiles(system);
+      const unknown = [...given].find(([path]) => !parts.some((part) => part.path === path));
+      if (unknown) throw new UsageError(`${unknown[1]} is no token file of the index ${values.system}`);
+      const first = parts.findIndex(({ path }) => given.has(path));
+      const joined = parts.slice(first, parts.findLastIndex(({ path }) => given.has(path)) + 1);
+      const between = joined.filter(({ path }) => !given.has(path));
+      if (between.length) throw new UsageError(`The index reads ${between.map(({ file }) => file).join(", ")} between these files; join it as well, or join only files that follow each other`);
+      const { errors: refused, text, tokens, deviations, notes } = joinTokens(system, parts, first, joined.length);
+      if (refused) return { code: 1, output: { errors: refused } };
+      try {
+        writeFileSync(out, text, { flag: "wx" });
+      } catch (error) {
+        throw unwritten(values.out, error);
+      }
+      return { code: 0, output: shortJoin({ file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations, notes }) };
+    },
+  },
   validate: {
     options: { ...kitOptions, system: { type: "string" } },
     async run({ values }) {
@@ -349,6 +365,42 @@ const commands = {
       } finally {
         await browser?.close();
       }
+    },
+  },
+  audit: {
+    options: { system: { type: "string" }, project: kitOptions.project, only: { type: "string", multiple: true, default: [] }, in: { type: "string", multiple: true, default: [] }, out: { type: "string" } },
+    async run({ values }) {
+      if (!values.system) throw new UsageError("audit needs --system <design-system.json>");
+      const wrong = values.only.find((part) => !PARTS.includes(part));
+      if (wrong !== undefined) throw new UsageError(`--only takes system, exceptions or work, not "${wrong}"`);
+      const parts = values.only.length ? values.only : PARTS;
+      if (values.in.length && !parts.includes("work")) throw new UsageError("--in narrows the search of finished work, and --only leaves that out");
+      const root = realpathSync(values.project);
+      const within = values.in.map((path) => {
+        const place = realPlace(resolve(path));
+        if (!isInside(root, place)) throw new UsageError(`${path} is outside the project ${root}`);
+        if (!existsSync(place)) throw new UsageError(`${path} does not exist`);
+        return relative(root, place) || ".";
+      });
+      if (values.out !== undefined) {
+        if (extname(values.out) !== ".json") throw new UsageError("--out needs a name that ends in .json");
+        if (isRecord(values.out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the answer another name`);
+        if (!statSync(dirname(resolve(values.out)), { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
+      }
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: shortErrors(errors) };
+      const exceptions = readExceptions(system); // What they name also counts for the system and the work.
+      if (exceptions.errors.length) return { code: 1, output: shortErrors(exceptions.errors) };
+      const result = auditSystem(system, exceptions, { parts, within });
+      if (values.out !== undefined) {
+        try {
+          writeFileSync(values.out, `${JSON.stringify(result, null, 2)}\n`, { flag: "wx" });
+        } catch (error) {
+          throw unwritten(values.out, error);
+        }
+      }
+      const findings = [...(result.system?.findings ?? []), ...(result.exceptions?.findings ?? [])];
+      return { code: findings.some((f) => f.severity === "block") ? 1 : 0, output: shorten(result, values.out) };
     },
   },
   new: {

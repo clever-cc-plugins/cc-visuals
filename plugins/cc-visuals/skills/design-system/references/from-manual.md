@@ -21,7 +21,7 @@ Keep documents, scope, the last step and the last page in `design-system/drafts/
 
 ## 3. Page by page into the table
 
-The table is `design-system/import.md`, by "The table of a manual" in `design-system-format.md`.
+The table is `design-system/import.md`, by "The table of a manual" in `import-format.md`.
 
 Work in portions of about ten pages: read the text of each page, **then open its picture**. Write the rows, note the last page, and tell the user how far you are.
 

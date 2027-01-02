@@ -1,6 +1,6 @@
 # Design system format
 
-_Last updated: 2027-01-01_
+_Last updated: 2027-01-02_
 
 A design system is a folder in the user's project. It says what a person or a company looks like, once and for everything: posts, graphics, documents and websites. A design kit can take its colors, fonts, logos and icons from it, and a website theme is generated from it. The plugin holds no look of its own: when a value is missing, `validate` names the field, and nothing is filled in silently.
 
@@ -213,7 +213,7 @@ All values are examples. Required are `schema`, `version`, `rules`, `tokens`, `f
 - Dimensions know only `px` and `rem`. Measures in mm or pt stand in the rules in words, and in the templates of the kit.
 - Colors in sRGB, HSL, OKLab and OKLCH are converted; any other color space needs a `hex` value. A color that sRGB cannot show is cut off to the nearest value per channel, as browsers do.
 - `typography` tokens are read as well, except for their `letterSpacing`, which belongs under `tracking`. Other types and entries without a `$value` stay in the file, and `validate` lists them under `warnings`.
-- A token cannot be a group at the same time: for a base color with steps, give the base a name of its own, such as `color.slate.base`. Names that become the same CSS variable, such as `color.slate.500` and `color.slate-500`, are an error too. If the file is an original that must stay untouched, make a corrected copy of it with `import-values`, see below. The index names the copy, without `"copy": true`, and its entry in `sources` names the original under `from` and the correction under `what`.
+- A token cannot be a group at the same time: for a base color with steps, give the base a name of its own, such as `color.slate.base`. Names that become the same CSS variable, such as `color.slate.500` and `color.slate-500`, are an error too. If the file is an original that must stay untouched, make a corrected copy of it with `import-values`, see "Imports". The index names the copy, without `"copy": true`, and its entry in `sources` names the original under `from` and the correction under `what`.
 - `hex` in a color has six digits. Transparency stands in `alpha`.
 - References have the form `{color.ink}`, also from one file to another. The forms `$ref` and `$extends` of the standard are not read, and `validate` names each place under `warnings`. Write a token with `$ref` out in a later file of the project; it needs no `deviates`, and the warning goes away.
 - `$description` of a color says what it must not do, with the measured contrast.
@@ -255,98 +255,103 @@ If the color itself stands in a copy that must stay untouched, its print values 
 
 The files are read together, in the order of `tokens`. A copy of an original stays untouched, and what the project adds lies in a file beside it. The same token in two files is an error, unless the one in the later file has `deviates` with a reason; then the later one applies. A token in one file cannot be a group in another. What a group says, such as its `$type`, holds for its own file only.
 
-### Importing values
+### Imports
 
-`import-values <mapping.json> --out <file.json> --system <design-system.json> --project <project root>` makes a token file from any JSON, YAML or CSS file. `values <file>` shows what such a file holds. The mapping says what belongs where, and holds no values itself. It lies in the folder of the system, so that the import can be repeated. All names here are examples:
+How values are taken over from a JSON, YAML or CSS file, and statements from a manual, stands in `import-format.md`.
+
+## Exceptions
+
+Some files that hold values of the system have to stay beside it, because a tool needs exactly this file. Some colors and fonts in the project are right although the system does not have them. `exceptions.json` beside the index records both, each with its reason. Kits and the website theme never read it, and a system without exceptions has no such file. All names here are examples, and where a color stands by its name, the files of a project mostly have a hex code, which is written here in the same way:
+
+`design-system/exceptions.json`:
 
 ```json
 {
-  "source": "chart",
-  "files": { "main": "../brand/tokens.json" },
-  "take": [
-    { "from": "main:palette.*.*", "to": "color.$1.$2" },
-    { "from": "main:steps.*", "to": "space.$1", "unit": "px" },
+  "files": [
     {
-      "from": "main:modes.night.text",
-      "to": "role.main.dark.text",
-      "refer": true
+      "file": "../templates/pdf/base.css",
+      "kind": "copy",
+      "compare": "compare-pdf.json",
+      "why": "The PDF tool reads only this file",
+      "asOf": "2026-04-02"
+    },
+    {
+      "file": "../scripts/chart.py",
+      "kind": "copy",
+      "colors": { "midnightblue": "color.ink", "orange": "color.signal" },
+      "why": "The script draws without a style sheet"
+    },
+    {
+      "file": "../templates/letter.dotx",
+      "kind": "unread",
+      "why": "Letters are written in Word",
+      "asOf": "2026-04-02"
     }
   ],
-  "leave": [{ "from": "main:syntax.**", "why": "Colors of a code editor" }]
+  "values": [
+    {
+      "value": "crimson",
+      "in": ["../icons/partner/**"],
+      "why": "Logo colors of a partner"
+    }
+  ]
 }
 ```
 
-- `source`: a name from `sources` of the index. The tool does not check it.
-- `files`: a name for each file, and its path from the folder of the mapping. All files lie in the project. With one file, `main:` can be left out.
-- `from`: the names that `values` shows. `*` stands for one step, or for a part of one as in `--color-*`. `{a,b}` is one of several names, and `**` at the end is everything below. Put a backslash before such a sign, or a dot, that belongs to a name.
-- `to`: a path of the table above. `$1` to `$9` are what `*`, `{a,b}` and `**` stood for, in their order. The signs `.`, `{`, `}` and `$` in a name become a hyphen.
-- A pattern that fits a list of simple values takes it as one value, such as a list of fonts. `.*` behind it takes the entries.
-- One value can have several places. `leave` counts only what no line of `take` uses, and needs a reason. A line of `leave` without `*`, `**` or `{a,b}` goes before every line of `take` that has one, so it can take a single value out of a wide line.
-- A reference in a file may leave out the first step of a name, as Tokens Studio does with the name of a set. This counts only if nothing has the full name. Then the set of the value that refers goes first, and after it the other sets, if only one value fits. The output lists such references under `resolved`, with the name each was resolved to: the first 20 and how many there are. Those whose name other sets have as well come first. Check these: a set for another mode may override that name, and would then show another value. If one reference leads to the next, and the file or set where this began has a later name itself with another value, the value stays open.
-- `var(--color-ink)` is looked up where it stands, and then where a value applies to the whole page: `:root`, `:host`, `html` or `@theme` without a condition, in all files. If it is set in other places only, such as a dark mode, or with different values, it stays open. This holds for `:root` in two files as well, because nothing tells which comes last: files that are never used together, such as one for each mode, are still imported by one mapping. What stays open for this reason is left out and written into the project's own token file as a reference to the palette. If one variable leads to the next, the place where this began counts for each of them: a dark mode that sets one of them itself gets its own value, or the value stays open. All notations of dark, light or raised contrast are one mode here, whether a class, an attribute or a media query. A value written out for a missing variable, as in `var(--color-ink, black)`, counts only if no file has an `@import` of a file that `files` does not name.
-- `unit` is for numbers without one, if the file or its documentation says what they mean.
-- `refer` is for roles and other colors that must refer to the palette. With `true`, the tool looks for the one color under `color` with this value. If several have it, name the one that is meant: `"refer": "color.ink"`. That color must be taken and have the same value. Two notations of one color are the same value, but a color beyond sRGB is not the same as the sRGB color that comes close to it.
+- All paths start at the folder of the index and stay in the project. An absolute path is an error. `why` is required. `asOf` is the day on which somebody last looked at the entry. Other fields are errors, and so is a file with two entries.
+- **`copy`:** the values in the file have to be those of the system. Exactly one of two fields says which value belongs to which token.
+- **`compare`** names a mapping as in `import-format.md`, for JSON, YAML, the head of a Markdown file and custom properties in CSS. It is only read, nothing is made with it, so several values may have the same token under `to`, and `refer` has no effect. As in an import, every value needs a line under `take` or, with a reason, under `leave`. The mapping has to name the file of the entry under `files`, and can serve several entries. `values <file>` shows the names for `from`. In CSS and Markdown, colors where no mapping reaches, such as the value of `color` in a rule, have to be colors of the system or accepted under `values`. Sizes in rules are not compared.
+- **`leave`** covers only the value that it names, not the same color elsewhere in the file. Write it also for what stands beside the values: another mode under `$extensions` (`a.$extensions`), or a style sheet behind `@import` that the mapping does not name (`@import`). `**` covers these too. In other modes, numbers without a unit and fonts are not noticed, and with `colors` no `@import` is.
+- **`colors`** gives each color code and its token, for ordinary style sheets and scripts. Every color in the file has to stand here or be accepted under `values`, also one that the system has: otherwise nobody would notice when its token changes. Transparency is not compared. Colors are found as in finished work: a code of three digits in a script is not noticed unless it is listed here, and sizes are not compared. In scripts, these are not noticed either: colors as three numbers such as `(255, 0, 0)`, numbers such as `0xff0000`, digits without `#`, and color names.
+- **In both ways**, white and black by name count as colors. A font family has to be in the system or accepted under `values`. A mere change of transparency, such as `rgba($ink, .5)`, and a look-up, such as `color("ink")`, need nothing: the color is checked where it is written.
+- **Calculated colors**, such as `darken($ink, 10%)`, `mix()`, `color-mix()` or `rgb(from …)`, and `lab()`, `lch()`, `hwb()` and `color()` cannot be compared. All of them in one file are one finding with their number and up to three examples. Look at them, then give each an entry under `values`, with the call as the finding shows it as `value` and the file under `in`; the next run names the next ones. Case and spaces make no difference. If there are too many, make the file `unread`. Calculations in scripts, with functions of the project, or with signs such as `@ink * 2` are not noticed, and neither is a variable with three numbers such as `26, 26, 38`.
+- **Imports:** a mapping counts as the mapping of an import if it is called `import.json`, or if its `source` names an entry of `sources` in the index. An import with another name needs `source`; otherwise its files are not known as sources, and a value that the system replaces on purpose blocks.
+- Another notation is no difference: a hex code in capital letters or the same color as `rgb()`, `0.2s` and `200ms`. The numbers of `hsl()`, `oklab()` and `oklch()` may be rounded, but only as far as nobody can see it: the two colors may be 1 apart in OKLab, on a scale of 100. So a strong green in `oklch()` whose red channel is painted with 40 instead of 0 can still count as its token. Other units and other lists of fonts are a difference: `8px` is not `0.5rem`. If the file needs them, name the value under `leave` with the reason.
+- **`unread`:** a file that the tool cannot compare, such as an Office template. It is only named.
+- **`values`:** a color in any notation, or one font family, that is accepted at the places under `in`, and nowhere else. Its transparency is not compared. `*` stands for a part of one step, and `**` for any number of steps. A folder needs `/**` behind it.
 
-Values are converted only where the meaning stays the same. References stay references if their target is taken, and become the final value otherwise. The output counts the values that are `taken`, `left` and `open`, each entry of a list for itself, and names `problems` of the mapping. As long as a value is open or there is a problem, nothing is written and the exit code is 1. `--try` never writes. `passedOver` names what stands in the files but is no value. What cannot be converted is left out with a reason, and then stands in the rules in words or in the project's own token file.
+What is wrong in `exceptions.json` or in a mapping is an error with its place. The comparison gives these findings; the first three block. A copy counts as equal only if it has none of them.
 
-### A new version of the original
+| Code                 | Meaning                                                                                                                                                                                                                                                  | What to do                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `copy-differs`       | a value of a copy is not the one of its token; `detail` has both                                                                                                                                                                                         | correct the file. With `colors`, write the new code there as well. If the file is right, the system changes, after a yes                     |
+| `copy-unknown-token` | the mapping or `colors` names a token that the system does not have, or under `colors` one that is no color                                                                                                                                              | correct the name; if the token was renamed, take the new one                                                                                 |
+| `copy-unchecked`     | a copy, its mapping or another file of the mapping cannot be read                                                                                                                                                                                        | repair the file or the path. If that is not possible, compare by eye and make the copy `unread`                                              |
+| `copy-uncovered`     | something in a copy is not compared: a value without a line or in a notation that cannot be read, another mode, an `@import`, a color or font that is not listed, a line or a code of `colors` that fits nothing any more, or the file as a whole        | add a line, or `leave` with the reason; add the color to `colors` or `values`; take out what is gone. What cannot be read is compared by eye |
+| `copy-deviates`      | the file is also the source of this very value: a token file of the index that holds the token, or a file from which an import takes the value to the token or to one that it refers to. It still has the value that the system replaces with `deviates` | leave the file as it is. Find out who still reads the old value there, and tell the user, or let them read the system                        |
+| `exception-gone`     | the file of an entry is gone, a place under `in` fits no file, or an accepted value stands nowhere at its places                                                                                                                                         | take out the entry or the place, or correct the path. If `detail` names files that could not be searched, look there first                   |
+| `exception-unread`   | all files of the kind `unread`, with their dates                                                                                                                                                                                                         | look at each, or at a picture of it, and write the date into `asOf`                                                                          |
 
-Run the same import again, first with `--try`. The output shows under `changes` what is `new`, `changed` and `gone` since the last import. Each change has the value before and after it. Another notation of the same color is no change, except inside a shadow. A changed description is listed as `<name>.$description`. Of more than 100 names in a list the rest is only counted, under `count`. A change of the mapping counts like one of the original. There is no `changes` as long as a value is open or there is a problem, and none if no earlier import is recorded.
+## Auditing
 
-The record lies beside the result: `given.tokens.json` has `given.tokens.generated.json`. Keep both together, also in version control. Nobody edits the result, and no formatter may touch it. What the project adds or changes stands in its own token file, which an import never touches. After the import run `validate --system`: a name that is new in the original may be one that the project has added itself, and then needs `deviates` or another name.
+`audit --system <design-system.json> --project <project root>` checks a system that loads, and compares the project with it. It changes nothing. The answer has up to three parts besides `version` and the `warnings` of `validate`:
 
-| Code                   | Meaning                                                                                                     | What to do                                                                                                                                                                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generated-edited`     | the result was changed by hand, or has no good record; nothing was written                                  | show the user the difference; `byHand` lists the values that differ from the recorded import, if the record is good; `detail` shows the lines. Move what should stay to the project's own file, then replace the result with `--replace` after a yes |
-| `generated-replaced`   | with `--replace`: a file with edits by hand, or a damaged record, is overwritten; with `--try`, it would be | tell the user what is lost; `byHand` and `detail` as above                                                                                                                                                                                           |
-| `generated-conflict`   | a link or a folder is in the way                                                                            | do what `detail` says after asking what it is; `--replace` does not help here                                                                                                                                                                        |
-| `import-gone-used`     | a name is gone, but a role, another token file or a kit in the project still uses it                        | let it use another name, or add the token to the project's own file, before the import is written                                                                                                                                                    |
-| `import-unchecked`     | a file could not be searched for names that are gone                                                        | repair it, or search it yourself                                                                                                                                                                                                                     |
-| `import-users-unknown` | names are gone, but no system or kit was found that takes values from the file                              | name the index with `--system`, or ask the user who uses the file                                                                                                                                                                                    |
+- **`exceptions`:** the findings of the table under "Exceptions", those that block first, and for each copy whether it is `equal` and how many of its values are `known`, that is, were compared.
+- **`system`:** the findings of the table below. `rules` and `kits` are the documents and design kits that were looked at. `skipped` names kits and systems that were not looked at, such as one that Git ignores or that is a repository of its own, and places where nobody could look for one, such as a closed folder; each has the reason in `why`. Look there yourself before you take a name out of the system. `notSearched` says what is not seen in the rules: codes of three or four digits in a sentence without a word for a color before them, such codes in a table or in code if they can also be a number or a word and nothing there says that they are colors, white and black by name, colors as plain numbers such as CMYK or Pantone, pictures, and font families.
+- **`work`:** colors and font families in the text files of the project that the system does not have, the most frequent first. Each has the number of places (`count`) and `files`, and the first `places`; a color also has the `folders` with most places, the `nearest` color of the system with the distance, and `written` if it stands there in another form than `hex`. These are no findings: what they mean has to be judged. Transparent forms of a color of the system count as known. `skipped` names what could not be searched, or is ignored by Git, and why. `notSearched` says what the search cannot read.
 
-`--system` names the index, and is needed only if it is not called `design-system.json`: systems with this name and kits with a `kit.json` are found in the whole project. A role counts as used as well if the system or a part of a kit cannot do without it. Texts, graphics and websites that use a name themselves are not searched.
+These places are no finished work, and nobody searches them for wrong colors. `leftOut` names the folder of the system, its token files and rules documents, files with an entry in `exceptions.json`, the folder of each design kit, and other design systems. `sources` names the files that the mapping of an import reads. If the system or a kit lies in the root of the project, only its index or `kit.json` is left out there, with the register, the token files and the rules of the system, and `audit.md`, `import.md` and `drafts/` beside the index. A `kit.json` without `schema`, `system`, `tokens` and `frames` belongs to another tool and does not count. Kits and systems in folders that the search leaves out, such as `dist` or what Git ignores, do not count either, but `skipped` of the part `system` names them. If the index of another system cannot be read, its files do count as finished work, and `skipped` of the part `work` says so.
 
-### The table of a manual
+The answer stays below 20 kB, so that nobody gets only its beginning. What blocks has room first, then warnings, then the work. If something is missing, `cut` says so at the beginning. Of a list that ends early, `more`, `moreFonts`, `moreSkipped` and so on, or a finding with an empty `text`, have the number of the rest. Long texts are shortened only if there is no room, always in the middle, with the number of signs that are missing; the advice at the end stays.
 
-`import.md` lies in the folder of the system. It says for each statement of a manual, or of another document with rules, where it went. Names and sections are examples:
+Options:
 
-```markdown
-# Taken over from the brand manual
+- `--only system`, `--only exceptions` or `--only work` gives one part, and can be used more than once. With much drift, more of each part is shown in this way.
+- `--in <file or folder>` narrows the work, and only that. It can be used more than once. The path starts where the command runs, as all paths do. A folder that Git ignores is searched if it is named here.
+- `--out <file.json>` writes everything into a new file, with every place. The file is full of color codes, so put it outside the project or into the folder of the system; anywhere else the next audit takes it for finished work.
 
-| Source | Document                           | Pages |
-| ------ | ---------------------------------- | ----- |
-| book   | Brand manual, 3rd edition, 2026-03 | 12    |
-| chart  | Color chart, 2025-11               | 2     |
-| notes  | Rules of the web team              | none  |
+The command ends with 1 if the system does not load, if something is wrong in `exceptions.json`, or if a finding blocks, and otherwise with 0. Of the findings, only those about exceptions can block. Colors and fonts in the work never do.
 
-Pages without a statement: book 1, 12; chart 1
+Distances are measured in OKLab, on a scale of 100.
 
-| #   | Statement                            | Source             | Place                                 |
-| --- | ------------------------------------ | ------------------ | ------------------------------------- |
-| 1   | The main color is slate blue         | book 3; chart 2    | `token: color.slate`                  |
-| 2   | Never turn the logo                  | book 5–6 (drawing) | `rules: Logo`                         |
-| 3   | The chart counts before the manual   | book 2             | `index: precedence`                   |
-| 4   | Order signs from the purchasing team | book 11            | not taken over: an address for orders |
-| 5   | The blue of page 4 has another code  | book 4             | question: which of the two counts     |
-| 6   | Letters use the letter template      | book 7–10          | elsewhere: the template for letters   |
-| 7   | Links are underlined                 | notes, section 2   | `rules: Website`                      |
-```
-
-- **Sources:** a name in one word without brackets, and the number of pages in the PDF. Pages are counted from the first page of the file, whatever number is printed on them. A document without pages has `none`, and one row at least must name it. The line below the sources names the pages without a statement; it says `none`, or is left out, if there are no such pages.
-- **Source of a statement:** the name and the pages, such as `book 3, 5–7; chart 2`, with a `;` before another source. What stands in brackets is a remark. A page is either the source of a row or named as one without a statement, never both.
-- **Place:** one for each row, so a statement that needs two places is two rows. `token:` needs the whole path of one token, `rules:` the heading of a section in any of the rules documents, `index:` a field that holds a value or a group with something in it, such as `precedence`, `logos.main` or `fonts[0]`, `not taken over:` the reason, and `elsewhere:` what fulfils the statement. `question` stays as long as the user has to decide; words can follow after a colon.
-- **Color codes:** if the place is the token of a color, each code in the statement has to be the color of this token. Compared are `#…`, six digits behind the word HEX, three whole numbers behind the word RGB or sRGB or each behind its letter, as in `R … G … B …`, and `rgb()`, `hsl()`, `oklab()` and `oklch()`, also through references. Hex codes and whole numbers have to fit exactly; percentages and the numbers of the other notations can be rounded. CMYK, Pantone and other spellings are not compared. A code of another color, such as the paper that a color stands on, goes into a row of its own, with the token of that color or with `rules:`. If a code does not count because the user has decided so, its row names another place, such as `not taken over: page 3 counts, decided on 2026-04-02`; so a row that holds both codes becomes two.
-- No cell may be empty. More columns are possible, such as the original wording of a translated rule. A `|` inside a text needs a backslash before it. The table may have several parts if each has its own head.
-- **Form:** each row begins and ends with `|`, at the left edge, with an empty line below the last one. Beside the tables there is only plain text, without code blocks, HTML or comments of several lines, because these could hide a row. The check refuses them, other tables, and any line with a `|` outside of a table.
-
-`check-import <import.md> --system <design-system.json> --project <project root>` checks all this. The exit code is 1 if there is a finding. Otherwise it is 0, also with questions: `places` counts the rows for each kind of place, `question` among them, and `uncompared` counts the rows with the token of a color in which no code could be compared, or which speak of HEX or RGB, also as `R/G/B` or `Red … Green … Blue …`, without a code of that kind that could be read, and names the first 50: compare these by eye. Whether a row says the same as the page is for a second reading to find out.
-
-| Code             | Meaning                                                                                                                                                       | What to do                                                                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page-missing`   | a page of a source occurs in no row, a row names a page that does not exist, a page has a row and is named as one without a statement, or no source is listed | read the page again and add its statements, or name it in the line of pages without a statement                                                                         |
-| `place-unknown`  | the token, the section or the field does not exist, or the place has none of the forms above                                                                  | correct the name, or write what is missing into the system first                                                                                                        |
-| `color-differs`  | a statement gives a color code, and the token that its row names has another color, or the code has a digit too few or too many                               | read the page again and correct the token or the row; give the code of another color its own row; if both codes are meant for this color, ask the user which one counts |
-| `row-incomplete` | a cell is empty or missing, a source cannot be read, a table has other columns than the two above, or a line could be a lost row or hide one                  | do what `detail` says                                                                                                                                                   |
+| Code              | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                       | What to do                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rule-color`      | a color code in a rules document is the color of no token; `detail` has the document, the line, the section and the nearest token. Codes under Decisions and Open points count as well. Codes of three or four digits count behind a word for a color or HEX, and in tables and code, unless they look like a ticket or the name of an element. Also: a color in a notation that cannot be compared, such as `lab()`, or a rules document that cannot be read | name the token instead, or add one. A code that stands there on purpose, such as a rejected value, is accepted for this document under `values`                        |
+| `colors-alike`    | tokens under `color` with different values are less than 1 apart; a group of them is one finding. References, deprecated names and colors with different transparency are not compared                                                                                                                                                                                                                                                                        | keep one and let the others refer to it, or move them apart                                                                                                            |
+| `token-unused`    | a remark, one for all: tokens under `color` that are named nowhere that was looked at. That is the other tokens, the rules documents, the design kits with their samples, and the exceptions; `detail` says which. In the rules, the plain name in any spelling counts too, such as "Slate 300", and the name of a group or a range counts for all its steps. Websites and finished work are not asked                                                        | nothing, if the color belongs to the brand. Otherwise search the websites and the work for it, and ask what it is for. An old name can go when nobody uses it any more |
+| `font-file`       | a font without a file that is not marked with `"installed": true`, or without `license`                                                                                                                                                                                                                                                                                                                                                                       | add what is missing to its entry under `fonts`                                                                                                                         |
+| `deprecated-used` | a token that is not deprecated itself, or a kit, still refers to a deprecated name; `detail` says who                                                                                                                                                                                                                                                                                                                                                         | let them use the new name                                                                                                                                              |
+| `kit-unread`      | a file of a design kit cannot be read, so nobody knows what it uses                                                                                                                                                                                                                                                                                                                                                                                           | repair the file and run the audit again                                                                                                                                |
 
 ## Roles
 

@@ -67,12 +67,12 @@ export function keepShorthands(css, shorthands) {
 }
 export const propertyOf = (name) => (name.startsWith(KEPT) ? name.slice(KEPT.length).replace(/^\d+-/, "").toLowerCase() : name);
 
-const endOfComment = (css, start) => {
+export const endOfComment = (css, start) => {
   const end = css.indexOf("*/", start + 2);
   return end < 0 ? css.length : end + 2;
 };
 // Behind the closing quote, or where a line ends without one.
-function endOfString(css, start) {
+export function endOfString(css, start) {
   for (let i = start + 1; i < css.length; i++) {
     if (css[i] === "\\") i++;
     else if (css[i] === css[start]) return i + 1;

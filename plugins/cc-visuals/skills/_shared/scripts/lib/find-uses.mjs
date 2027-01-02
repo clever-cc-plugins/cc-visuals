@@ -1,7 +1,7 @@
 // Finds who in a project still uses names that a token file no longer has: the other token files of its design systems,
 // and the kits that take their values from these.
 
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { isInside, isObject, pathTools } from "./assets.mjs";
 import { namesIn, textsOf } from "./import-values.mjs";
@@ -51,12 +51,14 @@ function neededBy(json, file, root, logos) {
 
 // `lost` are the names, `kept` those that the token file `out` has now. `root` is the real path of the project, and `out`
 // lies in it. `system` is the index of a system, if the user names it. Gives `uses`, a Map from a name to the places that
-// use it, `unchecked`, a list of { file, reason }, and `isKnown`: whether any system or kit takes values from `out`. A name
-// that another token file of the same system has is not lost there.
-export function findUses(lost, kept, { root, out, system: given }) {
-  const [uses, unchecked] = [new Map(), new Map()];
+// use it, `inKits`, the same for the places in kits only, `unchecked`, a list of { file, reason }, and `isKnown`: whether any
+// system or kit takes values from `out`. A name that another token file of the same system has is not lost there. An audit
+// asks otherwise: it names the `kits` to look at, which are then searched with their samples, and a name in two files counts.
+export function findUses(lost, kept, { root, out, system: given, kits }) {
+  const [uses, inKits, unchecked] = [new Map(), new Map(), new Map()];
   const shown = (file) => relative(root, file).split(sep).join("/");
-  const addUse = (name, place) => uses.set(name, (uses.get(name) ?? new Set()).add(place));
+  const addUse = (name, place, all = uses) => all.set(name, (all.get(name) ?? new Set()).add(place));
+  const addKitUse = (name, place) => [uses, inKits].forEach((all) => addUse(name, place, all));
   const placeOf = (from, path) => (typeof path === "string" ? realPlace(resolve(dirname(from), path)) : undefined);
   const attempt = (file, read) => {
     try {
@@ -86,13 +88,14 @@ export function findUses(lost, kept, { root, out, system: given }) {
   const filesIn = (index, tokens) => (Array.isArray(tokens) ? tokens.flatMap((entry) => (typeof entry?.file === "string" ? [resolve(dirname(index), entry.file)] : [])) : []);
   const textsIn = (files) => files.filter((file) => realPlace(file) !== out).flatMap((file) => attempt(file, () => [[file, textsOf(jsonOf(file))]]) ?? []);
   const namesOf = (texts) => texts.flatMap(([, own]) => namesIn(own));
+  const besides = (texts) => new Set([...kept, ...(kits ? [] : namesOf(texts))]);
   const readSystem = (index) => {
     const { tokens, logos, worlds } = jsonOf(index);
     const files = filesIn(index, tokens);
     if (!files.some((file) => realPlace(file) === out)) return null;
     isKnown = true;
     const others = textsIn(files);
-    const loss = lossBeside(new Set([...kept, ...namesOf(others)]));
+    const loss = lossBeside(besides(others));
     for (const [file, texts] of others) for (const name of namesIn(texts)) for (const used of referencesIn(texts[name])) if (loss.names.has(used)) addUse(used, `${name} in ${shown(file)}`);
     for (const [world, entry] of entriesOf(worlds))
       for (const mode of Array.isArray(entry?.modes) ? entry.modes : [])
@@ -107,12 +110,15 @@ export function findUses(lost, kept, { root, out, system: given }) {
   const readKit = (file) => {
     const json = JSON.parse(textOf(file));
     if (!isObject(json)) return; // Of another tool.
-    const index = placeOf(file, json.system);
+    const named = placeOf(file, json.system);
+    const isThere = named && isInside(root, named) && existsSync(named);
+    if (named && !isThere) unchecked.set(shown(file), `its "system" leads to ${json.system}, which ${isInside(root, named) ? "does not exist" : "is outside the project"}`);
+    const index = isThere ? named : undefined;
     // A kit can also read the file itself, alone or beside a system that has other files.
     const ofKit = () => {
       if (placeOf(file, json.tokens) !== out) return null;
       const { tokens, logos } = (index && attempt(index, () => jsonOf(index))) || {};
-      return { ...lossBeside(new Set([...kept, ...namesOf(textsIn(filesIn(index, tokens)))])), logos: isObject(logos) ? logos : {} };
+      return { ...lossBeside(besides(textsIn(filesIn(index, tokens)))), logos: isObject(logos) ? logos : {} };
     };
     const system = (index && systemOf(index)) || ofKit();
     if (!system) return;
@@ -125,26 +131,28 @@ export function findUses(lost, kept, { root, out, system: given }) {
       const parts = group === "role" && isObject(json.worlds) && Object.hasOwn(json.worlds, world) ? entriesOf(json.worlds[world]) : [];
       for (const [use, part] of parts) {
         if (!isObject(part) || part.mode !== mode || Object.hasOwn(part, role)) continue;
-        if (Object.hasOwn(needed, use) && needed[use].includes(role)) addUse(name, `the part ${use} of the world ${world} in ${shown(file)}, which needs it`);
+        if (Object.hasOwn(needed, use) && needed[use].includes(role)) addKitUse(name, `the part ${use} of the world ${world} in ${shown(file)}, which needs it`);
         else variables.set(`--role-${role}`, [...(variables.get(`--role-${role}`) ?? []), name]);
       }
     }
-    const named = stringsIn(json).filter((text) => WITH_NAMES.includes(extname(text).toLowerCase())).map((path) => resolve(dirname(file), path));
-    for (const source of new Set([file, ...named.filter((path) => ![index, out].includes(realPlace(path)))])) {
+    const sources = stringsIn(json).filter((text) => WITH_NAMES.includes(extname(text).toLowerCase())).map((path) => resolve(dirname(file), path));
+    const samples = join(dirname(file), "samples");
+    if (kits && existsSync(samples)) attempt(samples, () => sources.push(...readdirSync(samples, { recursive: true }).filter((path) => WITH_NAMES.includes(extname(path).toLowerCase())).map((path) => join(samples, path))));
+    for (const source of new Set([file, ...sources.filter((path) => ![index, out].includes(realPlace(path)))])) {
       const type = extname(source).toLowerCase();
       const used = attempt(source, () => {
         const text = textOf(source);
         return type === ".json" ? stringsIn(JSON.parse(text)).flatMap(referencesIn).filter((name) => system.names.has(name)) : variablesIn(text, type === ".css").flatMap((variable) => variables.get(variable) ?? []);
       });
-      for (const name of used ?? []) addUse(name, shown(source));
+      for (const name of used ?? []) addKitUse(name, shown(source));
     }
   };
 
-  const found = filesNamed([INDEX, KIT], root);
+  const found = kits ?? filesNamed([INDEX, KIT], root);
   if (given) systemOf(given);
   for (const file of found) if (file.endsWith(`${sep}${INDEX}`)) systemOf(file);
   for (const file of found) if (file.endsWith(`${sep}${KIT}`)) attempt(file, () => readKit(file));
-  return { uses, unchecked: [...unchecked].map(([file, reason]) => ({ file, reason })), isKnown };
+  return { uses, inKits, unchecked: [...unchecked].map(([file, reason]) => ({ file, reason })), isKnown };
 }
 
 export function useFindings({ uses, unchecked, isKnown }, { root, out, system }) {

@@ -172,7 +172,7 @@ function fromCss(text) {
   return { values, passedOver };
 }
 
-const cleaned = (text) => text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
+export const cleaned = (text) => text.replace(/^\ufeff/, "").replace(/\r\n?/g, "\n");
 
 // A JSON file as ordinary objects, read as carefully as the others: with the line of an error, and no name twice.
 export const readJsonTree = (text) => plain(readJson(cleaned(text)).root);

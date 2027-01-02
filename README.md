@@ -21,14 +21,15 @@ The look comes from your project, and it is built in this order:
 2. **The design kit.** It prepares that look for posts, graphics, and documents, with fixed frames, form rules, and templates. It can take its colors, fonts, and logo from the design system, so each value has one place.
 3. **The pieces.** Posts, graphics, and PDFs follow the kit. The look stays the same from piece to piece, while each drawing is designed anew for its message.
 
-| Skill                            | What it does                                                                                                                                                                                                                                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/cc-visuals:design-system`      | Works out a look with you, from an interview or from a logo and two colors. Or takes over the one you have, from a brand manual, design tokens, or a stylesheet. On request it also designs website pages and packs them for the coding agent that builds the site. Also changes the look later |
-| `/cc-visuals:visuals-onboarding` | Sets up or changes the design kit: derives it from your design system, or from the colors, fonts, logos, and written rules your project already has, shows you the look on real content, and builds the kit from what you pick. Also makes templates for the PDF documents your project needs   |
-| `/cc-visuals:social-post`        | Turns a topic, an idea, or a finished text into a LinkedIn post: a single image, a document people swipe through (PDF), or a series, together with the post text and the alt text. `--auto` runs without questions                                                                              |
-| `/cc-visuals:text-graphics`      | Reads an article or document, finds the passages a drawing explains better than words, draws them (flows, charts, comparisons, plans, and more), and places them in the text. Also draws single graphics from a request. `--auto` runs without questions                                        |
-| `/cc-visuals:pdf-document`       | Turns a finished Markdown text into a designed, accessible PDF with a template from your design kit: fills title and pictures, sets boxes where they help, looks at every page, and repairs what is wrong. Your wording stays as it is. `--auto` runs without questions                         |
-| `/cc-visuals:research-prompt`    | Optional preparation: writes a prompt for the deep-research feature of any AI tool, about your audience and what is usual in your field. `design-system` reads the reports you bring back                                                                                                       |
+| Skill                             | What it does                                                                                                                                                                                                                                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/cc-visuals:design-system`       | Works out a look with you, from an interview or from a logo and two colors. Or takes over the one you have, from a brand manual, design tokens, or a stylesheet. On request it also designs website pages and packs them for the coding agent that builds the site. Also changes the look later |
+| `/cc-visuals:design-system-audit` | Checks a design system that has grown over the years: contradictions between files, gaps, and finished work that no longer follows the rules. Repairs what you choose, and replaces the old files or keeps them in line                                                                         |
+| `/cc-visuals:visuals-onboarding`  | Sets up or changes the design kit: derives it from your design system, or from the colors, fonts, logos, and written rules your project already has, shows you the look on real content, and builds the kit from what you pick. Also makes templates for the PDF documents your project needs   |
+| `/cc-visuals:social-post`         | Turns a topic, an idea, or a finished text into a LinkedIn post: a single image, a document people swipe through (PDF), or a series, together with the post text and the alt text. `--auto` runs without questions                                                                              |
+| `/cc-visuals:text-graphics`       | Reads an article or document, finds the passages a drawing explains better than words, draws them (flows, charts, comparisons, plans, and more), and places them in the text. Also draws single graphics from a request. `--auto` runs without questions                                        |
+| `/cc-visuals:pdf-document`        | Turns a finished Markdown text into a designed, accessible PDF with a template from your design kit: fills title and pictures, sets boxes where they help, looks at every page, and repairs what is wrong. Your wording stays as it is. `--auto` runs without questions                         |
+| `/cc-visuals:research-prompt`     | Optional preparation: writes a prompt for the deep-research feature of any AI tool, about your audience and what is usual in your field. `design-system` reads the reports you bring back                                                                                                       |
 
 Posts and graphics can be in any language. Numbers in a visual have to come from your material or a named source, and a check stops the export when one doesn't. In a graphic you edited yourself, the check only warns.
 
@@ -100,6 +101,14 @@ Ask for a website and it designs the home page, a content page, and a page with 
 
 It reads a manual page by page, as text and as pictures, and keeps a table of every statement it finds: on which page it stands, and where it went. A check makes sure that no page is missing and that the color codes it can read match; the others are compared by eye. From JSON, YAML, and CSS files it takes over the values you need, and lists what it left out and why. Where your sources contradict each other, it asks you. When a new version of the file comes out, run it again: you see what is new, changed, or gone before anything changes.
 
+**If you already have a design system and no longer trust it,** have it checked:
+
+```
+/cc-visuals:design-system-audit Our colors and rules have piled up over the years
+```
+
+It first brings your files into the plugin's format, in a draft beside them that nothing uses yet. Then it compares your files with each other, the rules with the values, and your finished work with both, and tells you the few things that matter, with a recommendation for each. You decide what is repaired. If you want to switch to the new system, it changes what uses the old files, tries it, and deletes only what Git can bring back. A file that a program still needs can stay: the plugin keeps a list of these, compares them at every audit, and changes them along with the system.
+
 **To prepare your design for posts, graphics, and documents,** set up the design kit. After a design system, this is the next step:
 
 ```
@@ -142,9 +151,7 @@ Installing [`cc-content`](https://github.com/clever-cc-plugins/cc-content) is op
 
 ## What Comes Next
 
-One thing is still missing from design systems: **an audit**. No skill checks an existing design system for gaps and contradictions yet.
-
-Print files with color management, decorative and link-preview images, presentations, and short videos are also planned. The ideas are collected in [docs/skill-ideas.md](docs/skill-ideas.md).
+Print files with color management, decorative and link-preview images, presentations, and short videos are planned. The ideas are collected in [docs/skill-ideas.md](docs/skill-ideas.md).
 
 ---
 

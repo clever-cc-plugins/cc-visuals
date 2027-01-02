@@ -114,8 +114,9 @@ function matchesOf(line, sources) {
 const sizeOf = (source) => (source.size ??= JSON.stringify(source.value).length);
 
 // Converts the items, each { source, target, group, unit, refer }. `settle` goes from an item to its { type, value } or its
-// { reason }. `resolved` gets each reference that leaves out the first step of a name. `unread` is for the finder.
-function settler(items, sources, unread) {
+// { reason }. `resolved` gets each reference that leaves out the first step of a name. `unread` is for the finder. In a
+// comparison only the final values count, so a role needs no color of the palette.
+function settler(items, sources, unread, isComparison) {
   let find; // Made when it is needed: most files hold no references.
   const resolved = new Map();
   const ofSource = Map.groupBy(items, ({ source }) => source);
@@ -230,6 +231,7 @@ function settler(items, sources, unread) {
           const result = convert(converterOf(group), source.value, contextOf(source, unit));
           const key = colorKey(result, cssOf(result));
           signs += JSON.stringify([item.target, result.value, source.about]).length;
+          if (isComparison) return result;
           if (typeof refer === "string") return { ...result, key, value: named(refer, key) };
           const isLinked = typeof result.value === "string";
           if (isLinked || !(refer || MUST_REFER.includes(group))) return { ...result, key };
@@ -274,12 +276,34 @@ function importsOf(files, read) {
   return imports;
 }
 
+// What is wrong with the form of a mapping, as far as it shows without its files.
+export function mappingProblems(mapping) {
+  const problems = [];
+  const fail = (field, message) => void problems.push({ field, message });
+  linesOf(mapping, isObject(mapping?.files) ? Object.keys(mapping.files) : [], fail);
+  return problems;
+}
+
 // `read` is a Map from each name in the `files` of the mapping to the answer of readValues. Nobody may use the tokens
 // while `open` or `problems` hold anything. Every value is in exactly one of `taken`, `left` and `open`, or its list is:
 // a list that became one token has one entry there. `count` counts the single values, those in lists as well. `resolved`
 // are references that leave out the first step of a name, each { from, reference, to, isDoubtful }: doubtful if several
 // sets have the name.
 export function importValues(mapping, read) {
+  const { values, unnamed, ...result } = applyMapping(mapping, read);
+  return result;
+}
+
+// The final values of a file that stays as a copy, each { from, to, css, final }, to compare them with a system. Here several
+// sources may have one target, and `refer` means nothing. `open` and `problems` as in importValues, and `to` of an open value
+// lists the tokens that its lines name. `passedOver` is what the reader found besides and no line of `leave` names, each
+// { from, path, value }, without the style sheets that the mapping names as well.
+export function valuesFor(mapping, read) {
+  const { values, open, problems, unnamed } = applyMapping(mapping, read, { isComparison: true });
+  return { values, open, problems, passedOver: unnamed };
+}
+
+function applyMapping(mapping, read, { isComparison = false } = {}) {
   const problems = [];
   const fail = (field, message) => void problems.push({ field, message });
   const { take, leave } = linesOf(mapping, [...read.keys()], fail);
@@ -328,9 +352,9 @@ export function importValues(mapping, read) {
       }
       source.members.forEach((single) => used.has(single) || used.set(single, line));
       const path = line.target(parts);
-      const why = whyNoTarget(path);
+      const why = isComparison && Object.hasOwn(GROUP_TYPES, path[0]) ? undefined : whyNoTarget(path); // Whether the system has the token is asked later.
       if (why) {
-        addReason(source, why);
+        if (!isComparison) addReason(source, why);
         wrong.add(why);
       } else items.push({ line, source, target: path.join("."), group: path[0], unit: line.unit, refer: line.refer });
     }
@@ -338,31 +362,41 @@ export function importValues(mapping, read) {
   }
 
   const imports = importsOf(mapping?.files ?? {}, read);
-  const { settle, resolved } = settler(items, sources, [...imports.values()].find(({ isRead }) => !isRead)?.text);
-  const inTheWay = checkTargets(items, fail);
+  const { settle, resolved } = settler(items, sources, [...imports.values()].find(({ isRead }) => !isRead)?.text, isComparison);
+  const inTheWay = isComparison ? new Set() : checkTargets(items, fail);
   const tokens = Object.create(null);
+  const values = [];
+  const unsettled = new Map(); // In a comparison: from a source to the targets it could not be compared with.
   const made = [];
   for (const item of items) {
     const { source, target } = item;
-    const { reason, type, value } = settle(item);
+    const { reason, type, value, final } = settle(item);
     if (reason !== undefined) {
       addReason(source, reason);
+      if (isComparison) unsettled.set(source, [...(unsettled.get(source) ?? []), target]);
       continue;
     }
     made.push(item);
+    if (isComparison) {
+      values.push({ from: source.from, to: target, css: cssOf({ type, final }), final });
+      continue;
+    }
     if (inTheWay.has(target)) continue;
     const path = target.split(".");
     const group = path.slice(0, -1).reduce((at, name) => (at[name] ??= Object.create(null)), tokens);
     group[path.at(-1)] ??= { $type: type, $value: value, ...(source.about && { $description: source.about }) };
   }
-  if (!made.length) fail("take", "nothing would be taken over");
+  if (!made.length && !isComparison) fail("take", "nothing would be taken over");
+  if (isComparison && !take.length && !problems.length) fail("take", "at least one line is required");
 
+  const others = isComparison ? [...read].flatMap(([file, { passedOver }]) => passedOver.filter((entry) => !imports.get(entry)?.isRead).map((entry) => ({ file, path: entry.path, from: `${file}:${entry.name}`, value: entry.value }))) : [];
+  const unnamed = others.filter((entry) => !leave.some((line) => line.match(entry)));
   const hinted = new Set();
   const isPending = (source) => (reasons.has(source) && !hinted.has(source)) || source.members.some((single) => !used.has(single));
   let pending = sources.filter(isPending); // What a line can still change, so that many wide lines stay quick.
   const left = leaving.map(({ line, values }) => {
     const matches = allMatches(line, pending);
-    if (!matches.length && !(isExact(line) ? exactMatches(line).length : sources.some(line.match))) fail(`${line.at}.from`, `"${line.from}" fits nothing in the files`);
+    if (!matches.length && !(isExact(line) ? exactMatches(line).length : sources.some(line.match)) && !others.some(line.match)) fail(`${line.at}.from`, `"${line.from}" fits nothing in the files`);
     for (const { source } of matches)
       for (const single of source.members) {
         if (used.has(single)) continue;
@@ -380,13 +414,13 @@ export function importValues(mapping, read) {
     const rest = source.members.filter((single) => !isOpen.has(single));
     return (rest.length === source.members.length ? [source] : rest).map(({ from }) => ({ from, to: target }));
   });
-  const open = sources.filter((source) => reasons.has(source)).map((source) => ({ from: source.from, value: source.value, reason: [...reasons.get(source)].join("; ") }));
+  const open = sources.filter((source) => reasons.has(source)).map((source) => ({ from: source.from, value: source.value, reason: [...reasons.get(source)].join("; "), ...(isComparison && { to: unsettled.get(source) ?? [] }) }));
   const passedOver = [...read].flatMap(([file, { passedOver: entries }]) => entries.map((entry) => {
     const { isRead, condition } = imports.get(entry) ?? {};
     return { from: `${file}:${entry.name}`, value: entry.value, why: isRead && condition ? `the values of this file were read without its condition ${condition}` : entry.why };
   }));
   const count = { taken: new Set(made.flatMap(({ source }) => source.members).filter((single) => !isOpen.has(single))).size, left: left.reduce((sum, line) => sum + line.count, 0), open: isOpen.size };
-  return { tokens, count, taken, left, open, problems, resolved: [...resolved.values()], passedOver };
+  return { tokens, values, unnamed, count, taken, left, open, problems, resolved: [...resolved.values()], passedOver };
 }
 
 // A color as its hex code, if that says all of it, so that another notation is no change.
