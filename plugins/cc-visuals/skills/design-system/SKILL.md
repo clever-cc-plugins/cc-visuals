@@ -57,7 +57,7 @@ node "${CLAUDE_SKILL_DIR}/../_shared/scripts/visuals.mjs" <command> --data "${CL
 
 1. Recall learnings. Run `setup` and `setup --pages` and solve what is missing as the contract says.
 2. **What is there?** The first that fits. A registered file whose Summary says "design system" shows which folder to look in; otherwise it is `design-system/`.
-   - **`drafts/audit.md` in any folder of the project:** an audit is unfinished. Call `cc-visuals:design-system-audit`, unless the wish is about another system.
+   - **`drafts/audit.md` in any folder of the project:** if the wish is about that draft, call `cc-visuals:design-system-audit`.
    - **`drafts/change.md`:** a change to a finished system was interrupted, whatever else lies there: `references/changing.md`.
    - **`drafts/basis.md`:** an earlier run was not finished, even if there is an index beside `drafts/`. Read it, and offer to go on there.
    - **A `design-system.json` outside `drafts/`:** the system is finished. Go on by `references/changing.md`.
@@ -113,7 +113,7 @@ If a wish fits none of these skills, such as a sticker, say so and name what a p
 ## Step 8: Finish
 
 1. **Register** `design-system.md` in the project's `CLAUDE.md` under `## Context files`. Keep the columns of an existing table; a new one has Label, File and Summary. The Summary contains the words "design system". It must not contain "design kit". Show the line first.
-2. **Clean up:** search the index, token files, rules, sheets and pages for `drafts/`. What one of them still uses there moves to its final place, and the path with it. Then delete `design-system/drafts/`, with the pictures of others in it, and `design-system/overview/preview/`. Use `rm -r <folder>` as a command of its own, and delete only what this skill made, in earlier runs too, never a file you don't know. Then run `validate` once more.
+2. **Clean up:** search the index, token files, rules, sheets and pages for `drafts/`. What one of them still uses there moves to its final place, and the path with it. Name what goes, then delete `design-system/drafts/`, with the pictures of others in it, and `design-system/overview/preview/`. Use `rm -r <folder>` as a command of its own, and delete only what this skill made, in earlier runs too, never a file you don't know. Then run `validate` once more.
 3. **Deliver:** where the system is, the overview picture with its complete path, what is derived, what is open, and the next step. If old files with these values are in use, offer `/cc-visuals:design-system-audit`, which replaces them or keeps them in line.
 4. Feedback and learnings by the contract, with the tag `[cc-visuals:design-system]`.
 
