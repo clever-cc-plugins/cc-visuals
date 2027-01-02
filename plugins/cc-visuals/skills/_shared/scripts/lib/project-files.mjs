@@ -90,17 +90,29 @@ export function listFiles(root, { only = [], skip = [] } = {}) {
   };
 
   const known = askGit(top);
-  const passed = known?.passed ?? [];
+  const passed = [];
   const all = new Set(known?.files ?? (only.length ? [] : walk(top, "", passed)));
   const reached = new Set([...all].flatMap((file) => placesOf(file.replace(/\/$/, ""))));
   const walked = [...wanted.keys()].filter((place) => !reached.has(place) && place !== ".." && !place.startsWith("../") && !isAbsolute(place));
   for (const place of walked) for (const file of walk(top, place === "." ? "" : place, passed)) all.add(file);
+
+  // Git also names the folders in an ignored one, and those that were searched now because the user named them.
+  const ignored = known?.passed ?? [];
+  const covered = new Set([...walked, ...ignored.filter(({ isSingle }) => !isSingle).map(({ file }) => file)]);
+  passed.push(...ignored.filter(({ file }) => !walked.includes(file) && !placesOf(file).slice(0, -1).some((place) => covered.has(place))));
 
   const skipped = [];
   const straight = new Map(); // Folder -> whether no link leads to it.
   const isStraight = (folder) => {
     if (!straight.has(folder)) straight.set(folder, realpathSync(folder) === folder);
     return straight.get(folder);
+  };
+  const leadsToFile = (link) => {
+    try {
+      return statSync(link).isFile();
+    } catch {
+      return false; // Nobody knows what it is, so it is named.
+    }
   };
   // A submodule or another repository inside ends with "/" or is a folder. Git may also name files that are gone.
   const isFile = (file) => {
@@ -114,7 +126,7 @@ export function listFiles(root, { only = [], skip = [] } = {}) {
       return false;
     }
     const isLink = info.isSymbolicLink() || !isStraight(dirname(path));
-    if (isLink && !isSearched(file) && statSync(path, { throwIfNoEntry: false })?.isFile()) return false; // A picture would not be searched either.
+    if (isLink && !isSearched(file) && leadsToFile(path)) return false; // A picture would not be searched either.
     const why = isLink ? "links are not followed" : info.isDirectory() ? "this is a repository of its own; search it as a project" : undefined;
     if (why) skipped.push({ file, why });
     return !why && info.isFile() && isSearched(file);
@@ -129,9 +141,8 @@ export function listFiles(root, { only = [], skip = [] } = {}) {
   });
 
   const singles = [];
-  const folders = new Set(passed.filter(({ isSingle }) => !isSingle).map(({ file }) => file)); // Git also names the folders in an ignored one.
   for (const { file, why, isSingle } of passed) {
-    if (walked.includes(file) || placesOf(file).slice(1, -1).some((place) => folders.has(place)) || !isMeant(file)) continue;
+    if (!isMeant(file)) continue;
     if (!isSingle) skipped.push({ file, why });
     else if (isSearched(file)) singles.push(file);
   }

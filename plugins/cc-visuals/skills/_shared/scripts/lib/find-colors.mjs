@@ -52,8 +52,29 @@ const FUNCTION = /(?<![\w-])(?:rgb|hsl|oklab|oklch)a?\([^()]{1,100}\)/gi;
 // looks for an element.
 const LINK = /(?:\]\(\s*<?|\burl\(\s*\\?["'\ue000]?|(?<!-)\b(?:href|hx-target|data-(?:bs-)?(?:target|parent))\\?["']?\s*[=:]\s*[{\\]*["'`]{0,2}|\.hash\s*={1,3}\s*["'`]|(?:\bquerySelector(?:All)?|\bclosest|\bmatches|\$)\(\s*["'`])$/i;
 const LINK_TARGET = /\]:\s*<?$/; // As in "[name]: #facade" of Markdown.
-// A name that speaks of a color with the quote behind it, as in backgroundColor: "#fab".
-const OF_A_COLOR = /(?:colou?r|background|fill|stroke|border|shadow)[\w-]*\\?["'`]?\s*(?:[:=]{1,3}|=>)\s*[{(]?\s*(?:\\?["'`]){1,2}$/i;
+// A name that speaks of a color, such as backgroundColor, with the sign behind it and perhaps a type of TypeScript.
+const OF_A_COLOR = /(?:[Cc]olou?r|COLOU?R|[Bb]ackground|BACKGROUND|(?<![A-Za-z])fill(?!ed)|Fill(?!ed)|FILL|[Ss]troke|STROKE|[Bb]order|BORDER|[Ss]hadow|SHADOW)[\w-]*["'`]?\s*(?::\s*\w+\s*=|=>|[:=]{1,3})\s*[{(]?/g;
+// What can stand before a selector in the text of a script, and the block behind it. {alpha:02x} is a value of Python.
+const [BEFORE_SELECTOR, BLOCK] = [/(?:^|["'`},>\n])\s*$/, /^(?:\s+\{\s*\}|\s*\{\s*[a-z-]{3,}\s*:(?:\s|#|[a-z]{3}))/i];
+
+// Whether a place belongs to the value behind such a name: `line` is what stands before it. The value ends with a comma,
+// a semicolon or another name, unless these stand in a text or in brackets.
+function isOfAColor(line, after) {
+  const plain = line.replaceAll("\\", "");
+  const name = [...plain.matchAll(OF_A_COLOR)].at(-1);
+  if (!name) return false;
+  const value = plain.slice(name.index + name[0].length).replace(/[=!<>]==?|=>/g, "  ");
+  let [quote, depth] = ["", 0];
+  for (let i = 0; i < value.length; i++) {
+    const sign = value[i];
+    if (quote) quote = sign === quote ? "" : quote;
+    else if (/["'`\ue000]/.test(sign) && !/\w/.test(value[i - 1] ?? "")) quote = sign; // Not in "it's".
+    else if (sign === "(" || sign === "[") depth++;
+    else if (sign === ")" || sign === "]") depth--;
+    else if (/[;{}]/.test(sign) || (/[,=]/.test(sign) && depth <= 0)) return false;
+  }
+  return quote !== "" || /^\s*;/.test(after); // Or it is CSS in a text, such as "color: #fab;".
+}
 
 function isHexColor(text, { 0: code, 1: digits, index }, extension, kind) {
   const isCss = kind === "css" || kind === "style";
@@ -61,19 +82,20 @@ function isHexColor(text, { 0: code, 1: digits, index }, extension, kind) {
   if (isEncoded && !isCss) return false;
   const near = text.slice(Math.max(0, index - 60), index);
   const before = isEncoded ? near.replace(/%2[27]/g, '"').replace(/%3d/gi, "=") : near;
-  const after = text.slice(index + code.length, index + code.length + 10);
+  const after = text.slice(index + code.length, index + code.length + 40);
   if (LINK.test(before) || (extension === ".md" && LINK_TARGET.test(before))) return false;
-  if (/^[a-f]/i.test(digits) && (isCss ? /^[.:][a-z-]/i : /^\s*\{(?![{%])/).test(after)) return false; // The name of an element, which never begins with a digit.
-  const isValue = isCss || (kind !== "comment" && OF_A_COLOR.test(before) && /^\\?["'`]/.test(after));
+  if (/^[a-f]/i.test(digits) && (isCss ? /^[.:][a-z-]/i.test(after) : BEFORE_SELECTOR.test(before) && BLOCK.test(after))) return false; // The name of an element, which never begins with a digit.
   const hasLetter = /[a-f]/i.test(digits);
-  if (digits.length === 8 && !hasLetter) return isValue; // Elsewhere it is a date or an order.
+  const isValue = () => isCss || (kind !== "comment" && isOfAColor(text.slice(Math.max(0, index - LONGEST_LINE), index).split("\n").at(-1), after));
+  if (digits.length === 8 && !hasLetter) return isValue(); // Elsewhere it is a date or an order.
   if (digits.length > 5) return hasLetter || !(before.endsWith("[") && /^\][([]/.test(after)); // [#123456](…) is a ticket.
-  if (isValue) return true;
+  if (isValue()) return true;
   if (!PAGES.includes(extension)) return false;
   if (kind === "script") return hasLetter || /["'`]$/.test(before);
   return kind === "tag" && /["'`\ue000=([:;,]\s*$/.test(before); // "Room #b2b" in a title is none.
 }
 
+const LONGEST_LINE = 200; // Before a code, to find the name that it belongs to.
 const LONGEST_VALUE = 1000;
 // Variables of CSS, Sass and Less that hold fonts.
 const FONT_VARIABLE = /(?<![\w$@-])((?:--|[$@])[\w-]{0,60}font[\w-]{0,60})\s{0,9}:/gi;
@@ -187,8 +209,8 @@ export function familyNames(written, isShort = false) {
 }
 
 // An attribute, or a name in JSON or a script, with a text or a list of texts.
-const FAMILY_NAME = /(?<![\w-])(?:font-family(?:\s{0,9}=|\\?["']\s{0,9}(?::|=>))|font_?family\\?["']?\s{0,9}(?:[:=]|=>))\s{0,9}(?:\{\s{0,9})?(\[\s{0,9})?\\?(["'`])/gi;
-const SETTINGS = /feature|variation|setting/i; // "ss01" in them is no font.
+const FAMILY_NAME = /(?<![\w-])(?:font-family(?:\s{0,9}=|\\?["']\s{0,9}(?::|=>))|font_?family\\?["']?\s{0,9}(?:[:=]|=>))\s{0,9}(?:\{\s{0,9})?(\[\s{0,99})?\\?(["'`])/gi;
+const SETTINGS = /feature|variation|setting|-(?:src|path|url|file|weight|size|style)$/i; // A text in them, such as "ss01", is no font.
 
 // Whether the value of a variable is a list of families: it begins with a quote or ends with a generic one.
 const isFamilyList = (value) => /^\s*["'\ue000]/.test(value) || GENERIC.test(value.replace(/!\s*[a-z]+\s*$/i, "").split(",").at(-1).trim());

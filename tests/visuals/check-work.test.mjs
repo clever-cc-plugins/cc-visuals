@@ -113,8 +113,20 @@ test("short codes in scripts and data count behind a name of a color", () => {
     ["plot(color='#fab', label='#123')", ".py", ["#ffaabb"]],
     ["<?php $a = ['color' => '#fab'];", ".php", ["#ffaabb"]],
     [`<b :style="{ color: '#fab' }">`, ".vue", ["#ffaabb"]],
+    ['f"linear-gradient(#e63946 {a}%, #1d4b5c {b}%)" f"#e63946{alpha:02x}" f"#e63946{}"', ".py", ["#e63946", "#1d4b5c", "#e63946", "#e63946"]],
+    ["'#fbfaf7 {y}'", ".js", ["#fbfaf7"]],
+    ['"#facade {}" + ".a{top:0} #facade{color:red}"', ".js", []],
     ['s = "#facade { top: 0 }"; t = "#1d4b5c {ink}"', ".js", ["#1d4b5c"]],
-    ['document.querySelector("#add"); color: "see #123"; color = "#123 is open"', ".js", []],
+    ["border: '1px solid #ccc'; boxShadow = \"0 1px 2px #abc\"", ".js", ["#cccccc", "#aabbcc"]],
+    ["a = { background: 'linear-gradient(#fab, #123)', color: dark === 1 ? '#fab' : '#123', id: '#add' }", ".jsx", ["#ffaabb", "#112233", "#ffaabb", "#112233"]],
+    ['const color: string = "#456"; const areaFill = `${a ? "#abc" : b}`', ".ts", ["#445566", "#aabbcc"]],
+    ['colors: ["#fab", "#123"], ids: ["#add"]', ".ts", ["#ffaabb", "#112233"]],
+    ["p = styled.p`\n  color: #fab;\n`", ".js", ["#ffaabb"]],
+    ["<script>el.innerHTML='<p style=\"color:#123;\">'</script>", ".html", ["#112233"]],
+    ['a = { color: red, id: "#add" }; color = a; id = "#add"; <p stroke="none" id="#add">', ".jsx", []],
+    ['{ "fulfilledBy": "#123", "unfilled": "#456", "color": "red", "issue": "#123" }', ".json", []],
+    ["The border: it's #123 that we need", ".md", []],
+    ['border = document.querySelector("#add"); color: "#123"', ".js", ["#112233"]],
   ]);
   each(families, [
     ['a = { fontFamily: "Inter, sans-serif" }; b = <p fontFamily=\'Lora\'>; c.fontFamily = `Gill Sans`; d = { fontFamily: ["Open Sans", "serif"] }', ".jsx", ["Inter", "Lora", "Gill Sans", "Open Sans"]],
@@ -211,6 +223,8 @@ test("font families are read one by one", () => {
   ]);
   each(families, [
     [":root { --font: 'Lora', serif; --font-body: Inter, sans-serif; --font-size: 12px; --font-alias: var(--x); --x: 'Gill Sans', serif; --font-feature-settings: 'ss01' }", ".css", ["Lora", "Inter"]],
+    [":root { --font-src: 'x.woff2'; --font-path: 'fonts'; --font-weight: 'bold'; --font-display: 'Lora' }", ".css", ["Lora"]],
+    [`fontFamily: [\n${" ".repeat(20)}"Inter"]`, ".js", ["Inter"]],
     ["$font-body: Lora, serif !default;", ".scss", ["Lora"]],
     ["Use font-family: Lora for text; really. In CSS:\n\n  font-family: Inter;\n", ".md", ["Inter"]],
   ]);
@@ -302,6 +316,10 @@ test("with Git the ignored files are left out, also in a folder of a repository"
   const { files, skipped } = listFiles(project);
   assert.deepEqual([files, skipped.map(({ file }) => file)], [[...sorted, "dist/kept.css"], ["a.out.css and 1 more file", "node_modules", "out"]]);
   assert.deepEqual(listFiles(project, { only: ["out"] }), { files: ["out/a.css", "out/in/a.css"], skipped: [] }, "named by the user");
+  write(project, { "out/dist/a.css": "" });
+  for (const only of [["out"], ["out/in", "out/dist/..", "out"]]) assert.deepEqual(listFiles(project, { only }).skipped.map(({ file }) => file), ["out/dist"]);
+  write(project, { "out/in/build/a.css": "" });
+  assert.deepEqual(listFiles(project, { only: ["out/in"] }).skipped.map(({ file }) => file), ["out/in/build"]);
   assert.deepEqual(listFiles(project, { only: ["dist"], skip: [join(project, "out")] }), { files: ["dist/kept.css"], skipped: [] });
 });
 
@@ -356,6 +374,22 @@ test("a folder that cannot be opened and a name that cannot be read are named, w
     chmodSync(join(project, "locked"), 0o755);
   }
   assert.equal(readdirSync(project).length, 3);
+});
+
+test("a link that cannot be followed is named, and the search goes on", { skip: process.getuid?.() === 0 || process.platform !== "linux" }, () => {
+  const project = write(tempDir(), { "a.css": "", "locked/x.png": "" });
+  symlinkSync("loop.png", join(project, "loop.png"));
+  symlinkSync(join(project, "locked/x.png"), join(project, "l.png"));
+  chmodSync(join(project, "locked"), 0);
+  try {
+    for (const withGit of [false, true]) {
+      if (withGit) git(project, "init", "-q");
+      const { files, skipped } = listFiles(project);
+      assert.deepEqual([files, skipped.map(({ file }) => file)], [["a.css"], ["l.png", "locked", "loop.png"]], `Git: ${withGit}`);
+    }
+  } finally {
+    chmodSync(join(project, "locked"), 0o755);
+  }
 });
 
 test("a repository that the user names, and links to pictures, are named once or not at all", () => {
@@ -420,7 +454,7 @@ test("values that all differ and are deeply nested are read in one go", () => {
 });
 
 test("no content of a large file makes the search slow", () => {
-  const parts = ["#", "#facade ", "a{color:#abc;font:12px/1 Foo}", "rgb(", "rgb(1,", "/*", "// ", '"', "'", '\\"', "<a ", "<style>", "<style>/*</style>", "<a style='", "<!--", "font-family:", 'font-family="', "font-family:'", "color:red", "color: ", "a-", "fill=", "{", "url(", "&quot;", " ", "\n", "font-family: 1px ", "<a ='", "<a ={", "<a ={>", "<a =\"x' ='", "#{", "--font", "fontFamily:['", "%23", "<script>"];
+  const parts = ["#", "#facade ", "a{color:#abc;font:12px/1 Foo}", "rgb(", "rgb(1,", "/*", "// ", '"', "'", '\\"', "<a ", "<style>", "<style>/*</style>", "<a style='", "<!--", "font-family:", 'font-family="', "font-family:'", "color:red", "color: ", "a-", "fill=", "{", "url(", "&quot;", " ", "\n", "font-family: 1px ", "<a ='", "<a ={", "<a ={>", "<a =\"x' ='", "#{", "--font", "fontFamily:['", "%23", "<script>", "color:'#abc ", "#abc {"];
   for (const part of parts)
     for (const extension of [".css", ".html", ".js"]) {
       const text = part.repeat(Math.floor((512 * 1024) / part.length));
