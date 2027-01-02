@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkWork } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-work.mjs";
@@ -64,6 +64,92 @@ test("a color whose name only sounds like a link is a color", () => {
   ]);
 });
 
+test("a style counts although its tag holds a > before", () => {
+  each(hexes, [
+    ['<div class="[&>p]:mt-2" style="color:#123">', ".html", ["#112233"]],
+    ['<p title="a > b" style="background:red">', ".html", ["#ff0000"]],
+    ['<b @click="() => go()" style="color:#fab">', ".vue", ["#ffaabb"]],
+    ['<b on:click={() => { x }} style="color:#fab">', ".svelte", ["#ffaabb"]],
+    ['<div class="<?= $c ?>" style="color:#123">', ".php", ["#112233"]],
+    ["<p style=color:#123>", ".html", ["#112233"]],
+    ["<script>if (a <b) say(`it's`)</script><p style='color:#123'>", ".html", ["#112233"]],
+    ["a <b it's <p style='color:#123'>", ".html", ["#112233"]],
+    ["<script>for(i=0;i<n;i++){e.style.cssText='color:red;'}</script>", ".html", ["#ff0000"]],
+    ["<style-guide><p>Ticket #123</p></style-guide>", ".html", []],
+  ]);
+});
+
+test("signs in comments, texts and brackets end nothing in a style sheet", () => {
+  each(hexes, [
+    [":root { --ink: #e63946 /* {color.ink} */; --b: #1d4b5c; }", ".css", ["#e63946", "#1d4b5c"]],
+    [".a { color: #e63946 // {x}\n}", ".scss", ["#e63946"]],
+    ['.a{background:#e63946 url("data:image/svg+xml,<svg><style>.b{top:0}</style></svg>")}', ".css", ["#e63946"]],
+    ['.b{background:#1d4b5c url("a{b.png")}', ".css", ["#1d4b5c"]],
+    [".box(@c: #e63946) { color: @c }", ".less", ["#e63946"]],
+    ["#facade /* } */ .b { top:0 }", ".css", []],
+    ["#facade .b-#{$i} { top: 0 } .c { #facade.mix(); }", ".scss", []],
+    ["a { border: 1px solid /* accent */ red }", ".css", ["#ff0000"]],
+    ["@include box(1px) { --x: 1 } #1d4b5c { }", ".css", ["#1d4b5c"]],
+    ["@import url( //x.org/a.css ); a{color:#abc}", ".css", ["#aabbcc"]],
+  ]);
+  each(families, [
+    ["a { font-family: /* body */ Lora, serif }", ".css", ["Lora"]],
+    ["a { font-family: Lora, /* fallback; */ Georgia, serif }", ".css", ["Lora", "Georgia"]],
+  ]);
+});
+
+test("quotes that are written as numbers are quotes", () => {
+  each(families, [
+    ['<p style="font-family:&#x27;Gill Sans&#x27;, Lora, serif">', ".html", ["Gill Sans", "Lora"]],
+    ["<p style='font-family:&#x22;Gill Sans&#X22;, &#039;Lora&#039;'>", ".html", ["Gill Sans", "Lora"]],
+  ]);
+  each(hexes, [['<rect style="fill:url(&#x27;#facade&#x27;)"/>', ".svg", []]]);
+});
+
+test("short codes in scripts and data count behind a name of a color", () => {
+  each(hexes, [
+    ['a = { color: "#fab", backgroundColor: \'#123\' }; b.fill = `#456`; <p stroke="#789" fill={"#abc"}>', ".tsx", ["#ffaabb", "#112233", "#445566", "#778899", "#aabbcc"]],
+    ['{ "borderTop": "#fab", "issue": "#123", "css": "{\\"color\\": \\"#456\\"}" }', ".json", ["#ffaabb", "#445566"]],
+    ["plot(color='#fab', label='#123')", ".py", ["#ffaabb"]],
+    ["<?php $a = ['color' => '#fab'];", ".php", ["#ffaabb"]],
+    [`<b :style="{ color: '#fab' }">`, ".vue", ["#ffaabb"]],
+    ['s = "#facade { top: 0 }"; t = "#1d4b5c {ink}"', ".js", ["#1d4b5c"]],
+    ['document.querySelector("#add"); color: "see #123"; color = "#123 is open"', ".js", []],
+  ]);
+  each(families, [
+    ['a = { fontFamily: "Inter, sans-serif" }; b = <p fontFamily=\'Lora\'>; c.fontFamily = `Gill Sans`; d = { fontFamily: ["Open Sans", "serif"] }', ".jsx", ["Inter", "Lora", "Gill Sans", "Open Sans"]],
+    ["fontFamily: bodyFont, fontFamily: '{font.body}'", ".ts", []],
+  ]);
+});
+
+test("short codes in a page count in attributes, styles and scripts only", () => {
+  each(hexes, [
+    ["<p>Ticket #a12, room #b2b, channel #cafe and \"#123\"</p><p title='Room #b2b'>", ".html", []],
+    ['<td bgcolor="#abc"><td bgcolor=#123><stop stop-color="#def"/>', ".html", ["#aabbcc", "#112233", "#ddeeff"]],
+    [`<a :href="'#facade'"><b hx-target="#facade"><b data-parent="#facade">`, ".html", []],
+  ]);
+});
+
+test("eight digits without a letter are a color only where a color stands", () => {
+  each(hexes, [
+    ["Order #20270102", ".md", []],
+    ["<p>Order #20270102</p>", ".html", []],
+    ["/* order #20270102 */ a { color: #20270102 }", ".css", ["#202701"]],
+    ['{ "color": "#20270102", "order": "#20270103" }', ".json", ["#202701"]],
+  ]);
+});
+
+test("colors in a drawing inside of CSS are found", () => {
+  each(hexes, [
+    [`a { background: url("data:image/svg+xml,%3Csvg fill='%23e63946' stroke=%22%23abc%22 filter='url(%23facade)'%3E%3Cuse href='%23facade'/%3E%3C/svg%3E") }`, ".css", ["#e63946", "#aabbcc"]],
+    ["[x](https://example.org/?q=%23facade) '%23facade'", ".md", []],
+  ]);
+});
+
+test("what is fully transparent paints nothing", () => {
+  each(hexes, [["a { color: rgba(0,0,0,0); fill: #0000; stroke: #00000000; top: rgb(0 0 0 / 1%) }", ".css", ["#000000"]]]);
+});
+
 test("the name of an element in a style sheet is no color", () => {
   each(hexes, [
     ["#facade { color: #abc } #add:hover, #cafe .x > b { margin: 0 }", ".css", ["#aabbcc"]],
@@ -92,7 +178,7 @@ test("colors in all notations, with their text and line", () => {
   each(hexes, [
     ["hsl(0 100% 50%) oklch(1 0 0) oklab(0 0 0 / 50%) rgb(\n  1,\n  2, 3)", ".py", ["#ff0000", "#ffffff", "#000000", "#010203"]],
     ["rgb(var(--x)) rgb(1, 2) my-rgb(1,2,3) rgb(1 2 3", ".css", []],
-    ["<p style='border:1px solid #123'>#abc</p><script>x = '#123'</script>", ".html", ["#112233", "#aabbcc", "#112233"]],
+    ["<p style='border:1px solid #123'>#abc</p><script>x = '#123'</script>", ".html", ["#112233", "#112233"]],
     ["<style>a { color: #abc }</style><script>x = '#abc'</script>", ".vue", ["#aabbcc"]],
     ["linear-gradient(#ffffff,#000000)", ".ts", ["#ffffff", "#000000"]],
   ]);
@@ -122,6 +208,11 @@ test("font families are read one by one", () => {
     ['{ "font-family": "Inter, sans-serif", "font-size": "12px", "css": "a{}\\nfont-family: Lora;" }', ".json", ["Inter", "Lora"]],
     ["font-family: Inter\nsize: 1", ".yaml", ["Inter"]],
     ["The font-family: we like Inter.\nUse `font-family: Lora`.", ".md", ["Lora"]],
+  ]);
+  each(families, [
+    [":root { --font: 'Lora', serif; --font-body: Inter, sans-serif; --font-size: 12px; --font-alias: var(--x); --x: 'Gill Sans', serif; --font-feature-settings: 'ss01' }", ".css", ["Lora", "Inter"]],
+    ["$font-body: Lora, serif !default;", ".scss", ["Lora"]],
+    ["Use font-family: Lora for text; really. In CSS:\n\n  font-family: Inter;\n", ".md", ["Inter"]],
   ]);
   assert.deepEqual(familiesIn("a {\n font-family: Inter }", ".css"), [{ family: "Inter", line: 2 }]);
 });
@@ -194,7 +285,10 @@ const sorted = ["UP.HTML", "__proto__.css", "a b/ü.css", "b.css"];
 
 test("without Git all files but those of packages and builds are listed", () => {
   const dir = write(tempDir(), { ...names, "node_modules/a.css": "", "dist/a.css": "", "c/vendor/a.css": "", "c/.venv/a.py": "" });
-  assert.deepEqual(listFiles(dir), { files: sorted, skipped: [] });
+  const { files, skipped } = listFiles(dir);
+  assert.deepEqual([files, skipped.map(({ file }) => file)], [sorted, ["c/.venv", "c/vendor", "dist", "node_modules"]]);
+  const asked = listFiles(dir, { only: ["dist", "c/vendor/a.css"] });
+  assert.deepEqual(asked, { files: ["c/vendor/a.css", "dist/a.css"], skipped: [] }, "named by the user");
 });
 
 test("with Git the ignored files are left out, also in a folder of a repository", () => {
@@ -204,7 +298,11 @@ test("with Git the ignored files are left out, also in a folder of a repository"
   const project = write(join(repository, "p"), names);
   git(repository, "add", "p/b.css", "p/gone.css");
   rmSync(join(project, "gone.css"));
-  assert.deepEqual(listFiles(project), { files: [...sorted, "dist/kept.css"], skipped: [] });
+  write(project, { "out/a.css": "", "out/in/.gitignore": "*", "out/in/a.css": "", "b.out.css": "", ".gitignore": "out/\n" });
+  const { files, skipped } = listFiles(project);
+  assert.deepEqual([files, skipped.map(({ file }) => file)], [[...sorted, "dist/kept.css"], ["a.out.css and 1 more file", "node_modules", "out"]]);
+  assert.deepEqual(listFiles(project, { only: ["out"] }), { files: ["out/a.css", "out/in/a.css"], skipped: [] }, "named by the user");
+  assert.deepEqual(listFiles(project, { only: ["dist"], skip: [join(project, "out")] }), { files: ["dist/kept.css"], skipped: [] });
 });
 
 test("a project that a repository around it ignores is searched as well", () => {
@@ -240,6 +338,33 @@ test("links and repositories inside are named, not followed", () => {
   const plain = write(tempDir(), { "a.css": "" });
   symlinkSync(outside, join(plain, "moved"));
   assert.deepEqual([listFiles(plain).files, listFiles(plain).skipped.map(({ file }) => file)], [["a.css"], ["moved"]]);
+});
+
+test("a folder that cannot be opened and a name that cannot be read are named, with and without Git", { skip: process.getuid?.() === 0 || process.platform !== "linux" }, () => {
+  const repository = tempDir();
+  const project = write(join(repository, "p"), { "a.css": "", "locked/b.css": "" });
+  const odd = Buffer.concat([Buffer.from(`${project}/bad`), Buffer.from([0xff]), Buffer.from(".css")]);
+  writeFileSync(odd, "");
+  chmodSync(join(project, "locked"), 0);
+  try {
+    for (const withGit of [false, true]) {
+      if (withGit) git(repository, "init", "-q");
+      const { files, skipped } = listFiles(project);
+      assert.deepEqual([files, skipped.map(({ file }) => file)], [["a.css"], ["bad\ufffd.css", "locked"]], `Git: ${withGit}`);
+    }
+  } finally {
+    chmodSync(join(project, "locked"), 0o755);
+  }
+  assert.equal(readdirSync(project).length, 3);
+});
+
+test("a repository that the user names, and links to pictures, are named once or not at all", () => {
+  const project = write(tempDir(), { "a.css": "", "x.png": "", "inner/c.css": "" });
+  git(project, "init", "-q");
+  git(join(project, "inner"), "init", "-q");
+  symlinkSync(join(project, "x.png"), join(project, "y.png"));
+  assert.deepEqual(listFiles(project).skipped.map(({ file }) => file), ["inner"]);
+  assert.deepEqual(listFiles(project, { only: ["inner"] }).skipped.map(({ file }) => file), ["inner"]);
 });
 
 test("only and skip narrow the list, and a place without files is named", () => {
@@ -282,8 +407,20 @@ test("2,000 files are searched in less than 20 seconds", async () => {
   assert.ok(performance.now() - start < 20_000, `${performance.now() - start} ms`);
 });
 
+test("values that all differ and are deeply nested are read in one go", () => {
+  const values = [(i) => `${"a".repeat(300)}${i}${"a(".repeat(150)}${")".repeat(150)}`, (i) => `${"1px ".repeat(240)}${i}`, (i) => `${"font".repeat(200)}${i}`];
+  for (const value of values)
+    for (const extension of [".css", ".js"])
+      for (const property of ["font-family", "font", "--font"]) {
+        const text = Array.from({ length: 300 }, (_, i) => `${property}: ${value(i)};`).join("");
+        const start = performance.now();
+        familiesIn(text, extension);
+        assert.ok(performance.now() - start < 1500, `${property}: ${text.slice(0, 40)} in ${extension}: ${Math.round(performance.now() - start)} ms`);
+      }
+});
+
 test("no content of a large file makes the search slow", () => {
-  const parts = ["#", "#facade ", "a{color:#abc;font:12px/1 Foo}", "rgb(", "rgb(1,", "/*", "// ", '"', "'", '\\"', "<a ", "<style>", "<style>/*</style>", "<a style='", "<!--", "font-family:", 'font-family="', "font-family:'", "color:red", "color: ", "a-", "fill=", "{", "url(", "&quot;", " ", "\n", "font-family: 1px "];
+  const parts = ["#", "#facade ", "a{color:#abc;font:12px/1 Foo}", "rgb(", "rgb(1,", "/*", "// ", '"', "'", '\\"', "<a ", "<style>", "<style>/*</style>", "<a style='", "<!--", "font-family:", 'font-family="', "font-family:'", "color:red", "color: ", "a-", "fill=", "{", "url(", "&quot;", " ", "\n", "font-family: 1px ", "<a ='", "<a ={", "<a ={>", "<a =\"x' ='", "#{", "--font", "fontFamily:['", "%23", "<script>"];
   for (const part of parts)
     for (const extension of [".css", ".html", ".js"]) {
       const text = part.repeat(Math.floor((512 * 1024) / part.length));
