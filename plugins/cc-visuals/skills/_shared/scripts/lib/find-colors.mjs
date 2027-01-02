@@ -173,10 +173,11 @@ function callAt(text, index) {
   }
   return undefined;
 }
-// Whether a text is one color in a notation that cannot be compared, such as lab(50% 40 59).
+// Whether a text that is meant as a color is one in a notation that cannot be compared, such as lab(50% 40 59). It takes
+// everything that colorsIn gives without a `hex`.
 export function isUnreadColor(text) {
   const color = text.trim().replace(/\s+/g, " ");
-  return [...color.matchAll(CALL_IN_TEXT)][0]?.index === 0 && callAt(color, 0) === color && !parseColor(color);
+  return color.search(CALL) === 0 && callAt(color, 0) === color && !parseColor(color);
 }
 function* unreadColors({ text, code, regions }) {
   const regionAt = regionFinder(regions);

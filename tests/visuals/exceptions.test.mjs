@@ -289,7 +289,8 @@ test("what the reader passes over is named if it looks like a value", async () =
   only(await run('a:\n  $type: color\n  $value: "#1d4b5c"\n  $extensions:\n    mode:\n      dark: "#ff0000"\n', { file: "c.yaml" }), "copy-uncovered", "warn", /\$extensions/, /#ff0000/);
   assert.deepEqual((await run(json({ tool: { id: "a1", order: 3, hidden: false } }))).findings, []);
   assert.deepEqual((await run(json({ mode: { dark: "#ff0000" } }), { leave: [{ from: "a.$extensions", why: "The night mode of the app" }] })).findings, []);
-  assert.deepEqual((await run(json({ mode: { dark: "#ff0000" } }), { values: [{ value: "#ff0000", in: ["../c.json"], why }] })).findings.filter(({ code }) => code !== "exception-gone"), []);
+  assert.deepEqual((await run(json({ mode: { dark: "red" } }), { values: [{ value: "#ff0000", in: ["../c.json"], why }] })).findings, [], "needed there, so not gone");
+  assert.deepEqual((await run(json({ mode: { dark: "#ff0000" } }), { values: [{ value: "#ff0000", in: ["../c.json"], why }] })).findings, []);
 });
 
 test("an import of a style sheet that the mapping does not name is no equal copy", async () => {
@@ -323,6 +324,18 @@ test("white and black by name, and colors that cannot be compared", async () => 
   only(await colored('c = "#1d4b5c"; d = "lab(50% 40 59.5)"', river, { file: "a.js" }), "copy-uncovered", "warn", /a\.js:1/, /cannot be compared/);
   assert.deepEqual((await colored('c = "#1d4b5c"; d = lab(x); e = color(d); f = rgb(r, g, b)', river, { file: "a.js" })).findings, [], "calls of a script");
   assert.deepEqual((await colored("a{color:#1d4b5c;background:rgb(0 0 0 / 0);fill:transparent}", river)).findings, [], "nothing is painted");
+});
+
+test("whatever a finding tells to accept can be accepted", async () => {
+  const river = { "#1d4b5c": "color.river" };
+  for (const [file, color] of [["a.scss", "rgba($river, .5)"], ["a.scss", "rgba(#1d4b5c, .5)"], ["a.less", "rgb(@r, @g, @b)"], ["a.css", "color(--profile 1 0 0)"], ["a.css", "color-mix(in srgb, var(--a) 50%, lab(50% 40 59))"], ["a.css", "hsl(from var(--a) h s l)"], ["a.css", "lab(var(--l) 0 0)"]]) {
+    const text = `a { color: #1d4b5c; background: ${color} }`;
+    const found = (await colored(text, river, { file })).findings.filter(({ detail }) => /cannot be compared/.test(detail));
+    assert.equal(found.length, 1, color);
+    const value = found[0].detail.match(/^The color (.*) is not compared/)[1];
+    const result = await colored(text, river, { file, values: [{ value, in: [`../${file}`], why }] });
+    assert.deepEqual(result.findings.filter(({ detail }) => !/#1d4b5c/.test(detail) || /cannot be compared/.test(detail)), [], color);
+  }
 });
 
 test("rounding is no excuse for another color", async () => {

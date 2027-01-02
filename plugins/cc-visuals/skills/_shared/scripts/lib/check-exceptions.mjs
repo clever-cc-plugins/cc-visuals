@@ -99,7 +99,12 @@ export function checkExceptions(system, { files, values }) {
 
   const [knownHexes, knownFamilies] = [knownColors(tokens), knownFonts(system)];
   const accepted = Map.groupBy(values, ({ value }) => acceptedKey(value));
-  const isAccepted = (value, path) => (accepted.get(acceptedKey(value)) ?? []).some(({ fits }) => fits(shown(path)));
+  const used = new Set(); // Accepted values that a copy needs are not gone, in whatever notation they stand there.
+  const isAccepted = (value, path) => {
+    const entry = (accepted.get(acceptedKey(value)) ?? []).find(({ fits }) => fits(shown(path)));
+    if (entry) used.add(entry.at);
+    return entry !== undefined;
+  };
 
   let isDeviation;
   // Names a value that is not the one of its token. `isEqual` compares it with any token, and `place` is its name or its color.
@@ -216,7 +221,7 @@ export function checkExceptions(system, { files, values }) {
   for (const entry of present) if (entry.colors) compareByColors(entry);
   for (const [path, { file, isEqual, known }] of copies) if (isEqual && !known.size) add("copy-uncovered", "warn", file, 'Nothing in this file is compared with a token, so nobody would notice a change. Add lines for its values, or make it "unread" if it holds none of the system.', [path]);
 
-  addLostValues(values, root, add);
+  addLostValues(values, root, used, add);
 
   const unread = present.filter(({ kind }) => kind === "unread");
   if (unread.length) add("exception-unread", "warn", `${unread.length} file${unread.length > 1 ? "s" : ""}`, `The tool cannot compare these, so somebody has to look at them: ${unread.map(({ file, asOf }) => `${file} (${asOf ?? "no date"})`).join(", ")}. Look at each or at a picture of it, and write today's date into "asOf" afterwards.`);
@@ -225,14 +230,14 @@ export function checkExceptions(system, { files, values }) {
 
 // Names the accepted values that stand nowhere at their places. Each file is read once, for all values that are still looked
 // for in it.
-function addLostValues(values, root, add) {
+function addLostValues(values, root, used, add) {
   const wanted = new Map(); // From a file to the values.
   const looked = values.flatMap(({ at, value, places, why }) => {
     const { files: listed, skipped } = listFiles(root, { only: places.map(({ start }) => start) });
     const empty = places.filter(({ fits }) => !listed.some(fits));
     for (const { at: field, pattern } of empty) add("exception-gone", "warn", value, `${field}: "${pattern}" fits no file that is searched for colors and fonts. Correct the place, or take it out.`);
     if (empty.length === places.length) return [];
-    const entry = { at, value, places, why, key: acceptedKey(value), isFound: false, unread: skipped.filter(({ why: reason }) => !/^nothing to search/.test(reason)).map(({ file }) => file) };
+    const entry = { at, value, places, why, key: acceptedKey(value), isFound: used.has(at), unread: skipped.filter(({ why: reason }) => !/^nothing to search/.test(reason)).map(({ file }) => file) };
     for (const file of listed) if (places.some(({ fits }) => fits(file))) wanted.set(file, [...(wanted.get(file) ?? []), entry]);
     return [entry];
   });
