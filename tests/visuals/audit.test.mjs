@@ -57,6 +57,21 @@ test("the section of a code is named, also for a value that was rejected", async
   assert.match(findings[1].detail, /"Open points"/);
 });
 
+test("the section is found in every form of document", async () => {
+  const sectionsIn = async (text) => (await check({ index: (json) => json.rules.push("more.md"), files: { "design-system/more.md": text } })).map(({ detail }) => detail.match(/section "([^"]*)"/)?.[1]);
+  assert.deepEqual(await sectionsIn("## Color\n\n#ff0000\n\n### Links\n\n#ff0000\n\n## Decisions\n\n#ff0000\n"), ["Color", "Color > Links", "Decisions"]);
+  assert.deepEqual(await sectionsIn("# Color\n\n#ff0000\n\n# Decisions\n\n#ff0000\n"), ["Color", "Decisions"]);
+  assert.deepEqual(await sectionsIn("\ufeff# Brand\r\n\r\n## Color ##\r\n\r\n#ff0000\r\n"), ["Color"]);
+  assert.deepEqual(await sectionsIn("# Decisions\n\n#ff0000\n"), ["Decisions"]);
+  assert.deepEqual(await sectionsIn("#ff0000\n"), [undefined]);
+});
+
+test("a heading full of spaces does not make the check slow", async () => {
+  const start = Date.now();
+  await check({ rules: `\n## a${" ".repeat(200_000)}b\n` });
+  assert.ok(Date.now() - start < 2000);
+});
+
 test("other notations of a token, and codes that are accepted, are no finding", async () => {
   const rules = "\nRiver is rgb(29 75 92) or hsl(196 52% 24%) or #1d4b5c80. The partner has #ff0000.\n";
   const exceptions = { values: [{ value: "#FF0000", in: ["design-system.md"], why: "Color of a partner" }] };
@@ -247,6 +262,9 @@ test("a color in the answer says where it is and, if it differs, how it is writt
   const [red, green] = json.work.colors;
   assert.deepEqual([red.hex, red.written, red.folders], ["#ff0000", [...forms.slice(0, 5), "and 2 more"], ["b (7)"]]);
   assert.deepEqual([green.hex, green.written, green.folders, green.places], ["#00ff00", undefined, ["a (1)"], ["a/a.css:1"]]);
+  assert.match(green.nearest, /^color\.\w+ #[0-9a-f]{6}, \d+(?:\.\d)? away$/);
+  const spread = await audit(ferry({ files: Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [`${name}/a.css`, "p { color: #ff0000 }"])) }));
+  assert.deepEqual([spread.json.work.colors[0].places, spread.json.work.colors[0].folders], [["a/a.css:1", "b/a.css:1"], ["a (1)", "b (1)", "c (1)"]]);
 });
 
 test("long lists are cut with the number of the rest, and --out has everything", async () => {

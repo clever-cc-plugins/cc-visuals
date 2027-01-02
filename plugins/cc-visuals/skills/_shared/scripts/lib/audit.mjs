@@ -13,7 +13,7 @@ import { listFiles } from "./project-files.mjs";
 
 export const PARTS = ["system", "exceptions", "work"];
 const MOST_SHOWN = 50; // Of each list, and of the findings with the same code.
-const MOST_WRITTEN = 5;
+const [MOST_WRITTEN, MOST_PLACES, MOST_FOLDERS] = [5, 2, 3]; // Of each color or font.
 const NOT_SEARCHED = "This search does not read pictures, PDF and Office files, or colors written as hwb(), lab(), lch() and color(). If the project has any, look at them by eye.";
 
 // What is no finished work, as real paths: the system, its exceptions and the kits. If the index or a kit lies in the root
@@ -52,15 +52,18 @@ function shortFindings(findings) {
 
 // The same answer, short enough to be read. A color has `written` only if it stands somewhere in another form.
 export function shorten({ system, exceptions, work, ...rest }) {
-  const colors = work?.colors.map(({ written, folders, ...color }) => ({
+  const colors = work?.colors.map(({ written, folders, places, nearest, ...color }) => ({
     ...color,
     ...(written.some((form) => form !== color.hex) && { written: written.length > MOST_WRITTEN ? [...written.slice(0, MOST_WRITTEN), `and ${written.length - MOST_WRITTEN} more`] : written }),
-    folders: folders.map(({ folder, count }) => `${folder} (${count})`),
+    folders: folders.slice(0, MOST_FOLDERS).map(({ folder, count }) => `${folder} (${count})`),
+    places: places.slice(0, MOST_PLACES),
+    nearest: nearest && `${nearest.token} ${nearest.hex}, ${Number(nearest.distance.toFixed(1))} away`,
   }));
+  const fonts = work?.fonts.map((font) => ({ ...font, places: font.places.slice(0, MOST_PLACES) }));
   return {
     ...rest,
     ...(system && { system: { findings: shortFindings(system.findings) } }),
     ...(exceptions && { exceptions: { findings: exceptions.findings, ...cut(exceptions.copies, "copies", "moreCopies") } }),
-    ...(work && { work: { ...cut(colors, "colors", "more"), ...cut(work.fonts, "fonts", "moreFonts"), searched: work.searched, ...cut(work.skipped, "skipped", "moreSkipped"), ...cut(work.leftOut, "leftOut", "moreLeftOut"), notSearched: work.notSearched } }),
+    ...(work && { work: { ...cut(colors, "colors", "more"), ...cut(fonts, "fonts", "moreFonts"), searched: work.searched, ...cut(work.skipped, "skipped", "moreSkipped"), ...cut(work.leftOut, "leftOut", "moreLeftOut"), notSearched: work.notSearched } }),
   };
 }

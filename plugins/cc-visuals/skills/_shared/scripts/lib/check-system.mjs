@@ -9,7 +9,7 @@ import { readExceptions, shownIn } from "./exceptions.mjs";
 import { colorsIn, hexOf } from "./find-colors.mjs";
 import { findUses } from "./find-uses.mjs";
 import { valuesFor } from "./import-values.mjs";
-import { readForeign } from "./read-values.mjs";
+import { cleaned, readForeign } from "./read-values.mjs";
 
 const ALIKE = 2; // Two colors that lie closer look the same where they do not touch.
 const MOST_NAMES = 20;
@@ -36,20 +36,26 @@ function nodesOf(tree, path = [], found = new Map()) {
 // All names that a value refers to, also inside of a shadow.
 const referencesIn = (value) => (typeof value === "string" ? [...value.matchAll(/^\{([^{}]+)\}$/g)].map(([, name]) => name) : value !== null && typeof value === "object" ? Object.values(value).flatMap(referencesIn) : []);
 
-// The headings above each line, without the title of the document.
+// The headings above each line. The title of a document says nothing about the place, unless there is no other heading.
 function sectionsOf(text) {
-  const open = [];
-  let fence;
-  return text.split("\n").map((line) => {
+  const headings = [];
+  let [open, fence] = [[], undefined];
+  const above = text.split("\n").map((line) => {
     const mark = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
     if (fence) fence = mark?.startsWith(fence) ? undefined : fence;
     else if (mark) fence = mark;
     else {
-      const [, signs, name] = line.match(/^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/) ?? [];
-      if (signs) open.splice(signs.length - 1, open.length, name);
+      const [, signs, rest] = line.match(/^ {0,3}(#{1,6})[ \t](.*)$/) ?? [];
+      if (signs) {
+        const heading = { level: signs.length, name: rest.trim().replace(/[ \t]#+$/, "").trim() };
+        headings.push(heading);
+        open = [...open.filter(({ level }) => level < heading.level), heading];
+      }
     }
-    return open.slice(1).filter(Boolean).join(" > ");
+    return open;
   });
+  const title = headings.filter(({ level }) => level === 1).length === 1 && headings[0].level === 1 ? headings[0] : undefined;
+  return above.map((all) => (all.length > 1 ? all.filter((heading) => heading !== title) : all).map(({ name }) => name).join(" > "));
 }
 
 // The rules documents as { file, text }, or with `problem` if one cannot be read.
@@ -57,7 +63,7 @@ const readRules = ({ rules, root }) =>
   rules.map((path) => {
     const file = shownIn(root)(realpathSync(path));
     try {
-      return { file, text: readForeign(path, "it is larger than 5 MB, and no more is read").replace(/\r\n?/g, "\n") };
+      return { file, text: cleaned(readForeign(path, "it is larger than 5 MB, and no more is read")) };
     } catch (error) {
       return { file, text: "", problem: error.message };
     }
