@@ -21,7 +21,7 @@ const MOST_USERS = 5;
 const MOST_NAMES = 100;
 
 // Linked folders are not followed, so that no circle is endless.
-function filesNamed(names, dir) {
+export function filesNamed(names, dir) {
   let entries = [];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -51,12 +51,13 @@ function neededBy(json, file, root, logos) {
 
 // `lost` are the names, `kept` those that the token file `out` has now. `root` is the real path of the project, and `out`
 // lies in it. `system` is the index of a system, if the user names it. Gives `uses`, a Map from a name to the places that
-// use it, `unchecked`, a list of { file, reason }, and `isKnown`: whether any system or kit takes values from `out`. A name
-// that another token file of the same system has is not lost there.
+// use it, `inKits`, the same for the places in kits only, `unchecked`, a list of { file, reason }, and `isKnown`: whether any
+// system or kit takes values from `out`. A name that another token file of the same system has is not lost there.
 export function findUses(lost, kept, { root, out, system: given }) {
-  const [uses, unchecked] = [new Map(), new Map()];
+  const [uses, inKits, unchecked] = [new Map(), new Map(), new Map()];
   const shown = (file) => relative(root, file).split(sep).join("/");
-  const addUse = (name, place) => uses.set(name, (uses.get(name) ?? new Set()).add(place));
+  const addUse = (name, place, all = uses) => all.set(name, (all.get(name) ?? new Set()).add(place));
+  const addKitUse = (name, place) => [uses, inKits].forEach((all) => addUse(name, place, all));
   const placeOf = (from, path) => (typeof path === "string" ? realPlace(resolve(dirname(from), path)) : undefined);
   const attempt = (file, read) => {
     try {
@@ -125,7 +126,7 @@ export function findUses(lost, kept, { root, out, system: given }) {
       const parts = group === "role" && isObject(json.worlds) && Object.hasOwn(json.worlds, world) ? entriesOf(json.worlds[world]) : [];
       for (const [use, part] of parts) {
         if (!isObject(part) || part.mode !== mode || Object.hasOwn(part, role)) continue;
-        if (Object.hasOwn(needed, use) && needed[use].includes(role)) addUse(name, `the part ${use} of the world ${world} in ${shown(file)}, which needs it`);
+        if (Object.hasOwn(needed, use) && needed[use].includes(role)) addKitUse(name, `the part ${use} of the world ${world} in ${shown(file)}, which needs it`);
         else variables.set(`--role-${role}`, [...(variables.get(`--role-${role}`) ?? []), name]);
       }
     }
@@ -136,7 +137,7 @@ export function findUses(lost, kept, { root, out, system: given }) {
         const text = textOf(source);
         return type === ".json" ? stringsIn(JSON.parse(text)).flatMap(referencesIn).filter((name) => system.names.has(name)) : variablesIn(text, type === ".css").flatMap((variable) => variables.get(variable) ?? []);
       });
-      for (const name of used ?? []) addUse(name, shown(source));
+      for (const name of used ?? []) addKitUse(name, shown(source));
     }
   };
 
@@ -144,7 +145,7 @@ export function findUses(lost, kept, { root, out, system: given }) {
   if (given) systemOf(given);
   for (const file of found) if (file.endsWith(`${sep}${INDEX}`)) systemOf(file);
   for (const file of found) if (file.endsWith(`${sep}${KIT}`)) attempt(file, () => readKit(file));
-  return { uses, unchecked: [...unchecked].map(([file, reason]) => ({ file, reason })), isKnown };
+  return { uses, inKits, unchecked: [...unchecked].map(([file, reason]) => ({ file, reason })), isKnown };
 }
 
 export function useFindings({ uses, unchecked, isKnown }, { root, out, system }) {

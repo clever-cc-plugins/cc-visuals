@@ -322,6 +322,32 @@ What is wrong in `exceptions.json` or in a mapping is an error with its place. T
 | `exception-gone`     | the file of an entry is gone, a place under `in` fits no file, or an accepted value stands nowhere at its places                                                                                                                                         | take out the entry or the place, or correct the path. If `detail` names files that could not be searched, look there first                   |
 | `exception-unread`   | all files of the kind `unread`, with their dates                                                                                                                                                                                                         | look at each, or at a picture of it, and write the date into `asOf`                                                                          |
 
+## Auditing
+
+`audit --system <design-system.json> --project <project root>` checks a system that loads, and compares the project with it. It changes nothing. The answer has up to three parts besides `version` and the `warnings` of `validate`:
+
+- **`system`:** the findings of the table below.
+- **`exceptions`:** the findings of the table under "Exceptions", and for each copy whether it is `equal` and how many of its values are `known`, that is, were compared.
+- **`work`:** colors and font families in the text files of the project that the system does not have. Each has the number of places (`count`) and `files`, and the first places; a color also has its folders with the number of places in each, the `nearest` color of the system with the distance, and `written` if it stands there in another form than `hex`. These are no findings: what they mean has to be judged. Transparent forms of a color of the system count as known. `skipped` names what could not be searched, or is ignored by Git, and why. `leftOut` names what is no finished work: the folder of the system, its token files and rules documents, files with an entry in `exceptions.json`, and every folder with a `kit.json`. If such a folder is the root of the project, only its own files are left out. `notSearched` says what the search cannot read.
+
+Options:
+
+- `--only system`, `--only exceptions` or `--only work` gives one part, and can be used more than once.
+- `--in <file or folder>` narrows the work, and only that. It can be used more than once. The path starts where the command runs, as all paths do. A folder that Git ignores is searched if it is named here.
+- `--out <file.json>` writes the whole result into a new file. Without it, lists end after 50 entries, and `more`, `moreFonts`, `moreSkipped`, `moreLeftOut` and `moreCopies` say how many are missing. The file is full of color codes, so put it outside the project or into the folder of the system; anywhere else the next audit takes it for finished work.
+
+The command ends with 1 if the system does not load, if something is wrong in `exceptions.json`, or if a finding blocks, and otherwise with 0. Of the findings, only those about exceptions can block. Colors and fonts in the work never do.
+
+Distances are measured in OKLab, on a scale of 100.
+
+| Code              | Meaning                                                                                                                                                                                                                                                                         | What to do                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rule-color`      | a color code in a rules document is the color of no token; `detail` has the document, the line, the section and the nearest token. Codes under Decisions and Open points count as well. Also: a rules document cannot be read                                                   | name the token instead, or add one. A code that stands there on purpose, such as a rejected value, is accepted for this document under `values` |
+| `colors-alike`    | two tokens under `color` with different values are less than 2 apart. References, deprecated names and colors with different transparency are not compared                                                                                                                      | keep one and let the other refer to it, or move them apart. If both are needed, leave them                                                      |
+| `token-unused`    | a remark, one for all: tokens under `color` that no other token, rules document, kit or exception names. In the rules, the plain name counts too, such as "Slate 300". Websites and finished work are not asked, and a token that replaces another with `deviates` is not named | nothing, if the color belongs to the brand. Otherwise ask what it is for. An old name can go when nobody uses it any more                       |
+| `font-file`       | a font without a file that is not marked with `"installed": true`, or without `license`                                                                                                                                                                                         | add what is missing to its entry under `fonts`                                                                                                  |
+| `deprecated-used` | a token that is not deprecated itself, or a kit, still refers to a deprecated name; `detail` says who                                                                                                                                                                           | let them use the new name                                                                                                                       |
+
 ## Roles
 
 Kit and website use the same names, and the tokens under `role` are the only place that assigns them. Every mode of every world needs the first seven.

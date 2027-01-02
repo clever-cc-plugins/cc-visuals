@@ -3,6 +3,7 @@ import { accessSync, constants, existsSync, lstatSync, readFileSync, readdirSync
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { isInside, isObject, pathTools } from "./lib/assets.mjs";
+import { PARTS, auditSystem, shorten } from "./lib/audit.mjs";
 import { SetupError, installBrowser, installLibrary, launch, pagesSetup, setupReport } from "./lib/browser.mjs";
 import { documentSetup, drawPages, installDocuments, makeDocuments } from "./lib/documents.mjs";
 import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
@@ -10,6 +11,7 @@ import { checkImport } from "./lib/check-import.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
+import { readExceptions } from "./lib/exceptions.mjs";
 import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
 import { RECORD, conflictFinding, differenceIn, editedFinding, exportOf, leftoverFindings, writeGenerated } from "./lib/generated.mjs";
 import { findUses, useFindings } from "./lib/find-uses.mjs";
@@ -51,6 +53,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   check-import <import.md> --system <design-system.json> [--project <dir>]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
+  audit --system <design-system.json> [--project <dir>] [--only system|exceptions|work]... [--in <file or folder>]... [--out <file.json>]
   new <output dir> --slug <slug> [--date YYYY-MM-DD]
   render <piece dir> --kit <dir> [--project <dir>] [--final] [--data <dir>]
   graphic <file.svg>... --kit <dir> [--project <dir>] [--text <file>]... [--final] [--png] [--pdf] [--double] [--strict] [--keep <export>]... [--data <dir>]
@@ -316,6 +319,42 @@ const commands = {
       } finally {
         await browser?.close();
       }
+    },
+  },
+  audit: {
+    options: { system: { type: "string" }, project: kitOptions.project, only: { type: "string", multiple: true, default: [] }, in: { type: "string", multiple: true, default: [] }, out: { type: "string" } },
+    async run({ values }) {
+      if (!values.system) throw new UsageError("audit needs --system <design-system.json>");
+      const wrong = values.only.find((part) => !PARTS.includes(part));
+      if (wrong !== undefined) throw new UsageError(`--only takes system, exceptions or work, not "${wrong}"`);
+      const parts = values.only.length ? values.only : PARTS;
+      if (values.in.length && !parts.includes("work")) throw new UsageError("--in narrows the search of finished work, and --only leaves that out");
+      const root = realpathSync(values.project);
+      const within = values.in.map((path) => {
+        const place = realPlace(resolve(path));
+        if (!isInside(root, place)) throw new UsageError(`${path} is outside the project ${root}`);
+        if (!existsSync(place)) throw new UsageError(`${path} does not exist`);
+        return relative(root, place) || ".";
+      });
+      if (values.out !== undefined) {
+        if (extname(values.out) !== ".json") throw new UsageError("--out needs a name that ends in .json");
+        if (lstatSync(values.out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
+        if (!statSync(dirname(resolve(values.out)), { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
+      }
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      const exceptions = readExceptions(system); // What they name also counts for the system and the work.
+      if (exceptions.errors.length) return { code: 1, output: { errors: exceptions.errors } };
+      const result = auditSystem(system, exceptions, { parts, within });
+      if (values.out !== undefined) {
+        try {
+          writeFileSync(values.out, `${JSON.stringify(result, null, 2)}\n`, { flag: "wx" });
+        } catch (error) {
+          throw error.syscall ? new UsageError(`${values.out} cannot be written: ${error.message}`) : error;
+        }
+      }
+      const findings = [...(result.system?.findings ?? []), ...(result.exceptions?.findings ?? [])];
+      return { code: findings.some((f) => f.severity === "block") ? 1 : 0, output: { ...(values.out !== undefined && { file: values.out }), ...shorten(result) } };
     },
   },
   new: {
