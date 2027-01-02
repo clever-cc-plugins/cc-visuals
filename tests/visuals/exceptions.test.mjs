@@ -269,6 +269,13 @@ test("one mapping for two files is checked once, and each file has its own answe
   assert.deepEqual(gone.copies.map(({ equal }) => equal), [true, false]);
 });
 
+test("a copy in which nothing is compared is not equal", async () => {
+  const files = { "a.json": { x: "#1d4b5c" }, "b.json": { x: "#1d4b5c" }, "design-system/both.json": { files: { a: "../a.json", b: "../b.json" }, take: [{ from: "a:x", to: "color.river" }], leave: [{ from: "b:**", why: "x" }] } };
+  const result = await check({ files: ["a.json", "b.json"].map((file) => ({ file: `../${file}`, kind: "copy", compare: "both.json", why })) }, files);
+  only(result, "copy-uncovered", "warn", /^b\.json$/, /nothing in this file/i);
+  assert.deepEqual(result.copies, [{ file: "a.json", equal: true, known: 1 }, { file: "b.json", equal: false, known: 0 }]);
+});
+
 // Copies by their codes
 
 test("colors: a copy that agrees, and its old code after the token has changed", async () => {
@@ -357,6 +364,18 @@ test("a source that is a copy as well deviates only where the system does so on 
   assert.deepEqual(codes(await run({ ...source, c: "#222222" })), ["copy-deviates", "copy-deviates", "copy-differs"]);
   const alone = await run(source, { name: "compare.json" });
   assert.deepEqual(codes(alone), ["copy-differs", "copy-differs"], "a mapping that only compares makes no source");
+});
+
+test("an import keeps its file a source, whatever its mapping is called, also if the copy is compared by it", async () => {
+  const run = (source) => check({ files: [{ file: "../brand.json", kind: "copy", compare: "import-chart.json", why }] }, { "brand.json": { a: "#1d4b5c" }, "design-system/own.tokens.json": ownTokens, "design-system/import-chart.json": { source, files: { main: "../brand.json" }, take: [{ from: "a", to: "color.river" }] } }, { index: (json) => (deviating(json), (json.sources = { chart: { what: "Color chart" } })) });
+  assert.deepEqual(codes(await run("chart")), ["copy-deviates"]);
+  assert.deepEqual(codes(await run("constructor")), ["copy-differs"]);
+});
+
+test("a token file is read as the system reads it", async () => {
+  const river = JSON.stringify(ownTokens.color.river);
+  const result = await check({ files: [{ file: "system.tokens.json", kind: "copy", why, compare: "m.json" }] }, { "design-system/own.tokens.json": `{"color":{"river":${river},"river":${river}}}`, "design-system/m.json": { files: { main: "system.tokens.json" }, take: [{ from: "color.river", to: "color.river" }], leave: [{ from: "**", why: "x" }] } }, { index: deviating });
+  assert.deepEqual(codes(result), ["copy-deviates"]);
 });
 
 test("a token file of the index is a source", async () => {

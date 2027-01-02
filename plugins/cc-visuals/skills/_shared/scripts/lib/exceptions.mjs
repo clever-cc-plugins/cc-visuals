@@ -1,7 +1,7 @@
 // The exceptions of a design system: files that stay beside it, and values that are accepted at some places. Reads their
 // register, exceptions.json beside the index, and compares the files that hold values of the system with it.
 
-import { lstatSync, readdirSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { isInside, isObject, isText } from "./assets.mjs";
 import { canBe, parseColor } from "./color.mjs";
@@ -216,17 +216,19 @@ const shorten = (value) => {
 const few = (list) => `${list.slice(0, 5).join(", ")}${list.length > 5 ? ` and ${list.length - 5} more` : ""}`;
 
 // The files that values of the system come from: its token files, and those that the mapping of an import names. A mapping
-// that only says how a copy is compared has the same form and is none of these.
+// that only says how a copy is compared has the same form and is none of these. One that serves both is called import.json or
+// names a source of the system.
 function sourcesOf(system, files) {
   const sources = new Set(system.index.tokens.map(({ file }) => realPlace(resolve(system.dir, file))));
   const comparing = new Set(files.flatMap(({ mapping }) => mapping?.path ?? []));
   const folder = realPlace(system.dir);
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
-    if (!entry.isFile() || extname(path) !== ".json" || (comparing.has(path) && entry.name !== "import.json")) continue;
+    if (!entry.isFile() || extname(path) !== ".json") continue;
     try {
-      const { take, files: named } = jsonIn(path);
-      if (Array.isArray(take) && isObject(named)) for (const file of Object.values(named)) if (isText(file)) sources.add(realPlace(resolve(dirname(path), file)));
+      const { source, take, files: named } = jsonIn(path);
+      const isImport = !comparing.has(path) || entry.name === "import.json" || (isText(source) && Object.hasOwn(system.sources, source));
+      if (isImport && Array.isArray(take) && isObject(named)) for (const file of Object.values(named)) if (isText(file)) sources.add(realPlace(resolve(dirname(path), file)));
     } catch {
       // A file that cannot be read is no mapping that anybody could use.
     }
@@ -237,7 +239,7 @@ function sourcesOf(system, files) {
 // The tokens as they were before a later file deviates from an earlier one, one Map for each file that could do so. A
 // reference to such a token then leads to the earlier value as well.
 function earlierTokens(system) {
-  const parts = system.index.tokens.map(({ file }) => ({ file, json: jsonIn(resolve(system.dir, file)) }));
+  const parts = system.index.tokens.map(({ file }) => ({ file, json: JSON.parse(readFileSync(resolve(system.dir, file), "utf8")) })); // As loadSystem has read them.
   const without = (node, names, path = []) =>
     Object.fromEntries(Object.entries(node).flatMap(([key, child]) => {
       const own = [...path, key];
@@ -398,25 +400,35 @@ export function checkExceptions(system, { files, values }) {
     addLoose(path, text, (hex) => listed.has(hex), (hex) => (knownHexes.has(hex) ? `is ${knownHexes.get(hex)} now, but would not be noticed if that changes. Add it to ${at}.colors.` : `is neither in ${at}.colors nor accepted under "values". Add it to one of them, or correct it in the file.`));
   }
 
-  for (const { at, value, places, why } of values) {
+  for (const [path, { file, equal, known }] of copies) if (equal && !known) add("copy-uncovered", "warn", file, "Nothing in this file is compared with a token, so nobody would notice a change. Add lines for its values, or make it \"unread\" if it holds none of the system.", [path]);
+
+  // Each file is read once, for all values that are still looked for in it.
+  const wanted = new Map(); // From a file to the values.
+  const looked = values.flatMap(({ at, value, places, why }) => {
     const { files: listed, skipped } = listFiles(root, { only: places.map(({ start }) => start) });
     const empty = places.filter(({ fits }) => !listed.some(fits));
     for (const { at: field, pattern } of empty) add("exception-gone", "warn", value, `${field}: "${pattern}" fits no file that is searched for colors and fonts. Correct the place, or take it out.`);
-    if (empty.length === places.length) continue;
-    const [hex, family] = [hexOf(value), value.trim().replace(/^(["'])(.*)\1$/, "$2").replace(/\s+/g, " ").toLowerCase()];
-    const unread = skipped.filter(({ why: reason }) => !/^nothing to search/.test(reason)).map(({ file }) => file);
-    const isFound = places.length > 0 && listed.filter((file) => places.some(({ fits }) => fits(file))).some((file) => {
-      try {
-        const text = readForeign(join(root, file));
-        const extension = extname(file).toLowerCase();
-        return (hex && (colorsIn(text, extension).some((color) => color.hex === hex) || isWritten(text, value))) || familiesIn(text, extension).some((font) => font.family.toLowerCase() === family);
-      } catch {
-        unread.push(file);
-        return false;
-      }
-    });
-    if (!isFound) add("exception-gone", "warn", value, `${at}: this value stands nowhere at its places (${few(places.map(({ pattern }) => pattern))}). Take the entry out if it is no longer needed (${shorten(why)}), or correct its places.${unread.length ? ` These could not be searched, so look there first: ${few(unread)}.` : ""}`);
+    if (empty.length === places.length) return [];
+    const family = value.trim().replace(/^(["'])(.*)\1$/, "$2").replace(/\s+/g, " ").toLowerCase();
+    const entry = { at, value, places, why, hex: hexOf(value), family, isFound: false, unread: skipped.filter(({ why: reason }) => !/^nothing to search/.test(reason)).map(({ file }) => file) };
+    for (const file of listed) if (places.some(({ fits }) => fits(file))) wanted.set(file, [...(wanted.get(file) ?? []), entry]);
+    return [entry];
+  });
+  for (const [file, entries] of wanted) {
+    const open = entries.filter(({ isFound }) => !isFound);
+    if (!open.length) continue;
+    try {
+      const text = readForeign(join(root, file));
+      const extension = extname(file).toLowerCase();
+      const hexes = new Set(colorsIn(text, extension).map(({ hex }) => hex));
+      const families = new Set(familiesIn(text, extension).map(({ family }) => family.toLowerCase()));
+      for (const entry of open) entry.isFound = families.has(entry.family) || (entry.hex !== undefined && (hexes.has(entry.hex) || isWritten(text, entry.value)));
+    } catch {
+      for (const entry of open) entry.unread.push(file);
+    }
   }
+  for (const { at, value, places, why, unread, isFound } of looked)
+    if (!isFound) add("exception-gone", "warn", value, `${at}: this value stands nowhere at its places (${few(places.map(({ pattern }) => pattern))}). Take the entry out if it is no longer needed (${shorten(why)}), or correct its places.${unread.length ? ` These could not be searched, so look there first: ${few(unread)}.` : ""}`);
 
   const unread = present.filter(({ kind }) => kind === "unread");
   if (unread.length) add("exception-unread", "warn", `${unread.length} file${unread.length > 1 ? "s" : ""}`, `The tool cannot compare these, so somebody has to look at them: ${unread.map(({ file, asOf }) => `${file} (${asOf ?? "no date"})`).join(", ")}. Look at each or at a picture of it, and write today's date into "asOf" afterwards.`);
