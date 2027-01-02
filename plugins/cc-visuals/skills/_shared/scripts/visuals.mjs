@@ -10,6 +10,7 @@ import { checkFacts, readVisibleText } from "./lib/check-facts.mjs";
 import { checkImport } from "./lib/check-import.mjs";
 import { lintCentre } from "./lib/check-paint.mjs";
 import { runChecks } from "./lib/checks.mjs";
+import { tokenFiles } from "./lib/deviations.mjs";
 import { checkRepetition, exportFinal, exportPreviews, withdrawExport, writeManifest } from "./lib/export.mjs";
 import { readExceptions } from "./lib/exceptions.mjs";
 import { FontError, fetchFont, lookFont } from "./lib/fonts.mjs";
@@ -19,6 +20,7 @@ import { FolderError, adoptGraphic, keepExports, processGraphic, readRecords } f
 import { findIcons } from "./lib/icons.mjs";
 import { importClaudeTokens } from "./lib/import-tokens.mjs";
 import { importValues, namesIn, sortChanges, textsOf } from "./lib/import-values.mjs";
+import { joinTokens } from "./lib/join-tokens.mjs";
 import { describeDocuments } from "./lib/kit-documents.mjs";
 import { describeGraphics, graphicColors } from "./lib/kit-graphics.mjs";
 import { loadKit } from "./lib/kit.mjs";
@@ -51,6 +53,7 @@ const usage = `Usage: visuals.mjs <command> [options]
   values <file.json, .yaml, .css or .md> [--under <path>]
   import-values <mapping.json> --out <file.json> [--system <design-system.json>] [--project <dir>] [--try] [--replace]
   check-import <import.md> --system <design-system.json> [--project <dir>]
+  join-tokens <token file> <token file>... --system <design-system.json> --out <file.json> [--project <dir>]
   validate --kit <dir> [--project <dir>] [--data <dir>]
   validate --system <design-system.json> [--project <dir>]
   audit --system <design-system.json> [--project <dir>] [--only system|exceptions|work]... [--in <file or folder>]... [--out <file.json>]
@@ -137,6 +140,7 @@ function writeImport(tokens, { root, out, system, isTrial, mayReplace }) {
 }
 
 const recordOf = (name) => name.replace(/\.json$/, `.${RECORD}`);
+const isRecord = (path) => /(^|\.)generated\.json$/i.test(basename(path));
 
 const MOST_SHOWN = 50;
 const MOST_RESOLVED = 20;
@@ -247,7 +251,7 @@ const commands = {
       const folder = realPlace(dirname(resolve(values.out)));
       const out = join(folder, basename(values.out));
       if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
-      if (/(^|\.)generated\.json$/i.test(basename(out))) throw new UsageError(`${values.out} is the name of a record of this tool; give the result another name`);
+      if (isRecord(out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the result another name`);
       const system = values.system && realPlace(resolve(values.system));
       if (system && !(isInside(root, system) && statSync(system, { throwIfNoEntry: false })?.isFile())) throw new UsageError(`${values.system} is no file in the project ${root}`);
       const checkInputs = (inputs) => {
@@ -296,6 +300,40 @@ const commands = {
       }
       const result = checkImport(text, system);
       return { code: result.findings.length ? 1 : 0, output: result };
+    },
+  },
+  "join-tokens": {
+    positionals: Infinity,
+    options: { system: { type: "string" }, out: { type: "string" }, project: kitOptions.project },
+    async run({ values, positionals }) {
+      if (!values.system) throw new UsageError("join-tokens needs --system <design-system.json>");
+      if (!values.out || extname(values.out) !== ".json") throw new UsageError("join-tokens needs --out <file.json>");
+      const given = new Map(positionals.map((path) => [realPlace(resolve(path)), path]));
+      if (given.size < 2) throw new UsageError("join-tokens needs at least two different token files");
+      const root = realpathSync(values.project);
+      const folder = realPlace(dirname(resolve(values.out)));
+      const out = join(folder, basename(values.out));
+      if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
+      if (isRecord(out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the new file another name`);
+      if (lstatSync(out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
+      if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
+      const { system, errors } = await loadSystem(values.system, values.project);
+      if (!system) return { code: 1, output: { errors } };
+      const parts = tokenFiles(system);
+      const unknown = [...given].find(([path]) => !parts.some((part) => part.path === path));
+      if (unknown) throw new UsageError(`${unknown[1]} is no token file of the index ${values.system}`);
+      const first = parts.findIndex(({ path }) => given.has(path));
+      const joined = parts.slice(first, parts.findLastIndex(({ path }) => given.has(path)) + 1);
+      const between = joined.filter(({ path }) => !given.has(path));
+      if (between.length) throw new UsageError(`The index reads ${between.map(({ file }) => file).join(", ")} between these files; join it as well, or join only files that follow each other`);
+      const { errors: refused, text, tokens, deviations } = joinTokens(system, parts, first, joined.length);
+      if (refused) return { code: 1, output: { errors: refused } };
+      try {
+        writeFileSync(out, text, { flag: "wx" });
+      } catch (error) {
+        throw error.syscall ? new UsageError(`${values.out} cannot be written: ${error.message}`) : error;
+      }
+      return { code: 0, output: { file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations } };
     },
   },
   validate: {

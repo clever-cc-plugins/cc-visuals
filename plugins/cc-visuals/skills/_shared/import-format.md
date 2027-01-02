@@ -1,6 +1,6 @@
 # Import format
 
-Read this when values come from a file, or statements from a manual: the mapping of an import, its record, and the table of a manual. Everything else about a system stands in `design-system-format.md`.
+Read this when values come from a file, or statements from a manual: the mapping of an import, its record and its end, and the table of a manual. Everything else about a system stands in `design-system-format.md`.
 
 ## Importing values
 
@@ -52,6 +52,30 @@ The record lies beside the result: `given.tokens.json` has `given.tokens.generat
 | `import-users-unknown` | names are gone, but no system or kit was found that takes values from the file                              | name the index with `--system`, or ask the user who uses the file                                                                                                                                                                                    |
 
 `--system` names the index, and is needed only if it is not called `design-system.json`: systems with this name and kits with a `kit.json` are found in the whole project. A role counts as used as well if the system or a part of a kit cannot do without it. Texts, graphics and websites that use a name themselves are not searched.
+
+## Ending an import
+
+An import ends when its original is replaced: from now on the system itself is changed, and no new version comes in. As long as somebody else keeps the original up to date, the import stays. `join-tokens` makes one token file of the imported file and the project's own:
+
+`join-tokens <imported file> <own file> --system <design-system.json> --out <new file.json> --project <project root>`
+
+It takes two or more token files that follow each other in the index, and reads them in the order of the index. A token with `deviates` takes the place of the old one and loses this mark. The mark stays if a token file before the joined ones has the name too. Before the tool writes, it puts the new file in the place of the old ones and compares every token: value, type and reference have to be the same. The output has the number of `tokens`, the files that the new one `replaces`, and under `deviations` each token that lost the mark, with its reason. Where two files describe the same group, the later text counts.
+
+The tool changes neither the index nor an old file. Do this by hand, in this order:
+
+1. **Decisions:** write the reasons from `deviations` into the rules, if they are not there yet.
+2. **Index:** one entry with the new file takes the place of those under `replaces`. Its `source` names the project's own source, or is left out.
+3. **`sources`:** the entry of the original stays and says where the values once came from. Only `"copy": true` goes, if the copy in the project is deleted.
+4. **Validate:** run `validate --system`. If there is an error, repair it, or put the index back, before anything is deleted.
+5. **Mapping, record and old files:** delete the mapping, unless `compare` in `exceptions.json` names it, then `*.generated.json`, then the old token files. First search the project for their names: a kit or a script may read such a file itself. Delete only what the user has agreed to.
+6. Run `validate --system` once more.
+
+The tool refuses, and writes nothing, if:
+
+- a file is not in the index, or the index reads another one between the files
+- a file has entries that nobody can read, such as `$ref`, and no later file writes them out. They would be lost, so the output names them
+- the system has an error, or a token would change
+- the new file exists already, lies outside the project, or has the name of a record
 
 ## The table of a manual
 

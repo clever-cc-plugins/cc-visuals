@@ -12,7 +12,7 @@ const IMPORT = "import.json";
 const takenKey = (path, to, { step, hex }) => JSON.stringify([path, to, step ?? null, hex ?? null]);
 
 // As loadSystem has read them.
-const tokenFiles = ({ dir, index }) => index.tokens.map(({ file }) => ({ file, path: realPlace(resolve(dir, file)), json: JSON.parse(readFileSync(resolve(dir, file), "utf8")) }));
+export const tokenFiles = ({ dir, index }) => index.tokens.map(({ file }) => ({ file, path: realPlace(resolve(dir, file)), json: JSON.parse(readFileSync(resolve(dir, file), "utf8")) }));
 
 // The tokens as they were before a later file deviates from an earlier one, one Map for each file that could do so. A
 // reference to such a token then leads to the earlier value as well.
