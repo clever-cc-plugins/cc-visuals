@@ -364,6 +364,15 @@ test("a system or a kit in the root of the project does not hide the work", asyn
   assert.deepEqual(json.work.colors.map(({ hex }) => hex), ["#ff0000"]);
 });
 
+test("the reports and drafts beside an index in the root are no finished work", async () => {
+  const { project } = copySystem("ferry");
+  const root = join(project, "design-system");
+  write(root, { "audit.md": "Not `#ff0000`.", "import.md": "Not `#00ff00`.", "drafts/a/audit.md": "Not `#0000ff`.", "site/audit.md": "Now `#ffff00`." });
+  const { json } = await audit({ project: root, file: join(root, "design-system.json") });
+  assert.deepEqual(json.work.colors.map(({ places }) => places), [["site/audit.md:1"]]);
+  for (const name of ["audit.md", "import.md", "drafts"]) assert.ok(json.work.leftOut.includes(name), name);
+});
+
 test("a project behind a link gives the same answer", async () => {
   const { project } = ferry({ files: { "site/a.css": "p { color: #ff0000 }", "design-system/notes.css": "p { color: #00ff00 }" } });
   const link = join(tempDir(), "link");
@@ -394,6 +403,8 @@ test("wrong usage ends with 2 before anything is written", async () => {
     [["--out", at("there.json")], /already exists/],
     [["--out", at("report.txt")], /\.json/],
     [["--out", at("nowhere/report.json")], /no folder/],
+    [["--out", at("new.generated.json")], /record/],
+    [["--out", join(tempDir(), "Generated.json")], /record/],
   ]) {
     const { code, json, stderr } = await audit(project, ...options);
     assert.deepEqual([code, json], [2, null], options.join(" "));

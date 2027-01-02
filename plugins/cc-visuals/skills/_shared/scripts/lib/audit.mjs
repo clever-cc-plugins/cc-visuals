@@ -16,10 +16,10 @@ export const PARTS = ["system", "exceptions", "work"];
 const NOT_SEARCHED = "This search does not read pictures, PDF and Office files, or colors written as hwb(), lab(), lch() and color(). If the project has any, look at them by eye. Nobody searched the places under leftOut and sources for wrong colors either.";
 
 // What is no finished work, as real paths: the system, its exceptions, the kits and other systems. If one of them lies in
-// the root of the project, its folder is the whole project, so only its own files are left out.
+// the root of the project, its folder is the whole project, so only its own files are left out, with the reports and drafts that the skills write there.
 function leftOutOf({ dir, root, file, index, rules }, exceptions, { kits, others }) {
   const folders = [dir, ...kits.map(dirname)].map(realPlace).filter((folder) => folder !== root);
-  const files = [file, join(dir, "exceptions.json"), ...index.tokens.map((entry) => resolve(dir, entry.file)), ...rules, ...exceptions.files.map(({ path }) => path), ...kits, ...others];
+  const files = [file, ...["exceptions.json", "audit.md", "import.md", "drafts"].map((name) => join(dir, name)), ...index.tokens.map((entry) => resolve(dir, entry.file)), ...rules, ...exceptions.files.map(({ path }) => path), ...kits, ...others];
   const all = [...new Set([...folders, ...files.filter(existsSync).map(realPlace)])];
   return all.filter((path) => !all.some((other) => other !== path && isInside(other, path)));
 }

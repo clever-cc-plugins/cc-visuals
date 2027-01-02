@@ -289,7 +289,8 @@ export function familyNames(written, isShort = false) {
 
 // An attribute, or a name in JSON or a script, with a text or a list of texts.
 const FAMILY_NAME = /(?<![\w-])(?:font-family(?:\s{0,9}=|\\?["']\s{0,9}(?::|=>))|font_?family\\?["']?\s{0,9}(?:[:=]|=>))\s{0,9}(?:\{\s{0,9})?(\[\s{0,99})?\\?(["'`])/gi;
-const SETTINGS = /feature|variation|setting|-(?:src|path|url|file|weight|size|style)$/i; // A text in them, such as "ss01", is no font.
+// Variables with "font" in their name whose text, such as "ss01", is no font.
+const isSetting = (name) => /feature|variation|setting/i.test(name) || /-(?:src|path|url|file|weight|size|style)$/i.test(name);
 
 // Whether the value of a variable is a list of families: it begins with a quote or ends with a generic one.
 const isFamilyList = (value) => /^\s*["'\ue000]/.test(value) || GENERIC.test(value.replace(/!\s*[a-z]+\s*$/i, "").split(",").at(-1).trim());
@@ -305,7 +306,7 @@ export function familiesIn(content, extension) {
   };
   for (const { property, value, index, stop } of declarationsIn(divided, extension, (name) => name === "font" || name === "font-family"))
     if (extension !== ".md" || (stop !== "\n" && stop !== undefined)) take(value, property === "font", index); // There it is a sentence.
-  for (const { value, index, isCss } of declarationsIn(divided, extension, (name) => !SETTINGS.test(name), FONT_VARIABLE)) if (isCss && isFamilyList(value)) take(value, SIZE.test(value.split(/[,"']/, 1)[0]), index);
+  for (const { value, index, isCss } of declarationsIn(divided, extension, (name) => !isSetting(name), FONT_VARIABLE)) if (isCss && isFamilyList(value)) take(value, SIZE.test(value.split(/[,"']/, 1)[0]), index);
   const regionAt = regionFinder(regions);
   for (const { 0: start, 1: isList, 2: quote, index } of text.matchAll(FAMILY_NAME)) {
     if (regionAt(index).kind === "comment") continue;

@@ -10,7 +10,8 @@ const DESIGN = new Set(["$value", "$type", "$deprecated", "$root", "$ref", "$ext
 const isSaid = (key) => key.startsWith("$") && !DESIGN.has(key);
 const LONGEST = 200;
 
-// The token without the mark that it replaces another one. The object of the old file stays as it is.
+// The token without the mark that it replaces another one. The object of the old file stays as it is. Each token that comes
+// here has the mark with a reason: without it, mergeTokens refuses a name that two files have, and the system does not load.
 function withoutDeviates(token) {
   const { $extensions, ...rest } = token;
   const { "cc-visuals": marks, ...others } = $extensions;
@@ -19,7 +20,7 @@ function withoutDeviates(token) {
   return { token: { ...rest, ...(Object.keys(extensions).length && { $extensions: extensions }) }, reason: deviates.trim() };
 }
 
-function shorten(value) {
+function beginningOf(value) {
   const signs = [...(typeof value === "string" ? value : JSON.stringify(value))];
   return signs.length > LONGEST ? `${signs.slice(0, LONGEST).join("")}…` : signs.join("");
 }
@@ -30,7 +31,7 @@ function notesOf({ file, json }, made, reasons) {
   const notes = [];
   const visit = (node, now, path, inherited) => {
     const name = path.join(".");
-    const add = (what, value) => void notes.push({ file, name: name || "the whole file", what, text: shorten(value) });
+    const add = (what, value) => void notes.push({ file, name: name || "the whole file", what, text: beginningOf(value) });
     const compare = (said, kept, nameOf = (key) => key) => {
       for (const [key, value] of Object.entries(said)) if (!isObject(kept) || !Object.hasOwn(kept, key) || !isDeepStrictEqual(kept[key], value)) add(nameOf(key), value);
     };

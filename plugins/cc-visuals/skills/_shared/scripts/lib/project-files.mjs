@@ -22,7 +22,7 @@ function git(root, ...args) {
 
 // What Git knows or would take in, as paths from `root`, and what it leaves out as `passed`, a list of { file, why }. Nothing
 // if there is no Git, or if Git knows no file here, as where a repository around the project ignores it.
-function askGit(root) {
+export function askGit(root) {
   const listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard");
   if (!listed?.names.length) return null;
   const passed = [];
@@ -69,8 +69,9 @@ const isSearched = (file) => SEARCHED.has(extname(file).toLowerCase());
 
 // `only` are files or folders, named from `root`, and without them everything is listed. A folder that is left out otherwise
 // is searched if `only` names it. `skip` are real paths, and `most` is the highest number of files. The answer
-// has `files`, sorted paths from `root` with "/", and `skipped`, a list of { file, why }.
-export function listFiles(root, { only = [], skip = [], most = MOST_FILES } = {}) {
+// has `files`, sorted paths from `root` with "/", and `skipped`, a list of { file, why }. `known` is the answer of askGit for
+// the real path of `root`, for whoever lists more than once.
+export function listFiles(root, { only = [], skip = [], most = MOST_FILES, known = askGit(realpathSync(root)) } = {}) {
   const top = realpathSync(root);
   const shown = (path) => relative(top, path).split(sep).join("/") || ".";
   const left = new Set(skip.map(shown));
@@ -89,7 +90,6 @@ export function listFiles(root, { only = [], skip = [], most = MOST_FILES } = {}
     return true;
   };
 
-  const known = askGit(top);
   const passed = [];
   const all = new Set(known?.files ?? (only.length ? [] : walk(top, "", passed)));
   const reached = new Set([...all].flatMap((file) => placesOf(file.replace(/\/$/, ""))));
@@ -102,10 +102,10 @@ export function listFiles(root, { only = [], skip = [], most = MOST_FILES } = {}
   passed.push(...ignored.filter(({ file }) => !walked.includes(file) && !placesOf(file).slice(0, -1).some((place) => covered.has(place))));
 
   const skipped = [];
-  const straight = new Map(); // Folder -> whether no link leads to it.
-  const isStraight = (folder) => {
-    if (!straight.has(folder)) straight.set(folder, realpathSync(folder) === folder);
-    return straight.get(folder);
+  const real = new Map(); // Folder -> its real path, which is another one if a link leads to it.
+  const realOf = (folder) => {
+    if (!real.has(folder)) real.set(folder, realpathSync(folder));
+    return real.get(folder);
   };
   const leadsToFile = (link) => {
     try {
@@ -117,15 +117,16 @@ export function listFiles(root, { only = [], skip = [], most = MOST_FILES } = {}
   // A submodule or another repository inside ends with "/" or is a folder. Git may also name files that are gone.
   const isFile = (file) => {
     const path = join(top, file);
-    let info;
+    let [info, folder] = [];
     try {
       info = lstatSync(path);
+      folder = realOf(dirname(path)); // It can be gone by now.
     } catch (error) {
       const why = !["ENOENT", "ENOTDIR"].includes(error.code) ? `it cannot be opened: ${error.message}` : file.includes("\ufffd") && isSearched(file) ? "its name is not in UTF-8; rename it" : undefined;
       if (why) skipped.push({ file, why });
       return false;
     }
-    const isLink = info.isSymbolicLink() || !isStraight(dirname(path));
+    const isLink = info.isSymbolicLink() || folder !== dirname(path);
     if (isLink && !isSearched(file) && leadsToFile(path)) return false; // A picture would not be searched either.
     const why = isLink ? "links are not followed" : info.isDirectory() ? "this is a repository of its own; search it as a project" : undefined;
     if (why) skipped.push({ file, why });

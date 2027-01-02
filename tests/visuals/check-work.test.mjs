@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkWork } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-work.mjs";
@@ -374,6 +375,22 @@ test("a folder that cannot be opened and a name that cannot be read are named, w
     chmodSync(join(project, "locked"), 0o755);
   }
   assert.equal(readdirSync(project).length, 3);
+});
+
+test("a folder that goes while the files are listed is no error", () => {
+  const project = realpathSync(write(tempDir(), { "a.css": "", "gone/b.css": "", "gone/c.css": "" }));
+  const original = fs.realpathSync;
+  fs.realpathSync = (path) => {
+    if (path === join(project, "gone")) rmSync(path, { recursive: true, force: true });
+    return original(path);
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(listFiles(project), { files: ["a.css"], skipped: [] });
+  } finally {
+    fs.realpathSync = original;
+    syncBuiltinESMExports();
+  }
 });
 
 test("a link that cannot be followed is named, and the search goes on", { skip: process.getuid?.() === 0 || process.platform !== "linux" }, () => {

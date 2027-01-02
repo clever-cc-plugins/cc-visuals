@@ -44,7 +44,7 @@ function headingAt(lines, i) {
   const [, signs, rest] = line.match(/^ {0,3}(#{1,6})[ \t](.*)$/) ?? [];
   if (signs) return { level: signs.length, name: rest.trim().replace(/[ \t]#+$/, "").trim() };
   const [, level, inside] = line.match(/^\s*<h([1-6])\b[^<>]*>(.*?)<\/h\1>/i) ?? [];
-  if (level) return { level: Number(level), name: inside.replace(/<[^<>]*>/g, "").trim() };
+  if (level) return { level: Number(level), name: inside.split(/<[^<>]*>/).join("").trim() };
   const underline = lines[i + 1]?.match(/^ {0,3}(=+|-+)[ \t]*$/)?.[1];
   const isText = /^ {0,3}[^\s#>|*+`~<-]/.test(line) && !/^ {0,3}(?:\d+[.)][ \t]|[=-]+[ \t]*$)/.test(line);
   return underline && isText ? { level: underline[0] === "=" ? 1 : 2, name: line.trim() } : undefined;

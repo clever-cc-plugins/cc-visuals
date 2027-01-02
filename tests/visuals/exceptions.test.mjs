@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { checkWork } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-work.mjs";
 import { checkExceptions } from "../../plugins/cc-visuals/skills/_shared/scripts/lib/check-exceptions.mjs";
@@ -586,6 +587,30 @@ test("the example of the format is a valid register", async () => {
   const { read } = await open(json, { [`design-system/${compare}`]: { files: { main: file }, take: [{ from: "**", to: "color.river" }] } });
   assert.deepEqual(read.errors, []);
   assert.deepEqual([read.files.length, read.values.length], [3, 1]);
+});
+
+test("Git is asked once for all accepted values", { skip: process.platform === "win32" }, async () => {
+  const value = (code, place) => ({ value: code, in: [`../${place}`], why });
+  const values = [value("#e63946", "a/*"), value("#ff0000", "b/*"), value("#00ff00", "b/*"), value("#0000ff", "old/*")];
+  const prepare = (project) => execFileSync("git", ["init", "-q", project]);
+  const { system, read } = await open({ values }, { ".gitignore": "old/", "a/a.css": "a { fill: #e63946 }", "b/b.css": "a { fill: #00ff00 }", "old/a.css": "a { fill: #0000ff }" }, { prepare });
+  const bin = tempDir();
+  const path = process.env.PATH;
+  const real = path.split(delimiter).map((folder) => join(folder, "git")).find((file) => existsSync(file));
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> "${bin}/calls"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  const callsFor = (entries) => {
+    writeFileSync(join(bin, "calls"), "");
+    process.env.PATH = `${bin}${delimiter}${path}`;
+    try {
+      return { result: checkExceptions(system, { ...read, values: entries }), calls: readFileSync(join(bin, "calls"), "utf8").length };
+    } finally {
+      process.env.PATH = path;
+    }
+  };
+  const [one, all] = [callsFor(read.values.slice(0, 1)), callsFor(read.values)];
+  assert.ok(one.calls > 0);
+  assert.equal(all.calls, one.calls);
+  assert.deepEqual(all.result.findings.map(({ code, text }) => [code, text]), [["exception-gone", "#ff0000"]]);
 });
 
 test("a project that is reached through a link", async () => {

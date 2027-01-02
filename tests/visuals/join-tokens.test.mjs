@@ -257,6 +257,10 @@ test("files that cannot be joined are refused", async () => {
   await refused(setup, ["system.tokens.json", "b.tokens.json"], 2, /a\.tokens\.json.*between/);
 });
 
+test("a token that replaces another one without the mark is refused before anything is joined", async () => {
+  await refused(ferryWith([["system.tokens.json"], ["own.tokens.json", { color: { river: color("#103040") } }]]), ["system.tokens.json", "own.tokens.json"], 1, /color\.river.*deviates/);
+});
+
 test("the new file needs a free place in the project", async () => {
   const files = ["system.tokens.json", "own.tokens.json"];
   const setup = ferryWith([[files[0]], [files[1], { space: { a: px(1) } }]]);

@@ -8,7 +8,7 @@ import { deviationFinder } from "./deviations.mjs";
 import { kindAt, shownIn } from "./exceptions.mjs";
 import { colorsIn, familiesIn, hexOf, isUnreadColor } from "./find-colors.mjs";
 import { valuesFor } from "./import-values.mjs";
-import { listFiles } from "./project-files.mjs";
+import { askGit, listFiles } from "./project-files.mjs";
 import { readCss } from "./read-css.mjs";
 import { cleaned, kindOf, readForeign, typeOfFile } from "./read-values.mjs";
 import { blank, withoutComments } from "./text-regions.mjs";
@@ -255,8 +255,15 @@ export function checkExceptions(system, { files, values }, { inFull = false } = 
 // for in it.
 function addLostValues(values, root, used, add) {
   const wanted = new Map(); // From a file to the values.
+  const known = values.length ? askGit(root) : null;
+  const lists = new Map(); // Many values have the same places.
+  const listIn = (starts) => {
+    const key = JSON.stringify(starts);
+    if (!lists.has(key)) lists.set(key, listFiles(root, { only: starts, known }));
+    return lists.get(key);
+  };
   const looked = values.flatMap(({ at, value, places, why }) => {
-    const { files: listed, skipped } = listFiles(root, { only: places.map(({ start }) => start) });
+    const { files: listed, skipped } = listIn(places.map(({ start }) => start));
     const empty = places.filter(({ fits }) => !listed.some(fits));
     for (const { at: field, pattern } of empty) add("exception-gone", "warn", value, `${field}: "${pattern}" fits no file that is searched for colors and fonts. Correct the place, or take it out.`);
     if (empty.length === places.length) return [];

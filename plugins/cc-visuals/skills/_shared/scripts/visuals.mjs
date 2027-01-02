@@ -143,6 +143,12 @@ function writeImport(tokens, { root, out, system, isTrial, mayReplace }) {
 const recordOf = (name) => name.replace(/\.json$/, `.${RECORD}`);
 const isRecord = (path) => /(^|\.)generated\.json$/i.test(basename(path));
 
+// Why a new file could not be written. The write decides whether something is there already, and not a look before it.
+function unwritten(out, error) {
+  if (error.code === "EEXIST") return new UsageError(`${out} already exists`);
+  return error.syscall ? new UsageError(`${out} cannot be written: ${error.message}`) : error;
+}
+
 const MOST_SHOWN = 50;
 const MOST_RESOLVED = 20;
 
@@ -316,7 +322,6 @@ const commands = {
       const out = join(folder, basename(values.out));
       if (!isInside(root, folder)) throw new UsageError(`${values.out} is outside the project ${root}`);
       if (isRecord(out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the new file another name`);
-      if (lstatSync(out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
       const record = recordOf(basename(out));
       if (lstatSync(join(folder, record), { throwIfNoEntry: false })) throw new UsageError(`${record} lies there already, so the new file would pass for the result of an import; give it another name`);
       if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
@@ -334,7 +339,7 @@ const commands = {
       try {
         writeFileSync(out, text, { flag: "wx" });
       } catch (error) {
-        throw error.syscall ? new UsageError(`${values.out} cannot be written: ${error.message}`) : error;
+        throw unwritten(values.out, error);
       }
       return { code: 0, output: shortJoin({ file: values.out, tokens, replaces: joined.map(({ file }) => file), deviations, notes }) };
     },
@@ -379,7 +384,7 @@ const commands = {
       });
       if (values.out !== undefined) {
         if (extname(values.out) !== ".json") throw new UsageError("--out needs a name that ends in .json");
-        if (lstatSync(values.out, { throwIfNoEntry: false })) throw new UsageError(`${values.out} already exists`);
+        if (isRecord(values.out)) throw new UsageError(`${values.out} is the name of a record of this tool; give the answer another name`);
         if (!statSync(dirname(resolve(values.out)), { throwIfNoEntry: false })?.isDirectory()) throw new UsageError(`${values.out} cannot be written: there is no folder ${dirname(values.out)}`);
       }
       const { system, errors } = await loadSystem(values.system, values.project);
@@ -391,7 +396,7 @@ const commands = {
         try {
           writeFileSync(values.out, `${JSON.stringify(result, null, 2)}\n`, { flag: "wx" });
         } catch (error) {
-          throw error.syscall ? new UsageError(`${values.out} cannot be written: ${error.message}`) : error;
+          throw unwritten(values.out, error);
         }
       }
       const findings = [...(result.system?.findings ?? []), ...(result.exceptions?.findings ?? [])];
